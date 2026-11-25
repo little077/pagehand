@@ -44,7 +44,7 @@ beforeEach(() => {
 });
 
 describe('read_tab 目标绑定', () => {
-  it('当前标签页免授权，显式 tab_id 仍绑定后执行', async () => {
+  it('当前标签页不弹确认，显式 tab_id 仍绑定后执行', async () => {
     const current = tab({ active: true });
     vi.spyOn(browser.tabs, 'get').mockResolvedValue(current as never);
     vi.spyOn(browser.windows, 'getLastFocused').mockResolvedValue({ id: 1 } as never);
@@ -65,7 +65,7 @@ describe('read_tab 目标绑定', () => {
     expect(readPage).toHaveBeenCalledOnce();
   });
 
-  it('后台标签页授权后变了站点会阻止读取', async () => {
+  it('后台标签页绑定目标后变了站点会阻止读取', async () => {
     vi.spyOn(browser.tabs, 'get')
       .mockResolvedValueOnce(tab() as never)
       .mockResolvedValueOnce(tab({ url: 'https://b.example/' }) as never);

@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  AppWindow,
   Ban,
   Camera,
   CheckCircle2,
@@ -27,6 +28,7 @@ const TOOL_ICONS: Record<string, typeof FileText> = {
   inspect: MousePointerClick,
   screenshot: Camera,
   interact: Hand,
+  tab: AppWindow,
   pdf: FileText,
   ask_user: MessageCircleQuestion,
 };

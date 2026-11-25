@@ -13,6 +13,11 @@ describe('运行块头部文案', () => {
     expect(describeRun(run)).toBe('正在执行工具（1/1）：检查页面元素…');
   });
 
+  it('tab 工具显示为管理标签页', () => {
+    const run = runOf([user('打开页面'), tool('tab', 'running')], true);
+    expect(describeRun(run)).toBe('正在执行工具（1/1）：管理标签页…');
+  });
+
   it('没有工具在跑但仍在等待模型时显示思考中', () => {
     const run = runOf([user('查一下')], true);
     expect(describeRun(run)).toBe('思考中…');

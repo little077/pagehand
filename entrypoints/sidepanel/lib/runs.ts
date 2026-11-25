@@ -32,6 +32,7 @@ export const TOOL_LABELS: Record<string, string> = {
   inspect: '检查页面元素',
   screenshot: '截图',
   interact: '操作页面',
+  tab: '管理标签页',
   pdf: '读取 PDF',
   ask_user: '向你提问',
 };

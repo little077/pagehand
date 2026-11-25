@@ -28,6 +28,14 @@ describe('工具目标绑定', () => {
     ).toBeNull();
   });
 
+  it('确认后标签页换了窗口会失效', () => {
+    authorizeToolTarget('call-window', 'tab', { ...target, windowId: 1 });
+
+    expect(assertToolTarget('call-window', 'tab', { ...target, windowId: 2 })).toBe(
+      'permission_target_mismatch',
+    );
+  });
+
   it('没有 origin 的地址必须精确匹配', () => {
     const fileTarget: ToolTarget = {
       tabId: 8,

@@ -8,10 +8,16 @@ describe('工具能力门控', () => {
     expect(names).not.toContain('screenshot');
     expect(names).toContain('inspect');
     expect(names).toContain('interact');
+    expect(names).toContain('tab');
     expect(names).toContain('read_page');
   });
 
   it('视觉模型能看到 screenshot', () => {
     expect(availableTools(true).map((tool) => tool.name)).toContain('screenshot');
+  });
+
+  it('tab 对纯文本和视觉模型都可用', () => {
+    expect(availableTools(false).map((tool) => tool.name)).toContain('tab');
+    expect(availableTools(true).map((tool) => tool.name)).toContain('tab');
   });
 });

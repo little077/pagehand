@@ -769,6 +769,29 @@ export class AgentSession {
       const count = typeof details.count === 'number' ? details.count : 0;
       return count > 0 ? `找到 ${count} 个标签页` : '没有可读取的网页标签页';
     }
+    if (name === 'tab' && details) {
+      const action = typeof details.action === 'string' ? details.action : '';
+      const title =
+        typeof details.title === 'string'
+          ? details.title.replace(/\s+/g, ' ').trim().slice(0, 80)
+          : '';
+      const label = title ? `「${title}」` : '';
+      const navigation = details.navigation;
+      const suffix =
+        navigation === 'timeout'
+          ? ' · 页面可能仍在加载'
+          : navigation === 'closed'
+            ? ' · 页面已关闭'
+            : details.focused === false
+              ? ' · 窗口未聚焦'
+              : '';
+      if (action === 'open') {
+        return `已${details.active === true ? '打开并切换到' : '后台打开'}${label}${suffix}`;
+      }
+      if (action === 'switch') return `已切换到${label}${suffix}`;
+      if (action === 'reload') return `已刷新${label}${suffix}`;
+      return '已更新标签页';
+    }
     if (name === 'read_selection' && details) {
       if (details.excludedSensitive === true) return '已排除密码框内容';
       if (details.empty === true) return '没有选中文本';

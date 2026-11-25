@@ -3,6 +3,7 @@ import { originOfUrl } from './grants';
 
 export interface ToolTarget {
   tabId: number;
+  windowId?: number;
   url: string;
   origin: string | null;
 }
@@ -27,10 +28,15 @@ class ToolTargetError extends Error {
 }
 
 export function toolTargetOfTab(
-  tab: Pick<Browser.tabs.Tab, 'id' | 'url'> | null | undefined,
+  tab: Pick<Browser.tabs.Tab, 'id' | 'url' | 'windowId'> | null | undefined,
 ): ToolTarget | null {
   if (tab?.id === undefined || !tab.url) return null;
-  return { tabId: tab.id, url: tab.url, origin: originOfUrl(tab.url) };
+  return {
+    tabId: tab.id,
+    windowId: tab.windowId,
+    url: tab.url,
+    origin: originOfUrl(tab.url),
+  };
 }
 
 export function authorizeToolTarget(
@@ -52,6 +58,9 @@ export function assertToolTarget(
   const authorized = authorization.target;
   const sameTarget =
     authorized.tabId === target.tabId &&
+    (authorized.windowId === undefined ||
+      target.windowId === undefined ||
+      authorized.windowId === target.windowId) &&
     (authorized.origin && target.origin
       ? authorized.origin === target.origin
       : authorized.url === target.url);

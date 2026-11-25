@@ -8,6 +8,7 @@ import { readPageTool } from './read-page';
 import { readSelectionTool } from './read-selection';
 import { readTabTool } from './read-tab';
 import { screenshotTool } from './screenshot';
+import { tabTool } from './tab';
 
 export const PAGEHAND_TOOLS: AgentTool[] = [
   readPageTool,
@@ -17,6 +18,7 @@ export const PAGEHAND_TOOLS: AgentTool[] = [
   inspectTool,
   screenshotTool,
   interactTool,
+  tabTool,
   pdfTool,
   askUserTool,
 ];

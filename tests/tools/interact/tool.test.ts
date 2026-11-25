@@ -31,7 +31,7 @@ describe('interact 工具边界', () => {
     expect(result.details).toMatchObject({ code: 'no_tab' });
   });
 
-  it('授权 A 后切到 B 执行写操作会阻止，并且不注入页面', async () => {
+  it('绑定 A 后切到 B 执行写操作会阻止，并且不注入页面', async () => {
     const targetTab = tab({ id: 9, url: 'https://a.example/' });
     const otherTab = tab({ id: 10, url: 'https://b.example/' });
     vi.spyOn(browser.tabs, 'query')

@@ -14,9 +14,9 @@ describe('产品能力文案', () => {
       }),
     );
 
-    expect(html).toContain('在你授权后代你点击、填写');
-    expect(html).toContain('不会自动发送消息、付款、删除或提交表单');
-    expect(html).toContain('代操作和后台读取会先征求授权');
+    expect(html).toContain('也能代你点击、填写和跨标签页对比内容');
+    expect(html).toContain('发送、付款、删除、提交表单等高风险动作会先确认');
+    expect(html).toContain('普通读取和页面操作免确认；高风险动作会先确认');
     expect(html).not.toContain('第一版只有读取能力');
     expect(html).not.toContain('它不会点击、填写或提交');
   });

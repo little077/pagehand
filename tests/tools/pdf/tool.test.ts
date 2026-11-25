@@ -32,7 +32,7 @@ beforeEach(() => {
 });
 
 describe('pdf 目标绑定', () => {
-  it('当前 PDF 免授权，显式 tab_id 仍绑定后执行', async () => {
+  it('当前 PDF 不弹确认，显式 tab_id 仍绑定后执行', async () => {
     vi.spyOn(browser.tabs, 'get').mockResolvedValue(tab({ active: true }) as never);
     vi.spyOn(browser.windows, 'getLastFocused').mockResolvedValue({ id: 1 } as never);
     vi.mocked(getPdfInfo).mockResolvedValue({
@@ -53,7 +53,7 @@ describe('pdf 目标绑定', () => {
     expect(getPdfInfo).toHaveBeenCalledWith('https://a.example/guide.pdf');
   });
 
-  it('后台 PDF 授权后变了站点会阻止读取', async () => {
+  it('后台 PDF 绑定目标后变了站点会阻止读取', async () => {
     vi.spyOn(browser.tabs, 'get')
       .mockResolvedValueOnce(tab() as never)
       .mockResolvedValueOnce(tab({ url: 'https://b.example/guide.pdf' }) as never);

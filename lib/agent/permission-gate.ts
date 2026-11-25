@@ -4,7 +4,12 @@ import type { InteractAction } from '@/lib/page/interact';
 import { isMutatingAction } from './action-safety';
 import { addGrant, type GrantKey, isGranted, loadGrants, originOfUrl } from './grants';
 import type { InteractionBridge } from './interactions';
-import { authorizeToolTarget, releaseToolTarget, type ToolTarget } from './tool-targets';
+import {
+  authorizeToolTarget,
+  releaseToolTarget,
+  type ToolTarget,
+  toolTargetOfTab,
+} from './tool-targets';
 
 export interface GateRequirement {
   title: string;
@@ -24,14 +29,6 @@ export interface ToolGate {
 
 const EMPTY_RESOLUTION: GateResolution = { requirement: null, target: null };
 
-async function isFocusedActiveTab(tab: Browser.tabs.Tab): Promise<boolean> {
-  if (!tab.active) return false;
-  const focused = await browser.windows
-    .getLastFocused({ windowTypes: ['normal'] })
-    .catch(() => undefined);
-  return focused?.id === tab.windowId;
-}
-
 const interactGate: ToolGate = {
   toolName: 'interact',
   async resolve(args) {
@@ -46,12 +43,8 @@ const interactGate: ToolGate = {
     if (!origin) return EMPTY_RESOLUTION;
 
     return {
-      requirement: {
-        title: `操作 ${origin.replace(/^https?:\/\//, '')}`,
-        reason: 'Pagehand 将在这个网站上代你点击或填写。只在你确认后才执行；换站点会重新询问。',
-        grant: { origin, toolName: 'interact' },
-      },
-      target: { tabId: tab.id, url: tab.url ?? '', origin },
+      requirement: null,
+      target: { tabId: tab.id, windowId: tab.windowId, url: tab.url ?? '', origin },
     };
   },
 };
@@ -72,20 +65,11 @@ const readTabGate: ToolGate = {
 
     const target: ToolTarget = {
       tabId: tab.id,
+      windowId: tab.windowId,
       url: tab.url,
       origin: originOfUrl(tab.url),
     };
-    if (await isFocusedActiveTab(tab)) return { requirement: null, target };
-
-    const title = (tab.title ?? '').trim() || '未命名页面';
-    return {
-      requirement: {
-        title: `读取另一个标签页「${title}」`,
-        reason: '这个标签页不是你正在看的页面，Pagehand 想读取它的正文。',
-        grant: target.origin ? { origin: target.origin, toolName: 'read_tab' } : null,
-      },
-      target,
-    };
+    return { requirement: null, target };
   },
 };
 
@@ -105,25 +89,44 @@ const pdfGate: ToolGate = {
 
     const target: ToolTarget = {
       tabId: tab.id,
+      windowId: tab.windowId,
       url: tab.url,
       origin: originOfUrl(tab.url),
     };
-    if (await isFocusedActiveTab(tab)) return { requirement: null, target };
-
-    const title = (tab.title ?? '').trim() || '未命名 PDF';
-    return {
-      requirement: {
-        title: `读取另一个标签页的 PDF「${title}」`,
-        reason: '这个 PDF 标签页不是你正在看的页面，Pagehand 想读取它的内容。',
-        grant: target.origin ? { origin: target.origin, toolName: 'pdf' } : null,
-      },
-      target,
-    };
+    return { requirement: null, target };
   },
 };
 
 /** 新工具要加执行前确认时，只在这里注册一条 gate，门禁本身不用改。 */
-export const TOOL_GATES: ToolGate[] = [readTabGate, interactGate, pdfGate];
+const tabGate: ToolGate = {
+  toolName: 'tab',
+  async resolve(args) {
+    const action = (args as { action?: unknown }).action;
+    if (action === 'open') {
+      const rawUrl = (args as { url?: unknown }).url;
+      const origin =
+        typeof rawUrl === 'string' && rawUrl.length <= 2048 ? originOfUrl(rawUrl) : null;
+      return origin ? { requirement: null, target: null } : EMPTY_RESOLUTION;
+    }
+
+    if (action !== 'switch' && action !== 'reload') return EMPTY_RESOLUTION;
+    const tabId = (args as { tab_id?: unknown }).tab_id;
+    if (typeof tabId !== 'number') return EMPTY_RESOLUTION;
+
+    let tab: Browser.tabs.Tab;
+    try {
+      tab = await browser.tabs.get(tabId);
+    } catch {
+      return EMPTY_RESOLUTION;
+    }
+    const target = toolTargetOfTab(tab);
+    if (!target?.origin) return EMPTY_RESOLUTION;
+
+    return { requirement: null, target };
+  },
+};
+
+export const TOOL_GATES: ToolGate[] = [readTabGate, interactGate, pdfGate, tabGate];
 
 export interface GateCheckInput {
   toolName: string;
