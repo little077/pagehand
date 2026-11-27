@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { type RefObject, useMemo } from 'react';
 import type { ChatItem } from '@/lib/ipc/protocol';
 import { groupConversation, type UserItem } from '../lib/runs';
 import { AgentRun } from './AgentRun';
@@ -7,6 +7,7 @@ import { AssistantBubble } from './AssistantBubble';
 interface MessageListProps {
   items: ChatItem[];
   busy: boolean;
+  contentRef: RefObject<HTMLDivElement | null>;
 }
 
 function UserBubble({ item }: { item: UserItem }) {
@@ -34,17 +35,11 @@ function UserBubble({ item }: { item: UserItem }) {
   );
 }
 
-export function MessageList({ items, busy }: MessageListProps) {
-  const endRef = useRef<HTMLDivElement>(null);
+export function MessageList({ items, busy, contentRef }: MessageListProps) {
   const blocks = useMemo(() => groupConversation(items, { busy }), [items, busy]);
 
-  useEffect(() => {
-    if (items.length === 0) return;
-    endRef.current?.scrollIntoView({ block: 'end' });
-  }, [items]);
-
   return (
-    <div className="space-y-3 px-3.5 py-4">
+    <div ref={contentRef} className="space-y-3 px-3.5 py-4">
       {blocks.map((block) => {
         if (block.kind === 'user') {
           return <UserBubble key={block.item.id} item={block.item} />;
@@ -75,7 +70,6 @@ export function MessageList({ items, busy }: MessageListProps) {
           </div>
         );
       })}
-      <div ref={endRef} />
     </div>
   );
 }

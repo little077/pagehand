@@ -28,10 +28,12 @@ import { Home } from './components/Home';
 import type { InteractionCardProps } from './components/InteractionCard';
 import { MessageList } from './components/MessageList';
 import { PendingDeck } from './components/PendingDeck';
+import { ScrollToLatestButton } from './components/ScrollToLatestButton';
 import { SessionsSheet } from './components/SessionsSheet';
 import { SettingsSheet } from './components/SettingsSheet';
 import { Toast } from './components/Toast';
 import { TraceSheet } from './components/TraceSheet';
+import { useStickToBottom } from './useStickToBottom';
 
 type Connection = 'connecting' | 'ready' | 'lost';
 
@@ -76,6 +78,17 @@ export default function App() {
   const reconnectTimerRef = useRef<number | null>(null);
   const modelRequestsRef = useRef(new Map<string, PendingModelRequest>());
   const captureRequestsRef = useRef(new Map<string, PendingCaptureRequest>());
+  const viewportRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
+
+  const { forceFollow, scrollToBottom, showButton } = useStickToBottom({
+    viewportRef,
+    contentRef,
+    connection,
+    sessionId,
+    busy,
+  });
 
   const cancelReconnect = useCallback(() => {
     if (reconnectTimerRef.current !== null) {
@@ -395,11 +408,24 @@ export default function App() {
       text,
       ...(attachments.length > 0 ? { images: attachments } : {}),
     } satisfies UiToBg);
+    forceFollow();
   }
 
   function stop() {
     portRef.current?.postMessage({ type: 'abort' } satisfies UiToBg);
   }
+
+  const returnToLatest = useCallback(() => {
+    scrollToBottom();
+    window.requestAnimationFrame(() => {
+      const composer = composerRef.current;
+      if (!composer) return;
+      composer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      composer
+        .querySelector<HTMLElement>('[contenteditable="true"]')
+        ?.focus({ preventScroll: true });
+    });
+  }, [scrollToBottom]);
 
   function respondInteraction(toolCallId: string, payload: InteractionResponsePayload) {
     portRef.current?.postMessage({
@@ -491,19 +517,22 @@ export default function App() {
         </div>
       )}
 
-      <main className="min-h-0 flex-1 overflow-y-auto">
-        {items.length === 0 ? (
-          <Home
-            configured={Boolean(config)}
-            onPick={(text) => send(text, [])}
-            onOpenSettings={() => setSettingsOpen(true)}
-          />
-        ) : (
-          <MessageList items={items} busy={busy} />
-        )}
-      </main>
+      <div className="relative min-h-0 flex-1">
+        <main ref={viewportRef} className="h-full overflow-y-auto">
+          {items.length === 0 ? (
+            <Home
+              configured={Boolean(config)}
+              onPick={(text) => send(text, [])}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          ) : (
+            <MessageList items={items} busy={busy} contentRef={contentRef} />
+          )}
+        </main>
+        {showButton && <ScrollToLatestButton onClick={returnToLatest} />}
+      </div>
 
-      <div className="relative flex-shrink-0">
+      <div ref={composerRef} className="relative flex-shrink-0">
         <PendingDeck items={pendingInteractions} onRespond={respondInteraction} />
         <Composer
           busy={busy && pendingInteractions.length === 0}
