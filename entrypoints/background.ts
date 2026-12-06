@@ -1,12 +1,14 @@
 import { type Browser, browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 import { captureForComposer } from '@/lib/agent/capture';
+import { loadGrants, parseGrantKeys, removeGrant } from '@/lib/agent/grants';
 import { AgentSession } from '@/lib/agent/session';
 import { debugEnvConfig } from '@/lib/config/debug-env';
 import { fetchOpenAIModels } from '@/lib/config/models';
 import { loadConfig, saveConfig } from '@/lib/config/storage';
+import { loadUiSettings, saveUiSettings } from '@/lib/config/ui-settings';
 import { type BgToUi, PORT_NAME, type UiToBg } from '@/lib/ipc/protocol';
-import { listSessions } from '@/lib/sessions/store';
+import { clearAllSessions, listSessions } from '@/lib/sessions/store';
 
 export default defineBackground(() => {
   let port: Browser.runtime.Port | null = null;
@@ -102,6 +104,49 @@ export default defineBackground(() => {
       }
       case 'delete_session': {
         await session.deleteSession(message.id);
+        return;
+      }
+      case 'list_grants': {
+        port?.postMessage({
+          type: 'grants',
+          grants: parseGrantKeys(await loadGrants()),
+        } satisfies BgToUi);
+        return;
+      }
+      case 'revoke_grant': {
+        await removeGrant({ origin: message.origin, toolName: message.toolName });
+        port?.postMessage({
+          type: 'grants',
+          grants: parseGrantKeys(await loadGrants()),
+        } satisfies BgToUi);
+        return;
+      }
+      case 'load_ui_settings': {
+        port?.postMessage({
+          type: 'ui_settings',
+          settings: await loadUiSettings(),
+        } satisfies BgToUi);
+        return;
+      }
+      case 'save_ui_settings': {
+        port?.postMessage({
+          type: 'ui_settings',
+          settings: await saveUiSettings(message.settings),
+        } satisfies BgToUi);
+        return;
+      }
+      case 'clear_local_data': {
+        try {
+          await clearAllSessions();
+          await session.newSession();
+          port?.postMessage({ type: 'local_data_cleared' } satisfies BgToUi);
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          port?.postMessage({
+            type: 'error',
+            message: `清除本地数据失败：${detail}`,
+          } satisfies BgToUi);
+        }
         return;
       }
       case 'respond_interaction': {

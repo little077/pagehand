@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Browser, browser } from 'wxt/browser';
+import type { GrantKey } from '@/lib/agent/grants';
+import type { UiSettings } from '@/lib/config/ui-settings';
 import { debugModeEnabled } from '@/lib/debug/mode';
 import {
   DEBUG_DEFAULT_ROUTE,
@@ -30,7 +32,7 @@ import { MessageList } from './components/MessageList';
 import { PendingDeck } from './components/PendingDeck';
 import { ScrollToLatestButton } from './components/ScrollToLatestButton';
 import { SessionsSheet } from './components/SessionsSheet';
-import { SettingsSheet } from './components/SettingsSheet';
+import { SettingsPage } from './components/SettingsPage';
 import { Toast } from './components/Toast';
 import { TraceSheet } from './components/TraceSheet';
 import { useStickToBottom } from './useStickToBottom';
@@ -72,12 +74,15 @@ export default function App() {
   const [connectAttempt, setConnectAttempt] = useState(0);
   const [debugOpen, setDebugOpen] = useState(false);
   const [debugRoute, setDebugRoute] = useState<DebugRoute>(DEBUG_DEFAULT_ROUTE);
+  const [grants, setGrants] = useState<GrantKey[]>([]);
+  const [uiSettings, setUiSettings] = useState<UiSettings | null>(null);
 
   const portRef = useRef<Browser.runtime.Port | null>(null);
   const reconnectAttemptRef = useRef(0);
   const reconnectTimerRef = useRef<number | null>(null);
   const modelRequestsRef = useRef(new Map<string, PendingModelRequest>());
   const captureRequestsRef = useRef(new Map<string, PendingCaptureRequest>());
+  const startupAppliedRef = useRef(false);
   const viewportRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
@@ -307,6 +312,15 @@ export default function App() {
           setSessions(message.sessions);
           setSessionsLoading(false);
           return;
+        case 'grants':
+          setGrants(message.grants);
+          return;
+        case 'ui_settings':
+          setUiSettings(message.settings);
+          return;
+        case 'local_data_cleared':
+          setToast('本地会话数据已清除');
+          return;
         case 'models': {
           const pending = modelRequestsRef.current.get(message.requestId);
           if (!pending) return;
@@ -374,6 +388,18 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  // 打开侧边栏时的默认页：每次挂载只应用一次，保存设置时不重复触发。
+  // biome-ignore lint/correctness/useExhaustiveDependencies: openSessions / newThread 是组件内函数声明，重跑会绕过「只应用一次」的守卫
+  useEffect(() => {
+    if (connection !== 'ready' || !uiSettings || startupAppliedRef.current) return;
+    startupAppliedRef.current = true;
+    if (uiSettings.startupView === 'history') {
+      openSessions();
+      return;
+    }
+    if (uiSettings.startupView === 'new' && !busy && items.length > 0) newThread();
+  }, [connection, uiSettings, busy, items.length]);
+
   useEffect(() => {
     if (!debugModeEnabled()) return;
     const sync = () => {
@@ -395,7 +421,7 @@ export default function App() {
 
   function send(text: string, attachments: ImageAttachment[]) {
     if (!config) {
-      setSettingsOpen(true);
+      openSettings();
       return;
     }
     const port = portRef.current;
@@ -439,6 +465,14 @@ export default function App() {
     portRef.current?.postMessage({ type: 'new_thread' } satisfies UiToBg);
   }
 
+  function openSettings() {
+    setSettingsOpen(true);
+    const port = portRef.current;
+    if (!port) return;
+    port.postMessage({ type: 'list_grants' } satisfies UiToBg);
+    port.postMessage({ type: 'load_ui_settings' } satisfies UiToBg);
+  }
+
   function openSessions() {
     setSessionsOpen(true);
     const port = portRef.current;
@@ -468,6 +502,23 @@ export default function App() {
   function saveConfig(next: ProviderConfig) {
     portRef.current?.postMessage({ type: 'save_config', config: next } satisfies UiToBg);
     setSettingsOpen(false);
+  }
+
+  function revokeGrant(key: GrantKey) {
+    portRef.current?.postMessage({
+      type: 'revoke_grant',
+      origin: key.origin,
+      toolName: key.toolName,
+    } satisfies UiToBg);
+  }
+
+  function updateUiSettings(next: UiSettings) {
+    setUiSettings(next);
+    portRef.current?.postMessage({ type: 'save_ui_settings', settings: next } satisfies UiToBg);
+  }
+
+  function clearLocalData() {
+    portRef.current?.postMessage({ type: 'clear_local_data' } satisfies UiToBg);
   }
 
   function reconnectNow() {
@@ -501,7 +552,7 @@ export default function App() {
         onNewThread={newThread}
         onOpenTrace={() => setTraceOpen(true)}
         onOpenSessions={openSessions}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={openSettings}
       />
 
       {connection === 'lost' && (
@@ -523,7 +574,7 @@ export default function App() {
             <Home
               configured={Boolean(config)}
               onPick={(text) => send(text, [])}
-              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSettings={openSettings}
             />
           ) : (
             <MessageList items={items} busy={busy} contentRef={contentRef} />
@@ -541,17 +592,10 @@ export default function App() {
           onSend={send}
           onCapture={captureScreenshot}
           onStop={stop}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={openSettings}
         />
       </div>
 
-      <SettingsSheet
-        open={settingsOpen}
-        config={config}
-        onClose={() => setSettingsOpen(false)}
-        onSave={saveConfig}
-        onListModels={requestModels}
-      />
       <TraceSheet
         open={traceOpen}
         entries={trace}
@@ -570,6 +614,21 @@ export default function App() {
         onRename={renameSession}
         onDelete={deleteSession}
       />
+      {settingsOpen && (
+        <div className="fixed inset-0 z-40 bg-canvas">
+          <SettingsPage
+            config={config}
+            grants={grants}
+            uiSettings={uiSettings}
+            onClose={() => setSettingsOpen(false)}
+            onSaveConfig={saveConfig}
+            onListModels={requestModels}
+            onRevokeGrant={revokeGrant}
+            onSaveUiSettings={updateUiSettings}
+            onClearLocalData={clearLocalData}
+          />
+        </div>
+      )}
       <Toast message={toast} onDismiss={() => setToast(null)} />
 
       {debugEnabled && !debugOpen && (

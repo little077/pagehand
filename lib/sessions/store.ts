@@ -292,3 +292,20 @@ export async function saveCurrentSessionId(id: string | null): Promise<void> {
   }
   await browser.storage.local.remove(CURRENT_KEY);
 }
+
+/** 删除整个会话库（会话、附件、关联表、摘要），用于「清除本地数据」。 */
+export async function clearAllSessions(): Promise<void> {
+  const db = await openDb();
+  db.close();
+  dbPromise = null;
+
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(DB_NAME);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error ?? new Error('清除会话数据失败'));
+    // 其他上下文仍占用连接时浏览器会阻塞；这里不无限等。
+    request.onblocked = () => resolve();
+  });
+
+  await saveCurrentSessionId(null);
+}

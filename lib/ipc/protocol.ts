@@ -1,4 +1,6 @@
+import type { GrantKey } from '@/lib/agent/grants';
 import type { AskQuestion, InteractionStatus } from '@/lib/agent/interactions';
+import type { UiSettings } from '@/lib/config/ui-settings';
 import type { SessionSummary, SessionTitle } from '@/lib/sessions/record';
 
 export interface ProviderConfig {
@@ -205,6 +207,11 @@ export type UiToBg =
   | { type: 'open_session'; id: string }
   | { type: 'rename_session'; id: string; title: string }
   | { type: 'delete_session'; id: string }
+  | { type: 'list_grants' }
+  | { type: 'revoke_grant'; origin: string; toolName: string }
+  | { type: 'load_ui_settings' }
+  | { type: 'save_ui_settings'; settings: UiSettings }
+  | { type: 'clear_local_data' }
   | {
       type: 'respond_interaction';
       toolCallId: string;
@@ -267,6 +274,9 @@ export type BgToUi =
       debugTrace: DebugTrace | null;
     }
   | { type: 'sessions'; sessions: SessionSummary[] }
+  | { type: 'grants'; grants: GrantKey[] }
+  | { type: 'ui_settings'; settings: UiSettings }
+  | { type: 'local_data_cleared' }
   | { type: 'models'; requestId: string; models: string[] }
   | { type: 'models_error'; requestId: string; message: string }
   | { type: 'error'; message: string };

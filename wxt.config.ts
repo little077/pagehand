@@ -6,7 +6,7 @@ export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: {
     name: 'Pagehand',
-    description: '把浏览器里重复、规则清楚的体力活交给 Agent。',
+    description: '在你已经登录的浏览器里替你干活的通用 Agent。',
     version: '0.1.0',
     permissions: ['sidePanel', 'storage', 'activeTab', 'scripting', 'offscreen'],
     host_permissions: ['<all_urls>'],

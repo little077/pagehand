@@ -49,3 +49,24 @@ export async function addGrant(key: GrantKey): Promise<string[]> {
   await browser.storage.local.set({ [GRANTS_STORAGE_KEY]: grants });
   return grants;
 }
+
+export async function removeGrant(key: GrantKey): Promise<string[]> {
+  const target = grantKeyOf(key);
+  const grants = (await loadGrants()).filter((item) => item !== target);
+  cache = grants;
+  await browser.storage.local.set({ [GRANTS_STORAGE_KEY]: grants });
+  return grants;
+}
+
+/** 把 `origin::toolName` 拆回结构，损坏的条目直接跳过。 */
+export function parseGrantKeys(grants: string[]): GrantKey[] {
+  const parsed: GrantKey[] = [];
+  for (const raw of grants) {
+    const index = raw.indexOf('::');
+    if (index <= 0) continue;
+    const origin = raw.slice(0, index);
+    const toolName = raw.slice(index + 2);
+    if (origin && toolName) parsed.push({ origin, toolName });
+  }
+  return parsed;
+}
