@@ -150,20 +150,20 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
   }
 
   return (
-    <section className="overflow-hidden rounded-xl border border-line bg-surface">
-      <div className="flex items-start justify-between gap-3 border-b border-line px-3.5 py-3">
+    <section className="overflow-hidden rounded-[13px] border border-line bg-surface">
+      <div className="flex items-start justify-between gap-3 border-b border-line px-3 py-2.5">
         <div>
-          <h2 className="text-[12.5px] font-semibold text-ink">模型连接</h2>
-          <p className="mt-1 text-[10px] leading-relaxed text-ink-soft">
+          <h2 className="text-[11.5px] font-semibold text-ink">模型连接</h2>
+          <p className="mt-0.5 text-[9px] leading-relaxed text-ink-soft">
             Bring your own key。密钥只保存在这台电脑的浏览器里。
           </p>
         </div>
         <KeyRound size={15} className="mt-0.5 flex-shrink-0 text-ink-faint" />
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-3.5 px-3.5 py-3.5">
+      <form onSubmit={handleSubmit} className="space-y-3 px-3 py-3">
         <div>
-          <span className="mb-1.5 block text-[11px] font-semibold text-ink">服务商</span>
+          <span className="mb-1.5 block text-[10px] font-semibold text-ink">服务商</span>
           <div className="grid grid-cols-2 gap-1.5">
             {PROVIDER_PRESETS.map((preset) => {
               const active = preset.id === presetId;
@@ -178,8 +178,8 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
                     active && 'border-brand/45 bg-brand/[0.07] text-ink',
                   )}
                 >
-                  <span className="block w-full text-[11px] font-semibold">{preset.label}</span>
-                  <span className="mt-0.5 block w-full truncate text-[9px] font-normal text-ink-faint">
+                  <span className="block w-full text-[10px] font-semibold">{preset.label}</span>
+                  <span className="mt-0.5 block w-full truncate text-[8.5px] font-normal text-ink-faint">
                     {preset.id === 'custom' ? '任意兼容端点' : preset.modelId}
                   </span>
                 </Button>
@@ -276,7 +276,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
               onClick={() => setSupportsImages(false)}
               aria-pressed={!supportsImages}
               className={cn(
-                'h-8 rounded-lg text-[10.5px]',
+                'h-7 rounded-lg text-[9.5px]',
                 !supportsImages ? 'bg-surface text-ink shadow-sm' : 'text-ink-soft',
               )}
             >
@@ -289,7 +289,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
               onClick={() => setSupportsImages(true)}
               aria-pressed={supportsImages}
               className={cn(
-                'h-8 rounded-lg text-[10.5px]',
+                'h-7 rounded-lg text-[9.5px]',
                 supportsImages ? 'bg-surface text-ink shadow-sm' : 'text-ink-soft',
               )}
             >

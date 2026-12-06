@@ -258,16 +258,16 @@ export function TraceSheet({
         role="dialog"
         aria-modal="true"
         aria-label="运行记录"
-        className="max-h-[86%] overflow-y-auto rounded-t-[22px] border-t border-line bg-surface px-4 pb-5 pt-2.5 shadow-[0_-12px_40px_rgb(22_35_49_/_14%)]"
+        className="max-h-[86%] overflow-y-auto rounded-t-[22px] border-t border-line bg-surface px-4 pb-[18px] pt-[9px] shadow-[0_-12px_40px_rgb(27_31_38_/_14%)]"
       >
-        <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-line-strong" />
+        <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-line-strong/70" />
 
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h2 className="font-serif text-[18px] font-semibold tracking-tight text-ink">
               运行记录
             </h2>
-            <p className="mt-1 text-[10.5px] leading-relaxed text-ink-soft">
+            <p className="mt-1 text-[10px] leading-relaxed text-ink-soft">
               这一轮 Agent 收到的任务、调用的工具和错误，按时间倒序。
             </p>
           </div>
@@ -287,7 +287,7 @@ export function TraceSheet({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg p-1.5 text-ink-soft transition hover:bg-surface-soft hover:text-ink"
+              className="grid size-[26px] place-items-center rounded-lg text-ink-soft transition hover:bg-ink/[0.055] hover:text-ink"
               aria-label="关闭运行记录"
             >
               <X size={16} />
@@ -338,7 +338,7 @@ export function TraceSheet({
             事件时间线
           </summary>
           {ordered.length === 0 ? (
-            <p className="rounded-xl bg-app px-3 py-8 text-center text-[11px] text-ink-faint">
+            <p className="rounded-xl bg-app px-3 py-8 text-center text-[10px] leading-relaxed text-ink-faint">
               还没有运行记录。发出第一条任务后，这里会显示每一步。
             </p>
           ) : (

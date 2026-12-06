@@ -48,18 +48,18 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby="ph-confirm-title"
         aria-describedby="ph-confirm-desc"
-        className="ph-rise w-full max-w-[420px] rounded-2xl border border-line-strong bg-surface p-5 shadow-[0_24px_70px_rgb(0_0_0_/_24%)]"
+        className="ph-rise w-full max-w-[420px] rounded-[17px] border border-line bg-surface p-4 shadow-[0_24px_60px_rgb(27_31_38_/_24%)]"
       >
         <h2
           id="ph-confirm-title"
-          className="font-serif text-[17px] font-semibold tracking-tight text-ink"
+          className="font-serif text-[16px] font-semibold tracking-tight text-ink"
         >
           {title}
         </h2>
-        <p id="ph-confirm-desc" className="mt-2 text-[11px] leading-relaxed text-ink-soft">
+        <p id="ph-confirm-desc" className="mt-2 text-[10.5px] leading-relaxed text-ink-soft">
           {description}
         </p>
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-4 flex justify-end gap-1.5">
           <Button type="button" variant="outline" onClick={onCancel}>
             取消
           </Button>

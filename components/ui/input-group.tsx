@@ -7,7 +7,7 @@ function InputGroup({ className, ...props }: React.ComponentProps<'fieldset'>) {
     <fieldset
       data-slot="input-group"
       className={cn(
-        'm-0 flex h-10 min-w-0 w-full items-center rounded-xl border border-line-strong bg-app p-0 transition focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/10 has-[[aria-invalid=true]]:border-danger has-[[aria-invalid=true]]:ring-danger/15',
+        'm-0 flex h-9 min-w-0 w-full items-center rounded-lg border border-line-strong bg-surface p-0 transition focus-within:border-brand-strong/75 focus-within:ring-2 focus-within:ring-brand/10 has-[[aria-invalid=true]]:border-danger has-[[aria-invalid=true]]:ring-danger/15',
         className,
       )}
       {...props}
@@ -20,7 +20,7 @@ function InputGroupInput({ className, ...props }: React.ComponentProps<'input'>)
     <input
       data-slot="input-group-control"
       className={cn(
-        'h-full w-full min-w-0 flex-1 rounded-xl bg-transparent px-3 text-[12px] text-ink outline-none placeholder:text-ink-faint disabled:cursor-not-allowed disabled:opacity-50',
+        'h-full w-full min-w-0 flex-1 rounded-lg bg-transparent px-2.5 text-[11.5px] text-ink outline-none placeholder:text-ink-faint disabled:cursor-not-allowed disabled:opacity-50',
         className,
       )}
       {...props}
@@ -60,7 +60,7 @@ function InputGroupButton({
       type={type}
       variant={variant}
       size={size}
-      className={cn('h-7 gap-1 rounded-lg px-2 text-[10.5px]', className)}
+      className={cn('h-7 gap-1 rounded-md px-2 text-[10px]', className)}
       {...props}
     />
   );

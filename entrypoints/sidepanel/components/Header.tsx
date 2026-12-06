@@ -1,8 +1,14 @@
-import { Activity, Hand, History, RotateCcw, Settings2 } from 'lucide-react';
+import { Activity, History, RotateCcw, Settings2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 interface HeaderProps {
   connection: 'connecting' | 'ready' | 'lost';
   hasThread: boolean;
+  busy?: boolean;
+  title?: string;
+  /** 首页内容滑到顶栏下方时，顶栏换成可读的纸色背景。 */
+  scrolled?: boolean;
   onNewThread: () => void;
   onOpenTrace: () => void;
   onOpenSessions: () => void;
@@ -21,75 +27,173 @@ const CONNECTION_COLOR: Record<HeaderProps['connection'], string> = {
   lost: 'bg-danger',
 };
 
+function BrandMark({ className }: { className?: string }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M6 3.5h7l4 4v13H6z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M13 3.5v4h4" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="m9 12 1.1 4.4 1.2-1.6 1.9.8-1.2-1.8 1.8-.8L9 12Z" fill="currentColor" />
+    </svg>
+  );
+}
+
 export function Header({
   connection,
   hasThread,
+  busy = false,
+  title = '新任务',
+  scrolled = false,
   onNewThread,
   onOpenTrace,
   onOpenSessions,
   onOpenSettings,
 }: HeaderProps) {
-  return (
-    <header className="flex flex-shrink-0 items-center justify-between border-b border-line bg-surface/90 px-3.5 py-2.5 backdrop-blur">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <span className="flex size-8 flex-shrink-0 items-center justify-center rounded-[10px] border border-line-strong bg-surface-soft text-brand">
-          <Hand size={17} strokeWidth={1.9} />
-        </span>
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <h1 className="font-serif text-[16px] font-semibold leading-none tracking-tight text-ink">
-              Pagehand
-            </h1>
-            <span className="rounded-full border border-line bg-app px-1.5 py-px text-[9px] font-medium tracking-wide text-ink-soft">
-              页工
-            </span>
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-[10px] leading-none text-ink-soft">
-            <span className={`size-1.5 rounded-full ${CONNECTION_COLOR[connection]}`} />
+  const statusText = busy ? '运行中' : CONNECTION_LABEL[connection];
+  const statusColor = busy ? 'bg-brand' : CONNECTION_COLOR[connection];
+  const statusPulse = busy || connection === 'connecting';
+
+  if (!hasThread) {
+    const iconClass = scrolled
+      ? 'text-ink-soft hover:bg-ink/[0.055] hover:text-ink'
+      : 'text-white/70 hover:bg-white/10 hover:text-white';
+
+    return (
+      <header
+        className={cn(
+          'absolute inset-x-0 top-0 z-30 flex h-[54px] items-center justify-between border-b px-4 transition-[background-color,border-color,color] duration-200',
+          scrolled
+            ? 'border-line bg-app/95 text-ink backdrop-blur'
+            : 'border-transparent text-white',
+        )}
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            className={cn(
+              'text-[9.5px] font-semibold tracking-[0.26em] transition-colors',
+              scrolled ? 'text-ink' : 'text-white/90',
+            )}
+          >
+            PAGEHAND
+          </span>
+          <span
+            className={cn(
+              'inline-flex items-center gap-1 text-[8.5px] tracking-[0.04em] transition-colors',
+              scrolled ? 'text-ink-faint' : 'text-white/65',
+            )}
+          >
+            <i
+              className={cn(
+                'size-1 rounded-full ring-2',
+                scrolled ? 'ring-ink/10' : 'ring-white/10',
+                CONNECTION_COLOR[connection],
+                connection === 'connecting' && 'animate-pulse',
+              )}
+            />
             {CONNECTION_LABEL[connection]}
-          </div>
+          </span>
+        </div>
+
+        <div className="flex items-center gap-0.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={onOpenSessions}
+            title="历史会话"
+            aria-label="历史会话"
+            className={iconClass}
+          >
+            <History size={14} strokeWidth={1.7} />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={onOpenTrace}
+            title="运行记录"
+            aria-label="运行记录"
+            className={iconClass}
+          >
+            <Activity size={14} strokeWidth={1.8} />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={onOpenSettings}
+            title="模型设置"
+            aria-label="模型设置"
+            className={iconClass}
+          >
+            <Settings2 size={14} strokeWidth={1.7} />
+          </Button>
+        </div>
+      </header>
+    );
+  }
+
+  return (
+    <header className="ph-task-in relative z-30 flex h-14 flex-shrink-0 items-center gap-2.5 border-b border-line bg-app/95 px-3 backdrop-blur">
+      <span className="flex size-7 flex-shrink-0 items-center justify-center rounded-lg bg-brand text-white shadow-[0_3px_9px_rgb(228_87_46_/_24%)]">
+        <BrandMark />
+      </span>
+
+      <div className="min-w-0 flex-1">
+        <b className="block truncate text-[12px] font-semibold leading-tight text-ink">{title}</b>
+        <div className="mt-1 flex items-center gap-1 text-[9px] leading-none text-ink-faint">
+          <i className={cn('size-1 rounded-full', statusColor, statusPulse && 'animate-pulse')} />
+          <span className="truncate">{statusText}</span>
         </div>
       </div>
 
-      <div className="flex items-center gap-0.5">
-        {hasThread && (
-          <button
-            type="button"
-            onClick={onNewThread}
-            className="rounded-lg p-1.5 text-ink-soft transition hover:bg-surface-soft hover:text-ink"
-            title="开始新会话"
-            aria-label="开始新会话"
-          >
-            <RotateCcw size={15} />
-          </button>
-        )}
-        <button
+      <div className="flex flex-shrink-0 items-center gap-0.5">
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
+          onClick={onNewThread}
+          title="开始新会话"
+          aria-label="开始新会话"
+        >
+          <RotateCcw size={14} strokeWidth={1.8} />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
           onClick={onOpenSessions}
-          className="rounded-lg p-1.5 text-ink-soft transition hover:bg-surface-soft hover:text-ink"
           title="历史会话"
           aria-label="历史会话"
         >
-          <History size={15} />
-        </button>
-        <button
+          <History size={14} strokeWidth={1.7} />
+        </Button>
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           onClick={onOpenTrace}
-          className="rounded-lg p-1.5 text-ink-soft transition hover:bg-surface-soft hover:text-ink"
           title="运行记录"
           aria-label="运行记录"
         >
-          <Activity size={15} />
-        </button>
-        <button
+          <Activity size={14} strokeWidth={1.8} />
+        </Button>
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           onClick={onOpenSettings}
-          className="rounded-lg p-1.5 text-ink-soft transition hover:bg-surface-soft hover:text-ink"
           title="模型设置"
           aria-label="模型设置"
         >
-          <Settings2 size={15} />
-        </button>
+          <Settings2 size={14} strokeWidth={1.7} />
+        </Button>
       </div>
     </header>
   );

@@ -5,7 +5,7 @@ import type { Editor } from '@tiptap/core';
 import Placeholder from '@tiptap/extension-placeholder';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { ArrowUp, Camera, Eye, Loader2, Settings2, Square } from 'lucide-react';
+import { ArrowUp, Camera, Settings2, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CaptureResult, ImageAttachment } from '@/lib/ipc/protocol';
 import { attachmentIdFor } from '@/lib/sessions/attachments';
@@ -334,7 +334,7 @@ export function Composer({
   return (
     <fieldset
       aria-label="消息输入与图片拖放区"
-      className="m-0 min-w-0 flex-shrink-0 border-x-0 border-b-0 border-t border-line bg-surface/85 p-0 px-3 py-2.5 backdrop-blur"
+      className="m-0 min-w-0 flex-shrink-0 border-0 bg-transparent px-3.5 pb-3.5 pt-1.5"
       onDragOver={(event) => {
         if (Array.from(event.dataTransfer?.types ?? []).includes('Files')) event.preventDefault();
       }}
@@ -349,70 +349,78 @@ export function Composer({
     >
       <div
         className={cn(
-          'rounded-2xl border border-line-strong bg-surface p-1.5 shadow-[0_2px_10px_rgb(29_55_76_/_5%)]',
+          'flex h-[176px] flex-col rounded-[18px] border bg-surface shadow-[0_18px_42px_rgb(58_42_24_/_16%),0_1px_0_#fff_inset] transition-[border-color,box-shadow] duration-150',
           capturing
-            ? 'border-success/45 ring-2 ring-success/10'
-            : 'focus-within:border-brand/45 focus-within:ring-2 focus-within:ring-brand/10',
+            ? 'border-success/45 shadow-[0_18px_42px_rgb(58_42_24_/_14%),0_0_0_3px_rgb(74_118_102_/_10%)]'
+            : 'border-line/80 hover:border-line-strong focus-within:border-brand-strong/75 focus-within:shadow-[0_22px_48px_rgb(58_42_24_/_17%),0_0_0_2px_rgb(228_87_46_/_10%),0_1px_0_#fff_inset]',
         )}
       >
-        <div className="flex items-center gap-1 border-b border-line/70 px-0.5 pb-1">
+        <div className="flex flex-none items-center gap-1.5 border-b border-line px-3.5 pb-[7px] pt-2.5">
           <button
             type="button"
             onClick={() => void startCapture()}
             disabled={!supportsImages || busy || capturing}
             title={supportsImages ? '拖动选择截图区域' : '当前模型不支持图片输入'}
             className={cn(
-              'flex h-6 items-center gap-1 rounded-md border border-transparent px-1.5 text-[9.5px] font-semibold text-ink-soft transition hover:bg-surface-soft hover:text-ink disabled:cursor-not-allowed disabled:opacity-40',
-              capturing && 'border-success/25 bg-success/10 text-success',
+              'flex h-[22px] flex-none items-center gap-1 rounded-[7px] px-1.5 text-[9.5px] font-semibold text-ink-soft transition hover:bg-ink/[0.045] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40',
+              capturing && 'bg-success/10 text-success',
             )}
           >
-            <Camera size={11} />
-            截屏
+            <Camera size={11} className={capturing ? undefined : 'text-brand'} />
+            {capturing ? '截屏中…' : '截屏'}
           </button>
+
+          {capturing && (
+            <span className="inline-flex min-w-0 items-center gap-1.5 text-[9px] text-success">
+              <span className="size-1.5 flex-shrink-0 animate-pulse rounded-full bg-success" />
+              <span className="truncate">在页面上拖动选择区域，Esc 取消</span>
+            </span>
+          )}
+
           <span
             className={cn(
-              'ml-auto inline-flex h-5 items-center gap-1 rounded-full px-1.5 text-[8px] font-bold',
-              supportsImages ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning',
+              'ml-auto inline-flex h-[18px] flex-none items-center gap-1 rounded-full px-1.5 text-[8.5px] font-bold tracking-[0.01em]',
+              supportsImages ? 'bg-success/[0.09] text-success' : 'bg-warning/10 text-warning',
             )}
           >
-            <Eye size={9} />
+            <i className="size-1 rounded-full bg-current" />
             {supportsImages ? '视觉模型' : '纯文本模型'}
           </span>
         </div>
 
-        {capturing && (
-          <div className="flex items-center gap-1.5 border-b border-success/20 bg-success/[0.06] px-2 py-1 text-[9px] text-success">
-            <span className="size-1.5 animate-pulse rounded-full bg-success" />
-            <span className="min-w-0 flex-1 truncate">截屏：在页面上拖动选择区域，Esc 取消</span>
-          </div>
-        )}
+        <div className="flex min-h-0 flex-1 flex-col px-3.5 pt-2">
+          {imageError && (
+            <p className="pb-1 text-[9.5px] leading-relaxed text-danger">{imageError}</p>
+          )}
+          {stats.preparing > 0 && (
+            <p className="pb-1 text-[9.5px] text-ink-faint">图片处理中，完成后可发送。</p>
+          )}
+          {imagesBlocked && (
+            <p className="pb-1 text-[9.5px] leading-relaxed text-warning">
+              当前模型是纯文本，图片不会发给模型。请先移除图片，或在设置里切换支持图片的模型。
+            </p>
+          )}
 
-        {imageError && <p className="px-2 pt-1 text-[9px] text-danger">{imageError}</p>}
-        {stats.preparing > 0 && (
-          <p className="px-2 pt-1 text-[9px] text-ink-faint">图片处理中，完成后可发送。</p>
-        )}
-        {imagesBlocked && (
-          <p className="px-2 pt-1 text-[9px] text-warning">
-            当前模型是纯文本，图片不会发给模型。请先移除图片，或在设置里切换支持图片的模型。
-          </p>
-        )}
+          <ImagePreviewProvider>
+            <EditorContent
+              editor={editor}
+              className="composer-editor flex min-h-0 flex-1 flex-col"
+            />
+          </ImagePreviewProvider>
+        </div>
 
-        <ImagePreviewProvider>
-          <EditorContent editor={editor} className="composer-editor" />
-        </ImagePreviewProvider>
-
-        <div className="flex items-center justify-between gap-2 px-0.5 pt-0.5">
+        <div className="flex flex-none items-center justify-between gap-2 px-3.5 pb-2.5 pt-1">
           {!configured ? (
             <button
               type="button"
               onClick={onOpenSettings}
-              className="flex items-center gap-1 rounded-md px-1 py-0.5 text-[10px] font-medium text-brand transition hover:text-brand-strong"
+              className="flex items-center gap-1 rounded-[7px] px-1 py-0.5 text-[9.5px] font-semibold text-brand-strong transition hover:text-brand"
             >
               <Settings2 size={11} />
               配置模型
             </button>
           ) : (
-            <span className="px-1 text-[9.5px] text-ink-faint">
+            <span className="min-w-0 truncate text-[9.5px] text-ink-faint">
               Enter 发送 · Shift + Enter 换行
               {stats.count > 0 ? ` · ${stats.count}/${MAX_ATTACHMENTS} 张图片` : ''}
             </span>
@@ -422,7 +430,7 @@ export function Composer({
             <button
               type="button"
               onClick={onStop}
-              className="flex size-7 flex-shrink-0 items-center justify-center rounded-full bg-ink text-white transition hover:bg-ink/85"
+              className="flex size-[30px] flex-shrink-0 items-center justify-center rounded-full bg-ink text-white shadow-[0_4px_12px_rgb(27_31_38_/_24%)] transition hover:bg-ink/85"
               aria-label="停止"
               title="停止"
             >
@@ -433,11 +441,11 @@ export function Composer({
               type="button"
               onClick={() => submitRef.current()}
               disabled={!canSend}
-              className="flex size-7 flex-shrink-0 items-center justify-center rounded-full bg-brand text-white transition enabled:hover:bg-brand-strong disabled:cursor-not-allowed disabled:bg-line-strong"
+              className="flex size-[30px] flex-shrink-0 items-center justify-center rounded-full bg-brand text-white shadow-[0_4px_12px_rgb(228_87_46_/_32%)] transition enabled:hover:-translate-y-px enabled:hover:bg-brand-strong enabled:hover:shadow-[0_6px_16px_rgb(228_87_46_/_40%)] disabled:cursor-not-allowed disabled:bg-line-strong disabled:text-ink-faint disabled:shadow-none"
               aria-label="发送"
               title="发送"
             >
-              {busy ? <Loader2 size={13} className="animate-spin" /> : <ArrowUp size={14} />}
+              <ArrowUp size={14} />
             </button>
           )}
         </div>

@@ -28,11 +28,11 @@ export function PendingDeck({ items, onRespond }: PendingDeckProps) {
 
   if (collapsed) {
     return (
-      <div className="absolute inset-x-0 bottom-full z-30 px-3 pb-2">
+      <div className="absolute inset-x-0 bottom-full z-30 px-3.5 pb-2">
         <Button
           variant="ghost"
           onClick={() => setCollapsedId(null)}
-          className="flex h-auto w-full items-center gap-1.5 rounded-xl border border-brand/35 bg-surface px-2.5 py-1.5 text-left text-[10.5px] font-medium text-brand shadow-[0_4px_14px_rgb(22_35_49_/_8%)] hover:border-brand/55 hover:bg-surface"
+          className="flex h-auto w-full items-center gap-1.5 rounded-[11px] border border-brand/30 bg-surface px-2.5 py-1.5 text-left text-[10.5px] font-medium text-brand shadow-[0_4px_14px_rgb(27_31_38_/_8%)] hover:border-brand/50 hover:bg-surface"
         >
           <MessageCircleQuestion size={11} className="flex-shrink-0" />
           <span className="min-w-0 flex-1 truncate">{summary}</span>
@@ -49,7 +49,7 @@ export function PendingDeck({ items, onRespond }: PendingDeckProps) {
   }
 
   return (
-    <div className="absolute inset-x-0 bottom-0 z-30 max-h-[78vh] overflow-y-auto bg-app/95 px-3 pb-2.5 pt-3 backdrop-blur">
+    <div className="absolute inset-x-0 bottom-0 z-30 max-h-[78vh] overflow-y-auto bg-app/95 px-3.5 pb-3.5 pt-2 backdrop-blur">
       <InteractionCard
         key={head.toolCallId}
         item={head}

@@ -5,7 +5,7 @@ import { Header } from '@/entrypoints/sidepanel/components/Header';
 import { Home } from '@/entrypoints/sidepanel/components/Home';
 
 describe('产品能力文案', () => {
-  it('首页说明会代操作，但保留高风险动作边界', () => {
+  it('首页保留高风险动作边界，不再铺能力长说明', () => {
     const html = renderToStaticMarkup(
       createElement(Home, {
         configured: true,
@@ -14,9 +14,9 @@ describe('产品能力文案', () => {
       }),
     );
 
-    expect(html).toContain('也能代你点击、填写和跨标签页对比内容');
-    expect(html).toContain('发送、付款、删除、提交表单等高风险动作会先确认');
     expect(html).toContain('普通读取和页面操作免确认；高风险动作会先确认');
+    expect(html).not.toContain('读这一页，或者直接让它动手');
+    expect(html).not.toContain('也能代你点击、填写和跨标签页对比内容');
     expect(html).not.toContain('第一版只有读取能力');
     expect(html).not.toContain('它不会点击、填写或提交');
   });

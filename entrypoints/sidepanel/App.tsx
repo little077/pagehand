@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type Browser, browser } from 'wxt/browser';
 import type { GrantKey } from '@/lib/agent/grants';
 import type { UiSettings } from '@/lib/config/ui-settings';
@@ -22,6 +22,7 @@ import {
   type UiToBg,
 } from '@/lib/ipc/protocol';
 import type { SessionSummary } from '@/lib/sessions/record';
+import { cn } from '@/lib/utils';
 import { Composer } from './components/Composer';
 import { DebugNotch } from './components/DebugNotch';
 import { DebugView } from './components/DebugView';
@@ -76,6 +77,7 @@ export default function App() {
   const [debugRoute, setDebugRoute] = useState<DebugRoute>(DEBUG_DEFAULT_ROUTE);
   const [grants, setGrants] = useState<GrantKey[]>([]);
   const [uiSettings, setUiSettings] = useState<UiSettings | null>(null);
+  const [homeScrolled, setHomeScrolled] = useState(false);
 
   const portRef = useRef<Browser.runtime.Port | null>(null);
   const reconnectAttemptRef = useRef(0);
@@ -86,6 +88,9 @@ export default function App() {
   const viewportRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
+  const lastComposerRectRef = useRef<DOMRect | null>(null);
+  const wasHomeRef = useRef(true);
+  const flipTimerRef = useRef<number | null>(null);
 
   const { forceFollow, scrollToBottom, showButton } = useStickToBottom({
     viewportRef,
@@ -93,7 +98,57 @@ export default function App() {
     connection,
     sessionId,
     busy,
+    follow: items.length > 0,
   });
+
+  // 首页内容比对话短得多，回到首页时要从头看，而不是停在上一轮的底部。
+  useEffect(() => {
+    if (items.length === 0) {
+      viewportRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+      setHomeScrolled(false);
+    }
+  }, [items.length]);
+
+  // 输入框在首页居中、任务态吸底：两个位置切换时用 FLIP 补间，DOM 不换。
+  useLayoutEffect(() => {
+    const element = composerRef.current;
+    if (!element) return;
+
+    const isHome = items.length === 0;
+    const after = element.getBoundingClientRect();
+    const before = lastComposerRectRef.current;
+    if (before && wasHomeRef.current !== isHome) {
+      const dx = before.left - after.left;
+      const dy = before.top - after.top;
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!reduceMotion && (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5)) {
+        if (flipTimerRef.current !== null) window.clearTimeout(flipTimerRef.current);
+        element.style.transition = 'none';
+        element.style.transform = `translate(${dx}px, ${dy}px)`;
+        element.style.willChange = 'transform';
+        void element.offsetWidth;
+        window.requestAnimationFrame(() => {
+          element.style.transition = 'transform 520ms cubic-bezier(0.4, 0, 0.2, 1)';
+          element.style.transform = 'translate(0, 0)';
+        });
+        flipTimerRef.current = window.setTimeout(() => {
+          element.style.transition = '';
+          element.style.transform = '';
+          element.style.willChange = '';
+          flipTimerRef.current = null;
+        }, 560);
+      }
+    }
+
+    lastComposerRectRef.current = after;
+    wasHomeRef.current = isHome;
+  });
+
+  useEffect(() => {
+    return () => {
+      if (flipTimerRef.current !== null) window.clearTimeout(flipTimerRef.current);
+    };
+  }, []);
 
   const cancelReconnect = useCallback(() => {
     if (reconnectTimerRef.current !== null) {
@@ -544,11 +599,22 @@ export default function App() {
     );
   }
 
+  const firstUserText =
+    items
+      .find((item) => item.kind === 'user')
+      ?.text.replace(/\s+/g, ' ')
+      .trim() ?? '';
+  const threadTitle = firstUserText ? [...firstUserText].slice(0, 20).join('') : '新任务';
+  const hasThread = items.length > 0;
+
   return (
-    <div className="flex h-full min-h-0 flex-col bg-app text-ink">
+    <div className="relative flex h-full min-h-0 flex-col bg-app text-ink">
       <Header
         connection={connection}
-        hasThread={items.length > 0}
+        hasThread={hasThread}
+        busy={busy}
+        title={threadTitle}
+        scrolled={!hasThread && homeScrolled}
         onNewThread={newThread}
         onOpenTrace={() => setTraceOpen(true)}
         onOpenSessions={openSessions}
@@ -556,7 +622,12 @@ export default function App() {
       />
 
       {connection === 'lost' && (
-        <div className="flex flex-shrink-0 items-center justify-between gap-3 border-b border-warning/25 bg-warning/[0.08] px-3.5 py-1.5 text-[10.5px] text-warning">
+        <div
+          className={cn(
+            'flex h-[30px] flex-shrink-0 items-center justify-between gap-2 border-b border-warning/20 bg-warning/[0.09] px-[13px] text-[9.5px] text-warning',
+            !hasThread && 'absolute inset-x-0 top-[54px] z-20 bg-app/90 backdrop-blur',
+          )}
+        >
           与后台的连接已断开，正在自动重连…
           <button
             type="button"
@@ -569,21 +640,46 @@ export default function App() {
       )}
 
       <div className="relative min-h-0 flex-1">
-        <main ref={viewportRef} className="h-full overflow-y-auto">
-          {items.length === 0 ? (
+        <main
+          ref={viewportRef}
+          className="h-full overflow-y-auto"
+          onScroll={(event) => {
+            if (hasThread) return;
+            // 内容纸面滑到顶栏下方时才换成实色顶栏，避免白字压在纸色上。
+            const sheet = event.currentTarget.querySelector<HTMLElement>('[data-home-sheet]');
+            const threshold = (sheet?.offsetTop ?? 0) - 48;
+            setHomeScrolled(event.currentTarget.scrollTop > threshold + 2);
+          }}
+        >
+          <div
+            aria-hidden={hasThread}
+            inert={hasThread}
+            className={cn('ph-home-layer', hasThread && 'ph-home-layer-hidden')}
+          >
             <Home
               configured={Boolean(config)}
               onPick={(text) => send(text, [])}
               onOpenSettings={openSettings}
             />
-          ) : (
-            <MessageList items={items} busy={busy} contentRef={contentRef} />
+          </div>
+          {hasThread && (
+            <div className="ph-task-in">
+              <MessageList items={items} busy={busy} contentRef={contentRef} />
+            </div>
           )}
         </main>
         {showButton && <ScrollToLatestButton onClick={returnToLatest} />}
       </div>
 
-      <div ref={composerRef} className="relative flex-shrink-0">
+      <div
+        ref={composerRef}
+        className={cn(
+          'z-20',
+          hasThread
+            ? 'relative flex-shrink-0'
+            : 'absolute inset-x-0 top-[calc(var(--ph-home-hero-h)+14px)]',
+        )}
+      >
         <PendingDeck items={pendingInteractions} onRespond={respondInteraction} />
         <Composer
           busy={busy && pendingInteractions.length === 0}
@@ -615,7 +711,7 @@ export default function App() {
         onDelete={deleteSession}
       />
       {settingsOpen && (
-        <div className="fixed inset-0 z-40 bg-canvas">
+        <div className="fixed inset-0 z-40 bg-app">
           <SettingsPage
             config={config}
             grants={grants}

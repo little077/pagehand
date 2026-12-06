@@ -27,7 +27,7 @@ function UserBubble({ item }: { item: UserItem }) {
         </div>
       ) : null}
       {item.text ? (
-        <div className="max-w-[86%] rounded-2xl rounded-br-md bg-brand px-3.5 py-2.5 text-[12.5px] leading-relaxed text-white shadow-sm">
+        <div className="max-w-[86%] rounded-[16px] rounded-br-[4px] bg-bubble px-3.5 py-2.5 text-[12.5px] leading-[1.7] text-ink">
           <p className="m-0 whitespace-pre-wrap">{item.text}</p>
         </div>
       ) : null}
@@ -39,7 +39,7 @@ export function MessageList({ items, busy, contentRef }: MessageListProps) {
   const blocks = useMemo(() => groupConversation(items, { busy }), [items, busy]);
 
   return (
-    <div ref={contentRef} className="space-y-3 px-3.5 py-4">
+    <div ref={contentRef} className="space-y-4 px-3.5 py-3.5 pb-6">
       {blocks.map((block) => {
         if (block.kind === 'user') {
           return <UserBubble key={block.item.id} item={block.item} />;
@@ -54,7 +54,7 @@ export function MessageList({ items, busy, contentRef }: MessageListProps) {
             return <AgentRun key={run.id} run={run} />;
           }
           return (
-            <div key={run.id} className="space-y-3">
+            <div key={run.id} className="space-y-3.5">
               {run.notes.map((note) => (
                 <AssistantBubble key={note.id} item={note} />
               ))}
@@ -64,7 +64,7 @@ export function MessageList({ items, busy, contentRef }: MessageListProps) {
         }
 
         return (
-          <div key={run.id} className="space-y-3">
+          <div key={run.id} className="space-y-3.5">
             <AgentRun run={run} />
             {run.answer && <AssistantBubble item={run.answer} />}
           </div>

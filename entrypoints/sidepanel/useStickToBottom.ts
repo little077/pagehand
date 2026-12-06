@@ -28,6 +28,8 @@ interface UseStickToBottomOptions {
   connection: Connection;
   sessionId: string | null;
   busy: boolean;
+  /** 空状态首页不需要跟随到底部；发第一条消息后应传 true。 */
+  follow?: boolean;
 }
 
 interface StickToBottom {
@@ -46,8 +48,11 @@ function useStickToBottom({
   connection,
   sessionId,
   busy,
+  follow = true,
 }: UseStickToBottomOptions): StickToBottom {
   const [showButton, setShowButton] = useState(false);
+  const followRef = useRef(follow);
+  followRef.current = follow;
   const stickyRef = useRef(false);
   const initializedRef = useRef(false);
   const activeSessionIdRef = useRef<string | null>(null);
@@ -203,6 +208,12 @@ function useStickToBottom({
         const viewport = viewportRef.current;
         if (!viewport) {
           pendingFollowRef.current = false;
+          syncButton();
+          return;
+        }
+        if (!followRef.current) {
+          pendingFollowRef.current = false;
+          pendingBehaviorRef.current = 'instant';
           syncButton();
           return;
         }
@@ -436,7 +447,7 @@ function useStickToBottom({
     attachRuntime();
     initializedRef.current = true;
     activeSessionIdRef.current = sessionId;
-    stickyRef.current = busyRef.current;
+    stickyRef.current = followRef.current ? busyRef.current : false;
     pendingFollowRef.current = false;
     pendingBehaviorRef.current = 'instant';
     syncButton();

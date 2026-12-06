@@ -1,37 +1,9 @@
-import {
-  AlertTriangle,
-  AppWindow,
-  Ban,
-  Camera,
-  CheckCircle2,
-  ChevronDown,
-  Files,
-  FileText,
-  Hand,
-  Loader2,
-  MessageCircleQuestion,
-  MousePointerClick,
-  TextSelect,
-  Wrench,
-} from 'lucide-react';
+import { AlertTriangle, Ban, CheckCircle2, ChevronDown, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { ToolItem } from '../lib/runs';
 import { describeRun, formatDuration, formatElapsed, type RunView, toolLabel } from '../lib/runs';
-
-const TOOL_ICONS: Record<string, typeof FileText> = {
-  read_page: FileText,
-  list_tabs: Files,
-  read_tab: FileText,
-  read_selection: TextSelect,
-  inspect: MousePointerClick,
-  screenshot: Camera,
-  interact: Hand,
-  tab: AppWindow,
-  pdf: FileText,
-  ask_user: MessageCircleQuestion,
-};
 
 function pretty(value: unknown): string {
   if (value === undefined) return '无';
@@ -68,45 +40,39 @@ function StepRow({
   expanded: boolean;
   onToggle: () => void;
 }) {
-  const Icon = TOOL_ICONS[tool.name] ?? Wrench;
   const running = tool.status === 'running';
   const failed = tool.status === 'error';
   const duration = tool.durationMs ?? (running ? Math.max(0, now - tool.startedAt) : 0);
   const detailId = `step-detail-${tool.id}`;
 
   return (
-    <li>
+    <li className="relative pb-1 pl-[26px] last:pb-0 before:absolute before:bottom-0 before:left-[8px] before:top-0 before:w-px before:bg-line before:content-[''] last:before:bottom-[calc(50%-1px)]">
+      <span
+        aria-hidden="true"
+        className={cn(
+          'absolute left-[3px] top-1/2 z-[1] -mt-[5.5px] size-[11px] rounded-full border-[1.5px] ring-[3px] ring-app',
+          running
+            ? 'animate-spin border-brand/25 border-t-brand bg-app'
+            : failed
+              ? 'border-danger bg-danger'
+              : 'border-brand bg-brand',
+        )}
+      />
+
       <Button
         type="button"
         variant="ghost"
         size="sm"
         onClick={onToggle}
-        className="h-auto w-full justify-start gap-2 rounded-lg px-1.5 py-1.5 text-left"
+        className="group h-auto w-full justify-start gap-1.5 rounded-md px-0 py-1 text-left hover:bg-transparent"
         aria-expanded={expanded}
         aria-controls={detailId}
         aria-label={`第 ${step} 步详情：${toolLabel(tool.name)}`}
       >
-        <span
-          className={cn(
-            'flex size-5 flex-shrink-0 items-center justify-center rounded-full border text-[9px] font-bold tabular-nums',
-            failed
-              ? 'border-danger/30 bg-danger/10 text-danger'
-              : running
-                ? 'border-brand/40 bg-brand/10 text-brand'
-                : 'border-line-strong bg-surface text-ink-soft',
-          )}
-        >
-          {step}
-        </span>
-        <Icon
-          size={12}
-          strokeWidth={1.9}
-          className={failed ? 'flex-shrink-0 text-danger' : 'flex-shrink-0 text-brand'}
-        />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[10.5px] font-semibold text-ink">
+          <b className="block truncate text-[10.5px] font-semibold text-ink transition group-hover:text-brand-strong">
             {toolLabel(tool.name)}
-          </span>
+          </b>
           <span className="block truncate text-[9.5px] leading-relaxed text-ink-soft">
             {tool.summary}
           </span>
@@ -129,21 +95,21 @@ function StepRow({
       {expanded && (
         <div
           id={detailId}
-          className="mb-1.5 ml-8 mr-1 space-y-2 rounded-lg border border-line bg-surface px-2.5 py-2"
+          className="mb-1.5 mt-1 space-y-2 rounded-[9px] border border-line bg-surface px-2.5 py-2"
         >
           <div>
-            <div className="mb-0.5 text-[9px] font-semibold uppercase tracking-wide text-ink-faint">
+            <div className="mb-1 text-[8px] font-bold uppercase tracking-[0.08em] text-ink-faint">
               参数
             </div>
-            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-app p-2 text-[9px] leading-relaxed text-ink-soft">
+            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-app p-1.5 font-mono text-[8.5px] leading-relaxed text-ink-soft">
               {pretty(tool.args)}
             </pre>
           </div>
           <div>
-            <div className="mb-0.5 text-[9px] font-semibold uppercase tracking-wide text-ink-faint">
+            <div className="mb-1 text-[8px] font-bold uppercase tracking-[0.08em] text-ink-faint">
               结果
             </div>
-            <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-md bg-app p-2 text-[9px] leading-relaxed text-ink-soft">
+            <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-md bg-app p-1.5 font-mono text-[8.5px] leading-relaxed text-ink-soft">
               {pretty(tool.details)}
             </pre>
             {tool.images?.map((image) => (
@@ -181,66 +147,54 @@ export function AgentRun({ run }: { run: RunView }) {
       ? 0
       : Math.max(0, (run.status === 'running' ? now : (run.endedAt ?? now)) - run.startedAt);
   const bodyId = `run-body-${run.id}`;
-  const failed = run.status === 'error';
 
   return (
-    <div
-      className={cn(
-        'rounded-xl border',
-        failed
-          ? 'border-danger/25 bg-danger/[0.04]'
-          : run.status === 'running'
-            ? 'border-brand/25 bg-brand/[0.04]'
-            : 'border-line bg-surface-soft/60',
-      )}
-    >
-      <div className="flex items-center gap-1 pr-1.5">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            if (open) setExpandedToolId(null);
-            setOpen((value) => !value);
-          }}
-          aria-expanded={open}
-          aria-controls={bodyId}
-          className="h-auto min-w-0 flex-1 justify-start gap-1.5 rounded-lg px-2.5 py-2 text-left hover:bg-transparent"
-        >
-          <StatusMark run={run} />
-          <span className="truncate text-[11px] font-semibold text-ink">
-            {describeRun(run, elapsedMs)}
+    <div>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={() => {
+          if (open) setExpandedToolId(null);
+          setOpen((value) => !value);
+        }}
+        aria-expanded={open}
+        aria-controls={bodyId}
+        className="h-auto w-full justify-start gap-[7px] rounded-lg px-0.5 py-1 text-left hover:bg-ink/[0.03]"
+      >
+        <StatusMark run={run} />
+        <span className="min-w-0 flex-1 truncate text-[10.5px] font-semibold tracking-[0.01em] text-ink-soft">
+          {describeRun(run, elapsedMs)}
+        </span>
+        {run.status === 'running' && run.startedAt !== null && (
+          <span className="flex-shrink-0 text-[9px] tabular-nums text-ink-faint">
+            {formatElapsed(elapsedMs)}
           </span>
-          {run.status === 'running' && run.startedAt !== null && (
-            <span className="flex-shrink-0 text-[9px] tabular-nums text-ink-faint">
-              {formatElapsed(elapsedMs)}
-            </span>
+        )}
+        <ChevronDown
+          size={12}
+          className={cn(
+            'flex-shrink-0 text-ink-faint transition-transform duration-200',
+            !open && '-rotate-90',
           )}
-          <ChevronDown
-            size={13}
-            className={cn(
-              'ml-auto flex-shrink-0 text-ink-soft transition-transform',
-              open && 'rotate-180',
-            )}
-          />
-        </Button>
-      </div>
+        />
+      </Button>
 
       {open && (
-        <div id={bodyId} className="border-t border-line/70 px-2.5 pb-2.5 pt-2">
+        <div id={bodyId} className="pt-1">
           {run.notes.length > 0 && (
-            <div className="mb-2 space-y-1.5">
+            <div className="mb-2 ml-[20px] space-y-1">
               {run.notes.map((note) => (
                 <p
                   key={note.id}
-                  className="line-clamp-4 whitespace-pre-wrap break-words rounded-lg bg-ink/[0.03] px-2 py-1.5 text-[10px] leading-relaxed text-ink-soft"
+                  className="line-clamp-4 whitespace-pre-wrap break-words text-[9.5px] leading-relaxed text-ink-faint"
                 >
                   {note.text}
                 </p>
               ))}
             </div>
           )}
-          <ol className="space-y-1">
+          <ol>
             {run.tools.map((tool, index) => (
               <StepRow
                 key={tool.id}
@@ -255,7 +209,7 @@ export function AgentRun({ run }: { run: RunView }) {
             ))}
           </ol>
           {run.tools.length === 0 && (
-            <p className="px-2 py-1.5 text-[10px] text-ink-faint">正在等模型返回…</p>
+            <p className="pb-1 pl-[26px] text-[9.5px] text-ink-faint">正在等模型返回…</p>
           )}
         </div>
       )}

@@ -68,14 +68,14 @@ function PageHead({
 }) {
   return (
     <div className="mb-3.5">
-      <div className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold text-brand">
+      <div className="mb-1.5 flex items-center gap-1.5 text-[9px] font-semibold text-brand-strong">
         <span className="size-1.5 rounded-full bg-success" />
         {kicker}
       </div>
       <h1 className="font-serif text-[19px] font-semibold leading-tight tracking-tight text-ink">
         {title}
       </h1>
-      <p className="mt-1.5 text-[11px] leading-relaxed text-ink-soft">{description}</p>
+      <p className="mt-1.5 text-[10px] leading-relaxed text-ink-soft">{description}</p>
     </div>
   );
 }
@@ -92,17 +92,17 @@ function Panel({
   children: ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-xl border border-line bg-surface">
-      <div className="flex items-start justify-between gap-3 border-b border-line px-3.5 py-3">
+    <section className="overflow-hidden rounded-[13px] border border-line bg-surface">
+      <div className="flex items-start justify-between gap-3 border-b border-line px-3 py-2.5">
         <div>
-          <h2 className="text-[12.5px] font-semibold text-ink">{title}</h2>
+          <h2 className="text-[11.5px] font-semibold text-ink">{title}</h2>
           {description && (
-            <p className="mt-1 text-[10px] leading-relaxed text-ink-soft">{description}</p>
+            <p className="mt-0.5 text-[9px] leading-relaxed text-ink-soft">{description}</p>
           )}
         </div>
         {icon && <span className="mt-0.5 flex-shrink-0 text-ink-faint">{icon}</span>}
       </div>
-      <div className="divide-y divide-line px-3.5">{children}</div>
+      <div className="divide-y divide-line px-3">{children}</div>
     </section>
   );
 }
@@ -120,11 +120,14 @@ function Row({
 }) {
   return (
     <div
-      className={cn('py-3', stacked ? 'space-y-2.5' : 'flex items-center justify-between gap-3')}
+      className={cn(
+        'py-[11px]',
+        stacked ? 'space-y-2.5' : 'flex items-center justify-between gap-3',
+      )}
     >
       <div className="min-w-0">
-        <div className="text-[12px] font-medium text-ink">{name}</div>
-        {help && <p className="mt-1 text-[10px] leading-relaxed text-ink-soft">{help}</p>}
+        <div className="text-[11px] font-medium text-ink">{name}</div>
+        {help && <p className="mt-0.5 text-[9px] leading-relaxed text-ink-soft">{help}</p>}
       </div>
       <div className={cn('flex items-center gap-2', !stacked && 'flex-shrink-0')}>{children}</div>
     </div>
@@ -133,10 +136,10 @@ function Row({
 
 function Boundary({ title, help }: { title: string; help: string }) {
   return (
-    <div className="flex items-start justify-between gap-3 py-3">
+    <div className="flex items-start justify-between gap-3 py-[11px]">
       <div className="min-w-0">
-        <div className="text-[12px] font-medium text-ink">{title}</div>
-        <p className="mt-1 text-[10px] leading-relaxed text-ink-soft">{help}</p>
+        <div className="text-[10.5px] font-medium text-ink">{title}</div>
+        <p className="mt-0.5 text-[8.5px] leading-relaxed text-ink-soft">{help}</p>
       </div>
       <Lock size={14} className="mt-0.5 flex-shrink-0 text-success" />
     </div>
@@ -203,8 +206,8 @@ export function SettingsPage({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-canvas text-ink">
-      <header className="flex-shrink-0 border-b border-line bg-surface/95 backdrop-blur">
+    <div className="flex h-full min-h-0 flex-col bg-app text-ink">
+      <header className="flex-shrink-0 border-b border-line bg-app/[0.96] backdrop-blur">
         <div className="flex items-center gap-2.5 px-3.5 py-2.5">
           <Button
             type="button"
@@ -238,9 +241,9 @@ export function SettingsPage({
                 onClick={() => openSection(id)}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'h-8 flex-shrink-0 gap-1 rounded-full border px-2 text-[10.5px]',
+                  'h-[27px] flex-shrink-0 gap-1 rounded-full border px-2 text-[9.5px]',
                   active
-                    ? 'border-brand/30 bg-brand/[0.08] font-semibold text-brand'
+                    ? 'border-brand/[0.28] bg-brand/[0.07] font-semibold text-brand-strong'
                     : 'border-transparent text-ink-soft',
                 )}
               >
@@ -252,7 +255,10 @@ export function SettingsPage({
         </nav>
       </header>
 
-      <main ref={mainRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3.5 py-4">
+      <main
+        ref={mainRef}
+        className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-[13px] py-[13px] pb-4"
+      >
         {section === 'general' && (
           <>
             <PageHead
@@ -277,12 +283,12 @@ export function SettingsPage({
                         aria-pressed={active}
                         onClick={() => selectStartup(option.value)}
                         className={cn(
-                          'h-auto min-w-0 flex-col gap-0 whitespace-normal py-2',
+                          'h-auto min-w-0 flex-col gap-0 whitespace-normal py-[7px]',
                           active && 'border-brand/45 bg-brand/[0.07] text-ink',
                         )}
                       >
-                        <span className="text-[11px] font-semibold">{option.label}</span>
-                        <span className="mt-0.5 text-[9px] font-normal text-ink-faint">
+                        <span className="text-[10px] font-semibold">{option.label}</span>
+                        <span className="mt-0.5 text-[8.5px] font-normal text-ink-faint">
                           {option.hint}
                         </span>
                       </Button>
@@ -346,8 +352,8 @@ export function SettingsPage({
                     className="flex items-center justify-between gap-3 py-3"
                   >
                     <div className="min-w-0">
-                      <div className="truncate font-mono text-[11px] text-ink">{grant.origin}</div>
-                      <p className="mt-0.5 text-[10px] text-ink-soft">
+                      <div className="truncate font-mono text-[9.5px] text-ink">{grant.origin}</div>
+                      <p className="mt-0.5 text-[8.5px] text-ink-soft">
                         {TOOL_LABELS[grant.toolName] ?? grant.toolName}
                       </p>
                     </div>
@@ -436,14 +442,14 @@ export function SettingsPage({
         )}
       </main>
 
-      <footer className="flex flex-shrink-0 items-center gap-3 border-t border-line bg-surface/95 px-3.5 py-2.5 backdrop-blur">
+      <footer className="flex flex-shrink-0 items-center gap-3 border-t border-line bg-surface/[0.96] px-3 py-2 backdrop-blur">
         <div className="min-w-0 flex-1">
           <strong className="block truncate text-[10.5px] text-ink">
             {notice ?? '所有更改已保存'}
           </strong>
           <span className="text-[9px] text-ink-soft">v{version} · 本地优先</span>
         </div>
-        <Button type="button" onClick={onClose} className="min-w-[104px]">
+        <Button type="button" onClick={onClose} className="min-w-[92px]">
           <Check size={14} />
           完成
         </Button>

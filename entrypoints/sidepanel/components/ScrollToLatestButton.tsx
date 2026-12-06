@@ -41,7 +41,7 @@ export function ScrollToLatestButton({ onClick }: ScrollToLatestButtonProps) {
       onClick={onClick}
       aria-label="回到最新"
       title="回到最新"
-      className="absolute bottom-3 left-1/2 z-20 size-9 -translate-x-1/2 rounded-full border-line-strong/80 bg-surface/90 text-ink-soft shadow-[0_8px_24px_rgb(22_35_49_/_12%),0_1px_2px_rgb(22_35_49_/_8%)] backdrop-blur-md hover:border-brand/35 hover:bg-surface hover:text-brand active:scale-95 motion-safe:animate-[ph-latest-in_180ms_ease-out]"
+      className="absolute bottom-3 left-1/2 z-20 size-[34px] -translate-x-1/2 rounded-full border-line-strong bg-surface/92 text-ink-soft shadow-[0_8px_24px_rgb(27_31_38_/_12%)] backdrop-blur-md hover:border-brand/35 hover:bg-surface hover:text-brand active:scale-95 motion-safe:animate-[ph-latest-in_180ms_ease-out]"
     >
       <LatestArrow />
     </Button>

@@ -20,16 +20,16 @@ export function Switch({ id, label, checked, onCheckedChange, disabled, classNam
       disabled={disabled}
       onClick={() => onCheckedChange?.(!checked)}
       className={cn(
-        'relative h-[22px] w-[38px] flex-shrink-0 rounded-full border transition',
-        checked ? 'border-brand bg-brand' : 'border-line-strong bg-surface-soft',
-        disabled && 'cursor-not-allowed opacity-55',
+        'relative h-[18px] w-[30px] flex-shrink-0 rounded-full transition',
+        checked ? 'bg-success' : 'bg-line-strong',
+        disabled && 'cursor-not-allowed opacity-75',
         className,
       )}
     >
       <span
         className={cn(
-          'absolute left-[2px] top-[2px] size-4 rounded-full bg-surface shadow-sm transition-transform',
-          checked && 'translate-x-4',
+          'absolute top-[3px] size-3 rounded-full bg-surface shadow-sm transition-transform',
+          checked ? 'left-[15px]' : 'left-[3px]',
         )}
       />
     </button>

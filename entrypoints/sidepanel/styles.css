@@ -3,17 +3,18 @@
 @source "../../components/**/*.{ts,tsx}";
 
 @theme {
-  --color-canvas: #eef2f6;
-  --color-app: #f7f9fb;
-  --color-surface: #ffffff;
-  --color-surface-soft: #eef3f7;
-  --color-ink: #162331;
-  --color-ink-soft: #637383;
-  --color-ink-faint: #657481;
-  --color-line: rgb(29 55 76 / 12%);
-  --color-line-strong: rgb(29 55 76 / 20%);
-  --color-brand: #315f7c;
-  --color-brand-strong: #214b67;
+  --color-canvas: #efe9de;
+  --color-app: #fbf7ef;
+  --color-surface: #fffdf8;
+  --color-surface-soft: #f4efe6;
+  --color-ink: #1b1f26;
+  --color-ink-soft: #6f6a61;
+  --color-ink-faint: #a29889;
+  --color-line: rgb(27 31 38 / 9%);
+  --color-line-strong: rgb(27 31 38 / 16%);
+  --color-brand: #e4572e;
+  --color-brand-strong: #c94822;
+  --color-bubble: #f2ece1;
   --color-success: #4a7666;
   --color-warning: #8a6634;
   --color-danger: #b0554e;
@@ -40,11 +41,83 @@ body {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgb(29 55 76 / 22%) transparent;
+  scrollbar-color: rgb(27 31 38 / 18%) transparent;
+}
+
+::selection {
+  background: rgb(228 87 46 / 20%);
 }
 
 textarea {
   font-family: inherit;
+}
+
+:root {
+  --ph-home-hero-h: clamp(208px, 26vh, 322px);
+  /* 首页输入框占位：上方 14px + 卡片 196px + 下方 24px。 */
+  --ph-home-composer-space: 234px;
+}
+
+/* 首页 hero 高度：照片与占位共用，滚动时照片固定、内容在其上滑过。 */
+.ph-home-hero {
+  height: var(--ph-home-hero-h);
+}
+
+/* 首页层淡出、缩放上移；任务层延迟出现，输入框由 FLIP 单独补间。 */
+.ph-home-layer {
+  position: relative;
+  transition:
+    opacity 380ms ease,
+    transform 550ms cubic-bezier(0.22, 0.72, 0.2, 1);
+}
+
+.ph-home-layer-hidden {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  opacity: 0;
+  transform: translateY(-14px) scale(0.985);
+  pointer-events: none;
+}
+
+/* 照片淡出时纸色会透出来，白色问候语要更快退场，避免白字压浅色。 */
+.ph-hero-copy {
+  transition: opacity 260ms ease 140ms;
+}
+
+.ph-home-layer-hidden .ph-hero-copy {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.ph-task-in {
+  animation: ph-task-in 420ms cubic-bezier(0.22, 0.72, 0.2, 1) 120ms both;
+}
+
+@keyframes ph-task-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* 空状态照片：上深下浅，底部收进纸色，不留硬边。 */
+.ph-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(
+      180deg,
+      rgb(24 18 12 / 62%) 0%,
+      rgb(24 18 12 / 45%) 28%,
+      rgb(24 18 12 / 30%) 50%,
+      rgb(24 18 12 / 14%) 68%,
+      rgb(251 247 239 / 0%) 84%,
+      var(--color-app) 100%
+    ),
+    linear-gradient(90deg, rgb(24 18 12 / 28%), rgb(24 18 12 / 0%) 58%);
 }
 
 .ph-rise {
@@ -86,13 +159,17 @@ textarea {
 
 .ph-markdown {
   overflow-wrap: anywhere;
-  font-size: 13px;
-  line-height: 1.72;
+  font-size: 12.5px;
+  line-height: 1.75;
   color: var(--color-ink);
 }
 
+.ph-markdown > :first-child {
+  margin-top: 0;
+}
+
 .ph-markdown p {
-  margin: 0 0 0.6em;
+  margin: 0 0 0.65em;
 }
 
 .ph-markdown p:last-child {
@@ -103,10 +180,11 @@ textarea {
 .ph-markdown h2,
 .ph-markdown h3,
 .ph-markdown h4 {
-  margin: 0.85em 0 0.4em;
+  margin: 1em 0 0.42em;
   font-family: var(--font-serif);
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 1.4;
+  letter-spacing: 0.005em;
 }
 
 .ph-markdown h1 {
@@ -114,22 +192,26 @@ textarea {
 }
 
 .ph-markdown h2 {
-  font-size: 15px;
+  font-size: 16.5px;
 }
 
 .ph-markdown h3,
 .ph-markdown h4 {
-  font-size: 14px;
+  font-size: 14.5px;
 }
 
 .ph-markdown ul,
 .ph-markdown ol {
-  margin: 0 0 0.65em;
+  margin: 0 0 0.7em;
   padding-left: 1.25em;
 }
 
 .ph-markdown li {
-  margin: 0.16em 0;
+  margin: 0.18em 0;
+}
+
+.ph-markdown strong {
+  font-weight: 600;
 }
 
 .ph-markdown code {
@@ -140,39 +222,45 @@ textarea {
 }
 
 .ph-markdown pre {
-  margin: 0 0 0.7em;
+  margin: 0 0 0.75em;
   overflow-x: auto;
   border-radius: 10px;
-  background: #10202e;
+  background: #241f1a;
   padding: 10px 12px;
-  color: #e6edf3;
+  color: #f3ece0;
 }
 
 .ph-markdown pre code {
   background: transparent;
   padding: 0;
   color: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .ph-markdown blockquote {
-  margin: 0 0 0.7em;
-  border-left: 3px solid var(--color-line-strong);
-  padding-left: 10px;
+  margin: 0 0 0.75em;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(228 87 46 / 5%);
+  padding: 10px 12px;
   color: var(--color-ink-soft);
 }
 
+.ph-markdown blockquote p {
+  margin: 0;
+}
+
 .ph-markdown a {
-  color: var(--color-brand);
+  color: var(--color-brand-strong);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
 .ph-markdown table {
-  margin: 0 0 0.7em;
+  margin: 0 0 0.75em;
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .ph-markdown th,
@@ -187,12 +275,14 @@ textarea {
 }
 
 .composer-editor .ProseMirror {
-  min-height: 98px;
-  max-height: 180px;
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
   overflow-y: auto;
-  padding: 4px 6px;
-  font-size: 12.5px;
-  line-height: 1.625;
+  padding: 1px 2px;
+  font-size: 13px;
+  line-height: 1.65;
   color: var(--color-ink);
   outline: none;
   caret-color: var(--color-brand);
@@ -212,7 +302,7 @@ textarea {
   color: var(--color-ink-faint);
 }
 
-/* 输入框内的图片节点：缩略图保持托盘时期的 86px 宽，底部标尺寸。 */
+/* 输入框内的图片节点：缩略图保持托盘时期的 40px 宽，底部标尺寸。 */
 .composer-editor .ProseMirror .ph-composer-image {
   display: inline-flex;
   vertical-align: bottom;
@@ -228,8 +318,8 @@ textarea {
   justify-content: center;
   overflow: hidden;
   border: 1px solid var(--color-line);
-  border-radius: 4px;
-  background: var(--color-surface);
+  border-radius: 7px;
+  background: var(--color-app);
 }
 
 .ph-composer-image-card img {
@@ -305,6 +395,12 @@ textarea {
   .ph-image-preview-in,
   .ph-image-preview-out,
   .ph-image-preview-closing {
+    animation: none;
+  }
+
+  .ph-home-layer,
+  .ph-task-in {
+    transition: none;
     animation: none;
   }
 }
