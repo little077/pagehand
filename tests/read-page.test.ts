@@ -7,6 +7,7 @@ import {
   READ_MAX_MAX_CHARS,
   READ_MIN_MAX_CHARS,
   type ReadOutcome,
+  sliceReadContent,
 } from '@/lib/page/reader';
 import { formatReadResultForModel } from '@/lib/tools/format';
 
@@ -69,6 +70,9 @@ const outcome: ReadOutcome = {
   content: '# 示例文章\n\n第一段正文。',
   totalChars: 16,
   truncated: false,
+  offset: 0,
+  tail: false,
+  nextOffset: null,
   frames: [],
 };
 
@@ -96,5 +100,34 @@ describe('formatReadResultForModel', () => {
   it('does not pretend an empty page has content', () => {
     const text = formatReadResultForModel({ ...outcome, content: '', totalChars: 0 });
     expect(text).toContain('（页面没有可读正文）');
+  });
+});
+
+describe('sliceReadContent', () => {
+  const text = '0123456789abcdefghij';
+
+  it('从 offset 继续读，并给出下一段的 offset', () => {
+    const first = sliceReadContent(text, 10, 0, false);
+    expect(first.content).toContain('0123456789');
+    expect(first.offset).toBe(0);
+    expect(first.nextOffset).toBe(10);
+
+    const second = sliceReadContent(text, 10, 10, false);
+    expect(second.content).toContain('abcdefghij');
+    expect(second.offset).toBe(10);
+    expect(second.nextOffset).toBeNull();
+  });
+
+  it('tail 从末尾截取，适合评论和日志', () => {
+    const result = sliceReadContent(text, 5, 0, true);
+    expect(result.content).toContain('fghij');
+    expect(result.offset).toBe(15);
+    expect(result.truncated).toBe(true);
+  });
+
+  it('offset 超出内容长度时明确说明', () => {
+    const result = sliceReadContent(text, 5, 999, false);
+    expect(result.content).toContain('超出内容长度');
+    expect(result.nextOffset).toBeNull();
   });
 });

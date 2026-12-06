@@ -17,7 +17,7 @@ export type InspectLabelSource =
   | 'title'
   | 'text';
 
-export type InspectKind = 'input' | 'button' | 'link';
+export type InspectKind = 'input' | 'button' | 'link' | 'container';
 
 export interface InspectState {
   checked?: boolean;
@@ -215,6 +215,19 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
     return null;
   };
 
+  /**
+   * 非语义可点容器：卡片、列表项常是带 cursor:pointer / tabindex / onclick 的 div。
+   * 只按通用页面特征识别，不看站点、class 或文本内容。
+   */
+  const isClickableContainer = (el: Element): boolean => {
+    if (!(el instanceof HTMLElement) || el.isContentEditable) return false;
+    const tabindex = el.getAttribute('tabindex');
+    if (tabindex !== null && Number(tabindex) >= 0) return true;
+    if (el.hasAttribute('onclick') || el.onclick !== null) return true;
+    const style = styleOf(el);
+    return style?.cursor === 'pointer';
+  };
+
   const kindFor = (el: Element): InspectKind | null => {
     const role = roleFor(el);
     const tag = el.tagName.toLowerCase();
@@ -233,6 +246,7 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
     }
     if (tag === 'button' || tag === 'summary' || role === 'button') return 'button';
     if ((tag === 'a' && el.hasAttribute('href')) || role === 'link') return 'link';
+    if (isClickableContainer(el)) return 'container';
     return null;
   };
 
@@ -293,6 +307,10 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
       const text = normalize((el.textContent ?? '').trim());
       if (text) return { value: cut(text, LABEL_MAX), source: 'text' };
     }
+    if (isClickableContainer(el)) {
+      const text = normalize((el.textContent ?? '').trim());
+      if (text && text.length <= 240) return { value: cut(text, LABEL_MAX), source: 'text' };
+    }
 
     return { value: null, source: null };
   };
@@ -306,7 +324,9 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
       return null;
     }
     const role = roleFor(el);
-    if (role !== 'button' && role !== 'link' && role !== 'menuitem' && role !== 'tab') {
+    const actionable =
+      role === 'button' || role === 'link' || role === 'menuitem' || role === 'tab';
+    if (!actionable && !isClickableContainer(el)) {
       return null;
     }
     const text = normalize(el.textContent ?? '');
@@ -535,6 +555,55 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
   if (root.matches(interactiveSelector)) scopeNodes.push(root);
   for (const node of Array.from(root.querySelectorAll(interactiveSelector))) {
     if (!scopeNodes.includes(node)) scopeNodes.push(node);
+  }
+
+  // 再补一层「非语义可点容器」：卡片、列表项常是 div，没有 role 也没有 href。
+  // 只收视口内、有短文字、内部没有交互元素的那种，避免把链接/按钮的包装层重复列出来。
+  const MAX_CONTAINER_SCAN = 2500;
+  const addedContainers = new Set<Element>();
+  const hasContainerAncestor = (node: Element): boolean => {
+    let parent = node.parentElement;
+    let depth = 0;
+    while (parent && parent !== document.body && depth < 8) {
+      if (addedContainers.has(parent)) return true;
+      if (isClickableContainer(parent)) {
+        const text = normalize(parent.textContent ?? '');
+        if (text.length >= 2 && text.length <= 240) return true;
+      }
+      parent = parent.parentElement;
+      depth += 1;
+    }
+    return false;
+  };
+  if (scopeNodes.length < MAX_CANDIDATES) {
+    const nodes = root.querySelectorAll('*');
+    const cap = Math.min(nodes.length, MAX_CONTAINER_SCAN);
+    for (let index = 0; index < cap; index += 1) {
+      if (scopeNodes.length >= MAX_CANDIDATES) break;
+      const node = nodes[index];
+      if (!node || !(node instanceof HTMLElement)) continue;
+      if (hasContainerAncestor(node)) continue;
+      const rect = node.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      if (rect.width * rect.height < 2000) continue;
+      if (
+        rect.bottom <= 0 ||
+        rect.right <= 0 ||
+        rect.top >= window.innerHeight ||
+        rect.left >= window.innerWidth
+      ) {
+        continue;
+      }
+      if (node.matches(interactiveSelector)) continue;
+      const text = normalize(node.textContent ?? '');
+      if (!text || text.length < 2 || text.length > 240) continue;
+      if (node.closest(interactiveSelector)) continue;
+      if (node.querySelector(interactiveSelector)) continue;
+      if (!isClickableContainer(node)) continue;
+      if (!analyzeVisibility(node).visible) continue;
+      addedContainers.add(node);
+      scopeNodes.push(node);
+    }
   }
 
   const cappedScope = scopeNodes.slice(0, MAX_CANDIDATES);

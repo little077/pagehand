@@ -29,6 +29,23 @@ export interface ToolGate {
 
 const EMPTY_RESOLUTION: GateResolution = { requirement: null, target: null };
 
+/** 当前活动且位于最后聚焦窗口的标签页，读取它不需要额外授权。 */
+async function isCurrentTab(tab: Browser.tabs.Tab): Promise<boolean> {
+  if (tab.active !== true || tab.windowId === undefined) return false;
+  try {
+    const lastFocused = await browser.windows.getLastFocused();
+    return lastFocused?.id === tab.windowId;
+  } catch {
+    return false;
+  }
+}
+
+function tabTitle(tab: Browser.tabs.Tab, fallback: string): string {
+  const title = (tab.title ?? '').replace(/\s+/g, ' ').trim();
+  if (!title) return fallback;
+  return title.length > 40 ? `${title.slice(0, 40)}…` : title;
+}
+
 const interactGate: ToolGate = {
   toolName: 'interact',
   async resolve(args) {
@@ -63,13 +80,25 @@ const readTabGate: ToolGate = {
     }
     if (tab.id === undefined || !tab.url) return EMPTY_RESOLUTION;
 
+    const origin = originOfUrl(tab.url);
     const target: ToolTarget = {
       tabId: tab.id,
       windowId: tab.windowId,
       url: tab.url,
-      origin: originOfUrl(tab.url),
+      origin,
     };
-    return { requirement: null, target };
+    // 非普通网页没有可授权的 origin，工具本身会返回协议错误，不必弹确认。
+    if (!origin) return { requirement: null, target };
+    if (await isCurrentTab(tab)) return { requirement: null, target };
+
+    return {
+      requirement: {
+        title: `要读取「${tabTitle(tab, origin)}」吗？`,
+        reason: `这个标签页在后台，不在你当前看的页面上。读取只会拿到它的正文，不会切换过去；授权按站点（${origin}）记住，可以随时在设置里撤销。`,
+        grant: { origin, toolName: 'read_tab' },
+      },
+      target,
+    };
   },
 };
 

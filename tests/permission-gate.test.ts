@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Browser, browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { addGrant, loadGrants, parseGrantKeys, removeGrant } from '@/lib/agent/grants';
 import type { InteractionBridge } from '@/lib/agent/interactions';
 import { evaluateToolGate, TOOL_GATES } from '@/lib/agent/permission-gate';
 import {
@@ -10,7 +11,7 @@ import {
   toolTargetOfTab,
 } from '@/lib/agent/tool-targets';
 
-function tab(overrides: Partial<Browser.tabs.Tab>): Browser.tabs.Tab {
+function tab(overrides: Partial<Browser.tabs.Tab> = {}): Browser.tabs.Tab {
   return {
     id: 5,
     windowId: 1,
@@ -41,29 +42,105 @@ async function resolveGate(toolName: string, args: unknown) {
   return gate.resolve(args);
 }
 
-beforeEach(() => {
+function mockLastFocused(windowId: number): void {
+  vi.spyOn(browser.windows, 'getLastFocused').mockResolvedValue({ id: windowId } as never);
+}
+
+async function clearGrants(): Promise<void> {
+  for (const key of parseGrantKeys(await loadGrants())) {
+    await removeGrant(key);
+  }
+}
+
+beforeEach(async () => {
   fakeBrowser.reset();
   vi.restoreAllMocks();
   clearToolTargets();
+  await clearGrants();
 });
 
-describe('read_tab 目标绑定', () => {
-  it.each([
-    { active: true, windowId: 1 },
-    { active: false, windowId: 1 },
-    { active: true, windowId: 2 },
-  ])('普通读取不弹确认，但绑定目标：%j', async (state) => {
-    const target = tab(state);
-    mockTab(target);
+describe('read_tab 授权', () => {
+  it('当前活动且窗口已聚焦：不询问，绑定目标', async () => {
+    const active = tab({ active: true, windowId: 1 });
+    mockTab(active);
+    mockLastFocused(1);
 
     const resolution = await resolveGate('read_tab', { tab_id: 5 });
 
     expect(resolution.requirement).toBeNull();
-    expect(resolution.target).toEqual(toolTargetOfTab(target));
+    expect(resolution.target).toEqual(toolTargetOfTab(active));
+  });
+
+  it('后台标签页：要求授权，并给出站点级 grant', async () => {
+    const background = tab({ active: false, windowId: 1 });
+    mockTab(background);
+    mockLastFocused(1);
+
+    const resolution = await resolveGate('read_tab', { tab_id: 5 });
+
+    expect(resolution.requirement).toMatchObject({
+      grant: { origin: 'https://www.baidu.com', toolName: 'read_tab' },
+    });
+    expect(resolution.requirement?.title).toContain('百度');
+    expect(resolution.target).toEqual(toolTargetOfTab(background));
+  });
+
+  it('标签页在别的窗口且不是最后聚焦窗口：仍然要求授权', async () => {
+    mockTab(tab({ active: true, windowId: 2 }));
+    mockLastFocused(1);
+
+    expect((await resolveGate('read_tab', { tab_id: 5 })).requirement).not.toBeNull();
   });
 
   it('不带 tab_id 时不绑定后台读取目标', async () => {
     expect(await resolveGate('read_tab', {})).toEqual({ requirement: null, target: null });
+  });
+});
+
+describe('read_tab 授权决策', () => {
+  type Answer = { status: 'answered' | 'denied' | 'dismissed' | 'cancelled'; always?: boolean };
+
+  function bridge(answer: Answer): InteractionBridge {
+    return { request: vi.fn().mockResolvedValue(answer) } as unknown as InteractionBridge;
+  }
+
+  it('已有同一站点授权时直接放行，不再弹卡', async () => {
+    mockTab(tab());
+    mockLastFocused(1);
+    await addGrant({ origin: 'https://www.baidu.com', toolName: 'read_tab' });
+    const request = vi.fn();
+
+    const result = await evaluateToolGate(
+      { toolName: 'read_tab', toolCallId: 'call-granted', args: { tab_id: 5 } },
+      { request } as unknown as InteractionBridge,
+    );
+
+    expect(result).toBeUndefined();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('用户选择「始终允许」后写入授权', async () => {
+    mockTab(tab());
+    mockLastFocused(1);
+
+    await evaluateToolGate(
+      { toolName: 'read_tab', toolCallId: 'call-always', args: { tab_id: 5 } },
+      bridge({ status: 'answered', always: true }),
+    );
+
+    expect(await loadGrants()).toContain('https://www.baidu.com::read_tab');
+  });
+
+  it('用户拒绝时拦住并终止本轮', async () => {
+    mockTab(tab());
+    mockLastFocused(1);
+
+    const result = await evaluateToolGate(
+      { toolName: 'read_tab', toolCallId: 'call-denied', args: { tab_id: 5 } },
+      bridge({ status: 'denied' }),
+    );
+
+    expect(result).toMatchObject({ block: true, terminate: true });
   });
 });
 
@@ -132,10 +209,11 @@ describe('interact 目标绑定', () => {
 });
 
 describe('普通动作不弹权限卡', () => {
-  it('读取、点击和打开标签页都不会请求用户决策', async () => {
+  it('读取当前页、点击和打开标签页都不会请求用户决策', async () => {
     const current = tab({ active: true, id: 9 });
     mockActiveTab(current);
     mockTab(current);
+    mockLastFocused(1);
     const request = vi.fn();
     const bridge = { request } as unknown as InteractionBridge;
 
@@ -144,7 +222,7 @@ describe('普通动作不弹权限卡', () => {
       bridge,
     );
     await evaluateToolGate(
-      { toolName: 'read_tab', toolCallId: 'call-read', args: { tab_id: 5 } },
+      { toolName: 'read_tab', toolCallId: 'call-read', args: { tab_id: 9 } },
       bridge,
     );
     await evaluateToolGate(

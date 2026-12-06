@@ -14,6 +14,7 @@ function meta(overrides: Partial<ScreenshotMeta> = {}): ScreenshotMeta {
     dpr: 2,
     image_width: 2560,
     image_height: 1440,
+    crop: null,
     clipped: false,
     bytes: 240_000,
     ...overrides,
@@ -21,14 +22,14 @@ function meta(overrides: Partial<ScreenshotMeta> = {}): ScreenshotMeta {
 }
 
 describe('screenshot 给模型的说明', () => {
-  it('包含范围、视口、图片尺寸和坐标提醒', () => {
+  it('包含范围、视口、图片尺寸和坐标换算', () => {
     const text = formatScreenshotForModel(meta());
 
     expect(text).toContain('截图范围：当前可见区域');
     expect(text).toContain('视口：1280×720 CSS px · DPR 2');
     expect(text).toContain('图片：2560×1440 px');
     expect(text).toContain('只包含当前视口');
-    expect(text).toContain('除以 DPR');
+    expect(text).toContain('坐标换算：CSS x = 图片 x ÷ 2.00');
   });
 
   it('元素被视口裁掉一部分时明确提醒', () => {

@@ -235,4 +235,75 @@ describe('interact 结果格式化', () => {
       container_from: 'descendant',
     });
   });
+
+  it('delta 滚动告诉模型离底多远、容器底部是什么', () => {
+    const text = formatInteractForModel(
+      outcome({
+        page: page({
+          action: 'scroll',
+          target: null,
+          changed: true,
+          details: {
+            scrollable: true,
+            distance_bottom: 4200,
+            at_bottom: false,
+            scroll_height: 71335,
+            height_gain: 1200,
+            container: 'div.comment-mainContent',
+            last_text: '第 108 条 · 暂时没有更多评论',
+          },
+        }),
+      }),
+    );
+
+    expect(text).toContain('距底约 4200px');
+    expect(text).toContain('内容高度 71335px（本次 +1200px）');
+    expect(text).toContain('滚动容器：div.comment-mainContent');
+    expect(text).toContain('暂时没有更多评论');
+  });
+
+  it('目标不可滚动时不谎报距底距离', () => {
+    const text = formatInteractForModel(
+      outcome({
+        page: page({
+          action: 'scroll',
+          target: null,
+          changed: false,
+          message: '页面没有可滚动的区域；先用 inspect 找到内层列表，再用 ref 或 selector 指定。',
+          details: {
+            scrollable: false,
+            distance_bottom: 0,
+            container: '整个页面',
+            last_text: '页面底部',
+          },
+        }),
+      }),
+    );
+
+    expect(text).toContain('页面没有可滚动的区域');
+    expect(text).not.toContain('距底约 0px');
+    expect(text).not.toContain('容器底部文本');
+  });
+
+  it('滚到底没有结束标记时，用容器底部文本确认', () => {
+    const text = formatInteractForModel(
+      outcome({
+        page: page({
+          action: 'scroll',
+          target: null,
+          changed: true,
+          details: {
+            to: 'bottom',
+            outcome: 'reached_end',
+            at_bottom: true,
+            rounds: 3,
+            distance_bottom: 0,
+            last_text: '暂时没有更多评论',
+          },
+        }),
+      }),
+    );
+
+    expect(text).toContain('暂时没有更多评论');
+  });
 });

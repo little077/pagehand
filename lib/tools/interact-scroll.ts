@@ -90,7 +90,7 @@ export function formatScrollLoopMessage(state: ScrollLoopState, input: ScrollMes
       return `已到当前加载末尾，但页面仍在显示「${label}」，连续约 ${seconds} 秒没有新内容；可能是网络慢或站点限流，不要重复滚动，等待或刷新后再试。`;
     }
     case 'no_progress':
-      return `滚动了 ${state.rounds} 轮，内容没有任何变化，可能没选对滚动容器；请检查页面或换一个元素作为落点。`;
+      return `滚动了 ${state.rounds} 轮，内容没有任何变化，可能没选对滚动容器，或页面本身没有更多内容；可以先 inspect 确认列表位置，再用 ref 或 selector 指定。`;
     default:
       return input.atBottom
         ? `已经到底但仍在加载（${state.rounds} 轮），可以再调用一次继续等待。`

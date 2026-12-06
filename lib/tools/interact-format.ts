@@ -155,6 +155,11 @@ function numberDetail(details: Record<string, unknown>, key: string): number | n
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+function textDetail(details: Record<string, unknown>, key: string): string | null {
+  const value = details[key];
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
 function summaryOf(outcome: InteractOutcome): string {
   const { page } = outcome;
   if (page.details.already === true) return page.message;
@@ -186,11 +191,9 @@ function summaryOf(outcome: InteractOutcome): string {
         return `滚动了 ${rounds} 轮，还没确认到底`;
       }
       if (page.details.to === 'top') return page.changed ? '已回到顶部' : '已经在顶部';
-      return page.changed
-        ? page.target
-          ? `已滚动${target}`
-          : '已滚动页面'
-        : '页面已经到边界，没有继续滚动';
+      if (!page.changed) return page.message;
+      const label = page.target?.label || page.target?.risk_label;
+      return label ? `已滚动${target}` : '已滚动';
     }
     case 'wait_for':
       return '等待条件已满足';
@@ -265,6 +268,33 @@ export function formatInteractForModel(outcome: InteractOutcome): string {
       lines.push(
         '还没确认到底，可能仍在加载；可以再调用一次 scroll（to=bottom）继续，或停止等待。',
       );
+    }
+  }
+  if (page.action === 'scroll' && page.details.to !== 'top') {
+    const scrollable = page.details.scrollable;
+    const distance = numberDetail(page.details, 'distance_bottom');
+    const height = numberDetail(page.details, 'scroll_height');
+    const gain = numberDetail(page.details, 'height_gain');
+    const container = textDetail(page.details, 'container');
+    const tail = textDetail(page.details, 'last_text');
+    if (scrollable !== false) {
+      const parts: string[] = [];
+      if (page.details.to !== 'bottom' && distance !== null) {
+        parts.push(distance <= 2 ? '已经到最底' : `距底约 ${Math.round(distance)}px`);
+      }
+      if (page.details.to !== 'bottom' && height !== null) {
+        const grew = gain !== null && gain > 0 ? `（本次 +${Math.round(gain)}px）` : '';
+        parts.push(`内容高度 ${Math.round(height)}px${grew}`);
+      }
+      if (parts.length > 0) lines.push(`${parts.join('；')}。`);
+      if (container) lines.push(`滚动容器：${container}。`);
+    }
+    if (
+      scrollable !== false &&
+      tail &&
+      (page.details.to !== 'bottom' || !page.details.end_marker)
+    ) {
+      lines.push(`容器底部文本：${tail.slice(0, 120)}`);
     }
   }
   for (const warning of page.warnings) lines.push(`提示：${warning}`);

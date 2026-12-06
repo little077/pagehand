@@ -17,3 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - 新增 `tab` 标签页工具：支持默认后台打开、切换和刷新网页标签页；普通浏览器操作不额外确认，高风险动作仍每次确认。
 
 - Added the `tab` tool for opening tabs in the background by default, switching tabs, and reloading pages. Routine browser actions do not require extra confirmation; high-risk actions still require confirmation each time.
+
+### 变更 / Changed
+
+- 工具结果更可观测：`scroll` 返回距底距离、内容高度及本次增量、滚动容器和容器底部文本；`read_page` / `read_tab` 支持 `offset` / `tail` 分页，同一段原样重读只返回开头结尾摘要，单次读取上限调整为 24000 字；`screenshot` 最长边缩放到 1280、JPEG 质量 70，并返回图片与 CSS 的坐标换算；`list_tabs` 压缩过长 URL。
+
+- Tool results are more observable: `scroll` reports distance to bottom, content height and growth, the chosen container and its tail text; `read_page` / `read_tab` support `offset` / `tail` pagination and collapse identical re-reads into an edge digest, with the per-read cap lowered to 24000 characters; `screenshot` scales the longest edge to 1280 at JPEG quality 70 and returns image-to-CSS coordinate conversion; `list_tabs` shortens long URLs.

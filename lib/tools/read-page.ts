@@ -10,7 +10,8 @@ import {
   readErrorMessage,
   readPage,
 } from '@/lib/page/reader';
-import { formatReadResultForModel } from './format';
+import { formatReadResultForModel, formatRepeatedReadForModel } from './format';
+import { rememberRead } from './read-cache';
 import { readExtractionParameters } from './read-params';
 
 export type ReadToolDetails =
@@ -22,6 +23,10 @@ export type ReadToolDetails =
       frameId: number;
       totalChars: number;
       truncated: boolean;
+      offset: number;
+      tail: boolean;
+      nextOffset: number | null;
+      deduped: boolean;
       frameCount: number;
       tabId?: number;
     }
@@ -37,6 +42,7 @@ export const readPageTool: AgentTool<typeof parameters, ReadToolDetails> = {
     '读取用户当前正在看的这个标签页的正文。用户说“这个页面 / 当前页 / 我正看的 / 这篇文章 / 页面上写了什么”时用它。' +
     '默认把整页转成 Markdown，标题、链接、图片都保留，链接是绝对地址。' +
     '长文章用 mode="article" 去掉导航和侧栏；只想要文字用 mode="text"；排查页面结构用 mode="html"。' +
+    '内容被截断时，按结果里的「继续读：offset=N」继续读；评论、日志这类新内容在底部的列表用 tail=true，不要反复从头读同一段。' +
     '可以用 selector 只读某一块，用 frame_id 读页面里的子框架。同一路径同时出现裸链接和带参数的链接时，优先引用带参数的完整 URL；裸路径可能缺少运行时 token。' +
     '如果用户指的是浏览器里的另一个标签页（“另一个页面 / 后台那个 / 我刚才开的 / 我开着的其他页面”），不要用这个工具：' +
     '先调用 list_tabs 找到 tab_id，再用 read_tab。' +
@@ -58,10 +64,20 @@ export const readPageTool: AgentTool<typeof parameters, ReadToolDetails> = {
         selector: params.selector,
         maxLength: params.max_length,
         frameId: params.frame_id,
+        offset: params.offset,
+        tail: params.tail,
       });
 
+      const repeat = rememberRead(result);
       return {
-        content: [{ type: 'text', text: formatReadResultForModel(result) }],
+        content: [
+          {
+            type: 'text',
+            text: repeat
+              ? formatRepeatedReadForModel(result, repeat)
+              : formatReadResultForModel(result),
+          },
+        ],
         details: {
           title: result.title,
           url: result.url,
@@ -70,6 +86,10 @@ export const readPageTool: AgentTool<typeof parameters, ReadToolDetails> = {
           frameId: result.frameId,
           totalChars: result.totalChars,
           truncated: result.truncated,
+          offset: result.offset,
+          tail: result.tail,
+          nextOffset: result.nextOffset,
+          deduped: repeat !== null,
           frameCount: result.frames.length,
         },
       };

@@ -42,7 +42,7 @@ import {
 } from '@/lib/sessions/store';
 import { ALLOWED_TOOL_NAMES, availableTools } from '@/lib/tools';
 import { bindInteractionBridge } from '@/lib/tools/bridge';
-import { setImageSupport } from '@/lib/tools/runtime';
+import { setImageSupport, setReadScope } from '@/lib/tools/runtime';
 import { extractToolImages } from '@/lib/tools/tool-images';
 import { InteractionBridge, type InteractionRequest, type InteractionStatus } from './interactions';
 import { RuntimeKeepAlive } from './keepalive';
@@ -115,6 +115,7 @@ export class AgentSession {
 
   constructor(emit: (message: BgToUi) => void) {
     this.emit = emit;
+    setReadScope(null);
     this.debugTrace = debugModeEnabled() ? createDebugTrace() : null;
     this.bridge = new InteractionBridge({
       open: (request) => this.openInteraction(request),
@@ -187,6 +188,7 @@ export class AgentSession {
     this.agent?.abort();
     this.agent = null;
     this.sessionId = null;
+    setReadScope(null);
     this.sessionCreatedAt = 0;
     this.title = createSessionTitle();
     this.items = [];
@@ -244,6 +246,7 @@ export class AgentSession {
     const titleSeed = text || `${images.length} 张截图`;
     if (!this.sessionId) {
       this.sessionId = crypto.randomUUID();
+      setReadScope(this.sessionId);
       this.sessionCreatedAt = Date.now();
       this.title = createSessionTitle(titleSeed);
     } else if (!this.title.fromPrompt) {
@@ -352,6 +355,7 @@ export class AgentSession {
 
     const repaired = repairRecord(record);
     this.sessionId = record.id;
+    setReadScope(record.id);
     this.sessionCreatedAt = record.createdAt;
     this.title = record.title;
     this.items = repaired.items;

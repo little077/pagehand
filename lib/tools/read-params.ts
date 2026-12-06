@@ -29,10 +29,25 @@ const selectorSchema = Type.Optional(
 const maxLengthSchema = Type.Optional(
   Type.Number({
     description:
-      `返回内容的最大字符数，默认 ${READ_DEFAULT_MAX_CHARS}，范围 ${READ_MIN_MAX_CHARS}～${READ_MAX_MAX_CHARS}；低于 ${READ_MIN_MAX_CHARS} 会被直接拒绝。` +
-      '看到截断提示时，把上限调大并在一次调用里重读，不要换选择器反复调用拼接结果。',
+      `每次返回的最大字符数，默认 ${READ_DEFAULT_MAX_CHARS}，范围 ${READ_MIN_MAX_CHARS}～${READ_MAX_MAX_CHARS}；低于 ${READ_MIN_MAX_CHARS} 会被直接拒绝。` +
+      '内容被截断时，按结果里的「继续读：offset=N」继续读；不要反复从头重读同一段。',
     minimum: READ_MIN_MAX_CHARS,
     maximum: READ_MAX_MAX_CHARS,
+  }),
+);
+
+const offsetSchema = Type.Optional(
+  Type.Number({
+    description:
+      '从第几个字符开始返回，默认 0。结果里出现「继续读用 offset=N」时，把 N 传进来；用于长文分页，避免每次都从开头读。',
+    minimum: 0,
+  }),
+);
+
+const tailSchema = Type.Optional(
+  Type.Boolean({
+    description:
+      '从末尾返回 max_length 字。适合评论、日志、聊天记录这类新内容在底部的列表；和 offset 同时传时 tail 优先。',
   }),
 );
 
@@ -49,6 +64,8 @@ export const readExtractionParameters = {
   mode: Type.Optional(modeSchema),
   selector: selectorSchema,
   max_length: maxLengthSchema,
+  offset: offsetSchema,
+  tail: tailSchema,
   frame_id: frameIdSchema,
 };
 
@@ -56,5 +73,7 @@ export interface ReadExtractionParams {
   mode?: ReadMode;
   selector?: string;
   max_length?: number;
+  offset?: number;
+  tail?: boolean;
   frame_id?: number;
 }

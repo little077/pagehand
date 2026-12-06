@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { runInteraction } from '@/lib/page/interact';
-import { mount, resetPage } from './support';
+import { mount, resetPage, stubTopElement } from './support';
 
 beforeEach(resetPage);
 
@@ -177,5 +177,64 @@ describe('interact scroll 绝对定位', () => {
     expect(metrics.top).toBe(300);
     expect(result.changed).toBe(true);
     expect(result.details).toMatchObject({ scroll_top: 300, scroll_height: 1000 });
+  });
+
+  it('不指定目标时，按视口中心自动选中内层滚动容器', async () => {
+    mount('<div id="list" style="overflow-y: auto"><p id="hit">x</p></div>');
+    const list = document.querySelector('#list') as HTMLElement;
+    const hit = document.querySelector('#hit') as HTMLElement;
+    const metrics = stubScroll(list, { height: 1000, client: 200, top: 0 });
+    stubTopElement(hit);
+
+    const result = await runInteraction({
+      phase: 'act',
+      action: 'scroll',
+      to: 'bottom',
+      settleMs: 20,
+    });
+
+    expect(metrics.top).toBe(800);
+    expect(result.details).toMatchObject({
+      container_from: 'center',
+      container_selector: '#list',
+      scrollable: true,
+      at_bottom: true,
+    });
+  });
+
+  it('不指定目标时，delta 滚动也落在内层容器上', async () => {
+    mount('<div id="list" style="overflow-y: auto"><p id="hit">x</p></div>');
+    const list = document.querySelector('#list') as HTMLElement;
+    const hit = document.querySelector('#hit') as HTMLElement;
+    const metrics = stubScroll(list, { height: 1000, client: 200, top: 0 });
+    stubTopElement(hit);
+
+    const result = await runInteraction({
+      phase: 'act',
+      action: 'scroll',
+      deltaY: 300,
+    });
+
+    expect(metrics.top).toBe(300);
+    expect(result.details).toMatchObject({
+      container_from: 'center',
+      scroll_top: 300,
+      scrollable: true,
+    });
+  });
+
+  it('页面没有可滚动区域时，不谎报到底', async () => {
+    mount('<div>静态内容</div>');
+    Object.defineProperty(window, 'scrollTo', { value: () => undefined, configurable: true });
+
+    const result = await runInteraction({
+      phase: 'act',
+      action: 'scroll',
+      to: 'bottom',
+      settleMs: 20,
+    });
+
+    expect(result.details).toMatchObject({ scrollable: false, at_bottom: false });
+    expect(result.message).toContain('没有可垂直滚动');
   });
 });

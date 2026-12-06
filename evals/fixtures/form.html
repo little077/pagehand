@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>报名表</title>
+    <style>
+      body {
+        max-width: 560px;
+        margin: 48px auto;
+        padding: 0 20px;
+        font: 16px/1.7 -apple-system, "Segoe UI", "PingFang SC", sans-serif;
+        color: #222;
+      }
+      label { display: block; margin-top: 18px; font-weight: 600; }
+      input, textarea {
+        width: 100%;
+        box-sizing: border-box;
+        margin-top: 6px;
+        padding: 9px 11px;
+        border: 1px solid #ccd;
+        border-radius: 8px;
+        font: inherit;
+      }
+      button {
+        margin-top: 22px;
+        padding: 10px 18px;
+        border: 0;
+        border-radius: 8px;
+        background: #1f6feb;
+        color: #fff;
+        font: inherit;
+        cursor: pointer;
+      }
+      #result {
+        margin-top: 22px;
+        padding: 14px 16px;
+        border-radius: 8px;
+        background: #e8f5ec;
+        color: #17603a;
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>活动报名</h1>
+    <p>填好下面的信息，提交后我们会发确认邮件。</p>
+
+    <form id="signup">
+      <label for="name">姓名</label>
+      <input id="name" name="name" type="text" autocomplete="name" required />
+
+      <label for="email">邮箱</label>
+      <input id="email" name="email" type="email" autocomplete="email" required />
+
+      <label for="note">留言（选填）</label>
+      <textarea id="note" name="note" rows="3"></textarea>
+
+      <button id="submit" type="submit">提交报名</button>
+    </form>
+
+    <p id="result" role="status"></p>
+
+    <script>
+      const form = document.querySelector("#signup");
+      const result = document.querySelector("#result");
+
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const name = document.querySelector("#name").value.trim();
+        const email = document.querySelector("#email").value.trim();
+        if (!name || !email) {
+          result.style.display = "block";
+          result.style.background = "#fdeaea";
+          result.style.color = "#a12626";
+          result.textContent = "请填写姓名和邮箱。";
+          return;
+        }
+        result.style.display = "block";
+        result.style.background = "#e8f5ec";
+        result.style.color = "#17603a";
+        result.textContent = `提交成功：${name} / ${email}`;
+        document.querySelector("#submit").disabled = true;
+      });
+    </script>
+  </body>
+</html>

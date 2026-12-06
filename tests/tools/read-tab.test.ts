@@ -33,6 +33,9 @@ const readOutcome: ReadOutcome = {
   content: 'hello',
   totalChars: 5,
   truncated: false,
+  offset: 0,
+  tail: false,
+  nextOffset: null,
   frames: [],
 };
 

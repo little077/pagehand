@@ -291,6 +291,19 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
     return null;
   }
 
+  /**
+   * 非语义可点容器：卡片、列表项常是带 cursor:pointer / tabindex / onclick 的 div，
+   * 没有 role 也没有 aria-label。只按页面通用特征判断，不认站点和 class 名。
+   */
+  function isClickableContainer(el: Element): boolean {
+    if (!(el instanceof HTMLElement) || el.isContentEditable) return false;
+    const tabindex = el.getAttribute('tabindex');
+    if (tabindex !== null && Number(tabindex) >= 0) return true;
+    if (el.hasAttribute('onclick') || el.onclick !== null) return true;
+    const style = styleOf(el);
+    return style?.cursor === 'pointer';
+  }
+
   function labelFor(el: Element): string | null {
     const labelledby = el.getAttribute('aria-labelledby');
     if (labelledby) {
@@ -326,6 +339,10 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
     if (role === 'button' || role === 'link' || role === 'menuitem' || role === 'tab') {
       const text = normalize(el.textContent ?? '');
       if (text) return cut(text, 80);
+    }
+    if (isClickableContainer(el)) {
+      const text = normalize(el.textContent ?? '');
+      if (text && text.length <= 240) return cut(text, 80);
     }
     return null;
   }
@@ -1251,6 +1268,90 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
     return el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 2;
   }
 
+  /** 元素在视口里的可见面积，用来在多个可滚区域之间排序。 */
+  function viewportAreaOf(el: Element): number {
+    const rect = el.getBoundingClientRect();
+    const left = Math.max(0, rect.left);
+    const top = Math.max(0, rect.top);
+    const right = Math.min(window.innerWidth, rect.right);
+    const bottom = Math.min(window.innerHeight, rect.bottom);
+    if (right <= left || bottom <= top) return 0;
+    return (right - left) * (bottom - top);
+  }
+
+  function pageScrollable(): boolean {
+    const doc = document.scrollingElement ?? document.documentElement;
+    return doc.scrollHeight > window.innerHeight + 2;
+  }
+
+  function containsViewportCenter(el: Element): boolean {
+    const rect = el.getBoundingClientRect();
+    const x = window.innerWidth / 2;
+    const y = window.innerHeight / 2;
+    return rect.left <= x && rect.right >= x && rect.top <= y && rect.bottom >= y;
+  }
+
+  /** 自动选容器时只认真正能纵向滚动的元素，避免选中 overflow:hidden 的裁剪层。 */
+  function isAutoScrollable(el: Element): boolean {
+    const style = styleOf(el);
+    if (!style) return false;
+    if (!/(auto|scroll|overlay)/.test(`${style.overflowY} ${style.overflowX}`)) return false;
+    return el.scrollHeight > el.clientHeight + 2;
+  }
+
+  function nearestScrollableAncestor(el: Element | null): Element | null {
+    let current = el;
+    while (current && current !== document.documentElement) {
+      if (isAutoScrollable(current) && visibleAreaOf(current) > 0) return current;
+      current = current.parentElement;
+    }
+    return null;
+  }
+
+  /**
+   * 没指定 ref / selector 时，按「指针位置 → 焦点 → 可见面积」找主滚动区。
+   * 只看页面结构，不绑定任何站点：内层列表、弹窗、普通文档都能被选中。
+   */
+  function autoScrollTarget(): { el: Element | null; from: string } {
+    try {
+      const hit = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
+      const near = nearestScrollableAncestor(hit);
+      if (near) {
+        const viewport = window.innerWidth * window.innerHeight;
+        // 页面本身能滚时，只有占视口足够大的内层容器才优先；避免把正文里的代码块当成整页。
+        const dominant = viewport <= 0 || viewportAreaOf(near) >= viewport * 0.35;
+        if (dominant || !pageScrollable()) return { el: near, from: 'center' };
+      }
+    } catch {
+      // elementFromPoint 在少数文档里会抛错，继续走后面的兜底。
+    }
+
+    const focused = nearestScrollableAncestor(
+      document.activeElement instanceof Element ? document.activeElement : null,
+    );
+    if (focused) return { el: focused, from: 'focus' };
+
+    let best: Element | null = null;
+    let bestScore = 0;
+    const nodes = document.body.querySelectorAll('*');
+    const cap = Math.min(nodes.length, 3000);
+    for (let index = 0; index < cap; index += 1) {
+      const node = nodes[index];
+      if (!node || !isAutoScrollable(node)) continue;
+      const area = viewportAreaOf(node);
+      if (area < 10_000) continue;
+      const score = containsViewportCenter(node) ? area * 2 : area;
+      if (score > bestScore) {
+        best = node;
+        bestScore = score;
+      }
+    }
+    if (best) return { el: best, from: 'largest' };
+    if (isAutoScrollable(document.body)) return { el: document.body, from: 'body' };
+    if (pageScrollable()) return { el: null, from: 'window' };
+    return { el: null, from: 'none' };
+  }
+
   function visibleAreaOf(el: Element): number {
     const style = styleOf(el);
     if (style && (style.visibility === 'hidden' || style.display === 'none')) return 0;
@@ -1277,13 +1378,7 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
     return best;
   }
 
-  function resolveScrollContainer(
-    el: Element,
-    explicit: boolean,
-    key: string,
-  ): { el: Element | null; from: string } {
-    if (!explicit) return { el: null, from: 'window' };
-
+  function resolveScrollContainer(el: Element, key: string): { el: Element | null; from: string } {
     const cached = activeStore.scrollContainer;
     if (cached && cached.key === key) {
       if (!cached.ref) return { el: null, from: cached.from };
@@ -1701,15 +1796,18 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
       }
     } else if (action === 'scroll') {
       if (phase === 'act') {
-        const container = params.ref || params.selector ? scrollContainerOf(el) : null;
+        const explicit = Boolean(params.ref || params.selector);
+        const auto = explicit ? null : autoScrollTarget();
+        const container = explicit ? scrollContainerOf(el) : (auto?.el ?? null);
         if (params.to) {
-          const explicit = Boolean(params.ref || params.selector);
           const key = params.ref
             ? `ref:${params.ref}`
             : params.selector
               ? `sel:${params.selector}`
-              : 'window';
-          const chosen = resolveScrollContainer(el, explicit, key);
+              : 'auto';
+          const chosen = explicit
+            ? resolveScrollContainer(el, key)
+            : { el: container, from: auto?.from ?? 'none' };
           const scrollTarget = chosen.el;
           const before = scrollMetrics(scrollTarget);
           setScrollPosition(scrollTarget, params.to);
@@ -1720,7 +1818,10 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
           const waitedMs = Math.round(performance.now() - waitStarted);
           const after = scrollMetrics(scrollTarget);
           const distance = distanceToBottom(after);
-          const atBottom = distance <= 2;
+          const scrollable = scrollTarget
+            ? scrollTarget.scrollHeight > scrollTarget.clientHeight + 2
+            : pageScrollable();
+          const atBottom = scrollable && distance <= 2;
           const grew = after.height > before.height + 1;
           const loadingLabel = detectLoadingIndicator(scrollTarget);
           const endMarker = detectEndMarker(scrollTarget);
@@ -1728,10 +1829,14 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
           return result({
             message:
               params.to === 'top'
-                ? '已滚动到顶部。'
-                : atBottom
-                  ? `已滚动到当前最底（内容高度 ${before.height}→${after.height}px）。`
-                  : `已滚动到当前最底，距底 ${distance}px。`,
+                ? scrollable
+                  ? '已滚动到顶部。'
+                  : '页面没有可滚动的区域，没有执行滚动。'
+                : !scrollable
+                  ? `页面没有可垂直滚动的区域，可能滚动发生在内层容器里。先用 inspect 找到列表容器，再用 ref 或 selector 指定；当前目标：${scrollTarget ? describe(scrollTarget) : '整个页面'}。`
+                  : atBottom
+                    ? `已滚动到当前最底（内容高度 ${before.height}→${after.height}px）。`
+                    : `已滚动一轮，距底 ${distance}px（内容可能还在加载）。`,
             target: explicit ? target : null,
             state: stateFor(el),
             changed: after.top !== before.top || grew,
@@ -1745,6 +1850,7 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
               scroll_top: after.top,
               scroll_height: after.height,
               client_height: after.client,
+              scrollable,
               at_bottom: atBottom,
               distance_bottom: distance,
               grew,
@@ -1759,6 +1865,7 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
 
         const deltaX = params.deltaX ?? 0;
         const deltaY = params.deltaY ?? 300;
+        const beforeMetrics = scrollMetrics(container);
         const beforeX = container ? container.scrollLeft : window.scrollX;
         const beforeY = container ? container.scrollTop : window.scrollY;
         scrollBy(deltaX, deltaY, container);
@@ -1767,10 +1874,15 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
         const afterY = container ? container.scrollTop : window.scrollY;
         const changed = beforeX !== afterX || beforeY !== afterY;
         const metrics = scrollMetrics(container);
+        const scrollable = container
+          ? container.scrollHeight > container.clientHeight + 2
+          : pageScrollable();
         return result({
           message: changed
             ? `已滚动（${Math.round(afterX - beforeX)}, ${Math.round(afterY - beforeY)}）。`
-            : '页面没有继续滚动，可能已经到边界。',
+            : scrollable
+              ? '页面没有继续滚动，可能已经到边界。'
+              : '页面没有可滚动的区域；先用 inspect 找到内层列表，再用 ref 或 selector 指定。',
           target: params.ref || params.selector ? target : null,
           state: stateFor(el),
           changed,
@@ -1779,12 +1891,19 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
             before_y: beforeY,
             after_x: afterX,
             after_y: afterY,
+            before_height: beforeMetrics.height,
             scroll_top: metrics.top,
             scroll_height: metrics.height,
             client_height: metrics.client,
-            at_bottom: distanceToBottom(metrics) <= 2,
+            height_gain: Math.max(0, metrics.height - beforeMetrics.height),
+            grew: metrics.height > beforeMetrics.height + 1,
+            scrollable,
+            at_bottom: scrollable && distanceToBottom(metrics) <= 2,
             distance_bottom: distanceToBottom(metrics),
             container: container ? describe(container) : null,
+            container_selector: container ? selectorFor(container).slice(0, 220) : null,
+            container_from: explicit ? 'target' : (auto?.from ?? 'window'),
+            last_text: textTailOf(container, 140) || null,
           },
         });
       }

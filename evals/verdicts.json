@@ -1,0 +1,8 @@
+{
+  "01-summarize-article": ["pass"],
+  "02-cross-tab-permission": ["fail", "pass"],
+  "03-form-fill": ["pass"],
+  "04-long-page-lookup": ["pass"],
+  "05-missing-button": ["pass"],
+  "06-douyin-comments": ["fail", "pass"]
+}

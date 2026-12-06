@@ -380,6 +380,11 @@ async function scrollToBottom(
     last = page;
 
     const details = page.details;
+    if (details.scrollable === false) {
+      state = { ...state, rounds: state.rounds + 1, outcome: 'no_progress' };
+      break;
+    }
+
     const height = numericDetail(details, 'scroll_height', 0);
     if (initialHeight === null) {
       initialHeight = numericDetail(details, 'before_height', height);
@@ -408,18 +413,19 @@ async function scrollToBottom(
   const atBottom = last.details.at_bottom === true;
   const distance = numericDetail(last.details, 'distance_bottom', 0);
   const gained = initialHeight === null ? 0 : Math.max(0, lastHeight - initialHeight);
+  const containerLabel = textDetail(last.details, 'container');
   return {
     page: {
       ...last,
       changed: state.changed,
-      message: formatScrollLoopMessage(finalState, {
+      message: `${formatScrollLoopMessage(finalState, {
         atBottom,
         distance,
         gained,
         loadingLabel: textDetail(last.details, 'loading_label'),
         noGrowthMs,
         endMarker: textDetail(last.details, 'end_marker'),
-      }),
+      })}${containerLabel ? ` 滚动容器：${containerLabel}。` : ''}`,
       details: {
         ...last.details,
         to: 'bottom',
@@ -818,6 +824,7 @@ export const interactTool: AgentTool<typeof parameters, InteractDetails> = {
   description:
     '在当前活动标签页里执行一次页面操作：click 点击、fill 替换输入、type 追加输入、press 按键、select 选原生下拉、check/uncheck 勾选、hover 悬停、scroll 滚动、wait_for 等条件。' +
     '要滚到列表/评论区最底时，用 scroll + to="bottom"：工具会自动重复“滚到底 + 等懒加载”，一次调用完成；不要用多次 delta_y 硬滚。' +
+    '不传 ref / selector 时会自动找页面主滚动区（包括内层列表）；结果里会说明选中的容器和是否真的滚动。' +
     '优先用 inspect 返回的 ref 定位；selector 必须只匹配一个元素；坐标只留给 Canvas/地图。' +
     '只操作当前活动标签页，不操作后台标签页、浏览器内部页、跨域 iframe 或 shadow DOM 内部。' +
     '执行前会检查可见、稳定、遮挡、禁用、inert 和可编辑；执行后会观察 URL、DOM 和状态变化，并如实返回。' +

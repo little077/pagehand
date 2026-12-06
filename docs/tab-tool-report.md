@@ -189,7 +189,7 @@ interface TabDetails {
 - URL 协议白名单是真正的机器边界；“来源可信”由提示词约束。
 - 页面标题、URL 和正文都是不可信输入，展示时截断控制字符。
 - 跨域 iframe 可以读取，但 `interact` 继续拒绝操作。
-- 不通过 `execute_js` 或 `window.open` 绕过 `tab` 的能力边界。
+- 不通过注入脚本或 `window.open` 绕过 `tab` 的能力边界。
 - `close` 不自动执行，不自动关闭用户页面。
 - 现有 `ToolGate` 注册表保留为后续设置策略入口，但当前不提供设置项或开关。
 

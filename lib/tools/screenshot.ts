@@ -1,7 +1,7 @@
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import { Type } from 'typebox';
 import { browser } from 'wxt/browser';
-import { cropScreenshot } from '@/lib/page/offscreen';
+import { transformScreenshot } from '@/lib/page/offscreen';
 import { normalizeSelector } from '@/lib/page/reader';
 import {
   measureScreenshotTarget,
@@ -65,6 +65,7 @@ export const screenshotTool: AgentTool<typeof parameters, ScreenshotDetails> = {
   description:
     '截取当前标签页的可见画面，用来回答“画面上是什么”这类问题：Canvas/WebGL 图表、图片里的文字、验证码、视频帧、布局错位、遮挡或渲染问题。' +
     '默认截当前可见区域；传 selector 只截某个元素。截图只包含当前视口，不滚动、不拼接整页；元素不在视口内会报错。' +
+    '图片最长边会缩放到 1280，结果里会写清图片与 CSS 的坐标换算。' +
     '不要用它找按钮或读正文：找元素用 inspect，读文字用 read_page。' +
     '只有用户在设置里开启了“该模型支持图片输入”才能用；不支持时工具会明确报错，不要反复重试。',
   parameters,
@@ -157,28 +158,25 @@ export const screenshotTool: AgentTool<typeof parameters, ScreenshotDetails> = {
     try {
       dataUrl =
         tab.windowId !== undefined
-          ? await browser.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 80 })
-          : await browser.tabs.captureVisibleTab({ format: 'jpeg', quality: 80 });
+          ? await browser.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 70 })
+          : await browser.tabs.captureVisibleTab({ format: 'jpeg', quality: 70 });
     } catch (error) {
       return errorResult(`截图失败：${errorMessage(error)}`, 'capture_failed');
     }
 
-    let finalDataUrl = dataUrl;
-    let imageWidth = Math.round(viewport.width * viewport.dpr);
-    let imageHeight = Math.round(viewport.height * viewport.dpr);
-    let clipped = false;
-
-    if (selector && measure?.rect) {
-      const crop = pixelCrop(measure.rect, viewport, viewport.dpr);
-      try {
-        finalDataUrl = await cropScreenshot(dataUrl, crop, 0.8);
-      } catch (error) {
-        return errorResult(`裁剪截图失败：${errorMessage(error)}`, 'crop_failed');
-      }
-      imageWidth = crop.width;
-      imageHeight = crop.height;
-      clipped = measure.clipped === true;
+    const cropRect = selector && measure?.rect ? measure.rect : null;
+    const crop = cropRect ? pixelCrop(cropRect, viewport, viewport.dpr) : null;
+    let transformed: { dataUrl: string; width: number; height: number };
+    try {
+      transformed = await transformScreenshot(dataUrl, crop, 0.7, 1280);
+    } catch (error) {
+      return errorResult(`处理截图失败：${errorMessage(error)}`, 'crop_failed');
     }
+
+    const finalDataUrl = transformed.dataUrl;
+    const imageWidth = transformed.width;
+    const imageHeight = transformed.height;
+    const clipped = selector ? measure?.clipped === true : false;
 
     const base64 = base64Of(finalDataUrl);
     if (!base64) {
@@ -193,6 +191,14 @@ export const screenshotTool: AgentTool<typeof parameters, ScreenshotDetails> = {
       dpr: viewport.dpr,
       image_width: imageWidth,
       image_height: imageHeight,
+      crop: cropRect
+        ? {
+            x: Math.round(cropRect.x),
+            y: Math.round(cropRect.y),
+            width: Math.round(cropRect.width),
+            height: Math.round(cropRect.height),
+          }
+        : null,
       clipped,
       bytes: Math.round(base64.length * 0.75),
     };

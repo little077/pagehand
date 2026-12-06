@@ -227,3 +227,21 @@ describe('interact 动作语义', () => {
     expect(result.warnings.join('')).toContain('CSS :hover');
   });
 });
+
+describe('interact 目标标签', () => {
+  it('非语义卡片的文字会作为目标标签返回', async () => {
+    mount('<div id="card" onclick="void 0">Agent 是什么 · 作者：张三</div>');
+    const card = document.querySelector('#card') as HTMLElement;
+    let clicks = 0;
+    card.addEventListener('click', () => {
+      clicks += 1;
+    });
+    stubTopElement(card);
+
+    const result = await runInteraction({ phase: 'act', action: 'click', selector: '#card' });
+
+    expect(result.ok).toBe(true);
+    expect(result.target?.label).toContain('Agent');
+    expect(clicks).toBe(1);
+  });
+});

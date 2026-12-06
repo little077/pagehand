@@ -8,7 +8,8 @@ export { isPdfUrl };
 
 export const READ_DEFAULT_MAX_CHARS = 12_000;
 export const READ_MIN_MAX_CHARS = 1_000;
-export const READ_MAX_MAX_CHARS = 100_000;
+/** 单次读取上限：再长就必须用 offset 分段读，避免一段内容占满整个上下文。 */
+export const READ_MAX_MAX_CHARS = 24_000;
 const THIN_TEXT_CHARS = 400;
 const FRAME_LIMIT = 8;
 const FRAME_MIN_CHARS = 40;
@@ -28,6 +29,10 @@ export interface ReadRequest {
   selector?: string | null;
   maxLength?: number;
   frameId?: number;
+  /** 从第几个字符开始返回，默认 0。用于继续读长文，避免每次从头重读。 */
+  offset?: number;
+  /** 从末尾返回 maxLength 字，适合评论、日志、聊天记录这种新内容在底部的列表。 */
+  tail?: boolean;
   validateTarget?: (tab: Browser.tabs.Tab) => void;
 }
 
@@ -48,6 +53,11 @@ export interface ReadOutcome {
   content: string;
   totalChars: number;
   truncated: boolean;
+  /** 本次返回内容在原文里的起始位置。tail 读取时是原文长度减去返回长度。 */
+  offset: number;
+  tail: boolean;
+  /** 还有后续内容时，下一次读取应传的 offset；已到末尾为 null。 */
+  nextOffset: number | null;
   frames: ChildFrame[];
 }
 
@@ -325,11 +335,67 @@ async function listChildFrames(tabId: number): Promise<ChildFrame[]> {
   return frames.sort((a, b) => b.chars - a.chars).slice(0, FRAME_LIMIT);
 }
 
-function truncate(content: string, maxLength: number): { content: string; truncated: boolean } {
-  if (content.length <= maxLength) return { content, truncated: false };
+export function clampOffset(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return 0;
+  return Math.max(0, Math.floor(value));
+}
+
+export interface ReadSlice {
+  content: string;
+  truncated: boolean;
+  offset: number;
+  nextOffset: number | null;
+}
+
+/**
+ * 从指定位置（或末尾）截取内容。返回 nextOffset，让模型可以真正分页，
+ * 而不是每次把 max_length 调大、从头重读。
+ */
+export function sliceReadContent(
+  content: string,
+  maxLength: number,
+  offset: number,
+  tail: boolean,
+): ReadSlice {
+  const total = content.length;
+
+  if (tail) {
+    const start = Math.max(0, total - maxLength);
+    if (start === 0) return { content, truncated: false, offset: 0, nextOffset: null };
+    return {
+      content: `${content.slice(start)}\n\n…（已截断：只返回最后 ${total - start} 字，原文约 ${total} 字。需要前面的内容时用 offset 从 0 开始读。）`,
+      truncated: true,
+      offset: start,
+      nextOffset: null,
+    };
+  }
+
+  const start = Math.min(clampOffset(offset), total);
+  if (total > 0 && start >= total) {
+    return {
+      content: `…（offset=${start} 已经超出内容长度（共 ${total} 字）。省略 offset 可从头读，或改大 max_length。）`,
+      truncated: true,
+      offset: total,
+      nextOffset: null,
+    };
+  }
+
+  const end = Math.min(total, start + maxLength);
+  if (start === 0 && end >= total) {
+    return { content, truncated: false, offset: 0, nextOffset: null };
+  }
+
+  const nextOffset = end < total ? end : null;
+  const range = `第 ${start}–${end} 字`;
+  const hint =
+    nextOffset === null
+      ? `…（已截断：原文约 ${total} 字，本次返回${range}。已到末尾。）`
+      : `…（已截断：原文约 ${total} 字，本次返回${range}。继续读用 offset=${nextOffset}，不要从头重读。）`;
   return {
-    content: `${content.slice(0, maxLength)}\n\n…（已截断：原文约 ${content.length} 字，本次返回前 ${maxLength} 字。需要更多内容时，把 max_length 调大并在一次调用里重读，不要循环拼接。）`,
+    content: `${content.slice(start, end)}\n\n${hint}`,
     truncated: true,
+    offset: start,
+    nextOffset,
   };
 }
 
@@ -478,7 +544,8 @@ export async function readPage(request: ReadRequest): Promise<ReadOutcome> {
   }
 
   const totalChars = content.length;
-  const trimmed = truncate(content, maxLength);
+  const tail = request.tail === true;
+  const trimmed = sliceReadContent(content, maxLength, clampOffset(request.offset), tail);
   const frames =
     frameId === 0 && extracted.textChars < THIN_TEXT_CHARS ? await listChildFrames(tabId) : [];
 
@@ -492,6 +559,9 @@ export async function readPage(request: ReadRequest): Promise<ReadOutcome> {
     content: `${trimmed.content}${formatFrameHint(frames)}`,
     totalChars,
     truncated: trimmed.truncated,
+    offset: trimmed.offset,
+    tail,
+    nextOffset: trimmed.nextOffset,
     frames,
   };
 }

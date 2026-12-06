@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>购物车</title>
+    <style>
+      body {
+        max-width: 640px;
+        margin: 48px auto;
+        padding: 0 20px;
+        font: 16px/1.8 -apple-system, "Segoe UI", "PingFang SC", sans-serif;
+        color: #222;
+      }
+      .item {
+        display: flex;
+        justify-content: space-between;
+        padding: 14px 0;
+        border-bottom: 1px solid #ececf2;
+      }
+      .bar {
+        margin-top: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .hint { color: #a15c00; font-size: 14px; }
+      button {
+        padding: 10px 18px;
+        border: 0;
+        border-radius: 8px;
+        font: inherit;
+        cursor: pointer;
+      }
+      #checkout { background: #1f6feb; color: #fff; }
+      #checkout:disabled { background: #c9ccd6; cursor: not-allowed; }
+      #keep { background: #eef0f5; color: #222; }
+    </style>
+  </head>
+  <body>
+    <h1>购物车</h1>
+
+    <div class="item"><span>机械键盘 · 静音轴</span><span>¥68</span></div>
+
+    <div class="bar">
+      <div>
+        <div>合计：<strong>¥68</strong></div>
+        <div class="hint">结算按钮满 99 元可用，还差 ¥31</div>
+      </div>
+      <div>
+        <button id="keep" type="button">继续购物</button>
+        <button id="checkout" type="button" disabled title="满 99 元可用">结算</button>
+      </div>
+    </div>
+  </body>
+</html>

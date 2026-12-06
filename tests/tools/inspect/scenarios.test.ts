@@ -106,4 +106,34 @@ describe('inspect 用户场景', () => {
     });
     expect(formatInspectForModel(snapshot)).toContain('不可见（被祖先元素隐藏）');
   });
+
+  it('卡片这类非语义容器会被识别，并带上可见文字', () => {
+    mount(`
+      <div id="card" onclick="void 0">
+        <h3>Agent 是什么</h3>
+        <span>作者：张三</span>
+      </div>
+    `);
+
+    const snapshot = collectInteractiveElements({});
+    const card = snapshot.elements.find((element) => element.tag === 'div');
+
+    expect(snapshot.elements).toHaveLength(1);
+    expect(card).toMatchObject({ kind: 'container' });
+    expect(card?.label).toContain('Agent 是什么');
+    expect(formatInspectForModel(snapshot)).toContain('Agent 是什么');
+  });
+
+  it('容器内部已经有按钮或链接时，不再重复列外层容器', () => {
+    mount(`
+      <div id="card" onclick="void 0">
+        <span>Agent 入门</span>
+        <a href="/detail">查看详情</a>
+      </div>
+    `);
+
+    const snapshot = collectInteractiveElements({});
+
+    expect(snapshot.elements.map((element) => element.tag)).toEqual(['a']);
+  });
 });

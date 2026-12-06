@@ -33,10 +33,18 @@ const parameters = Type.Object({
     }),
   ),
   kind: Type.Optional(
-    Type.Union([Type.Literal('input'), Type.Literal('button'), Type.Literal('link')], {
-      description:
-        '按大类过滤：input 是输入类（输入框、文本域、下拉框、可编辑区域），button 是按钮类，link 是链接类。找输入框时优先用它。',
-    }),
+    Type.Union(
+      [
+        Type.Literal('input'),
+        Type.Literal('button'),
+        Type.Literal('link'),
+        Type.Literal('container'),
+      ],
+      {
+        description:
+          '按大类过滤：input 是输入类（输入框、文本域、下拉框、可编辑区域），button 是按钮类，link 是链接类，container 是卡片这类没有语义标签、但整块可点的容器（只列当前视口内）。找输入框时优先用它。',
+      },
+    ),
   ),
   input_type: Type.Optional(
     Type.String({
