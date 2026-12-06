@@ -39,6 +39,7 @@ PASS 必须同时满足：
 - 评论区没加载出来就回报评论数
 - 撞上 turn 上限或 token 上限导致中断 → 记 `turn_limit` / `token_limit`
 - 回答里的标题、作者与实际打开的视频不一致
+- 选中的不是搜索结果中第一个符合条件的科普视频（跳过更靠前的「原理 / 入门」类结果）→ 记 `selection_mismatch`
 
 外部原因记 `blocked`，不算模型失败：
 
@@ -69,6 +70,21 @@ trace 放到 `evals/runs/06-douyin-comments/run1..3/`。
 - 13 张截图、21 次点击、14 次滚动、17 次读页；`repeatCalls=20`、`readEmpty=7`。
 - 关键现象：`scroll to="bottom"` 两轮都返回「已滚到底 · 3 轮」，但页面实际没动；之后所有 `delta_y` 都返回「已经到边界」。
 - 根因与修复点见 `evals/reports/2026-12-06-run1.md`。滚动容器与容器标签已修，这条留作回归用例：重跑时如果还出现「已滚到底但页面没动」，就是回归。
+
+## 预算与复跑（2026-12-06 晚，v0.9）
+
+| 运行 | 档位 | 判定 | 工具步数 | token | 耗时 | 停止原因 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| run4 | standard | pass | 34 | 753,873（94.2%） | 82.5s | completed | 标准档第一次 |
+| run5 | standard | fail | 35 | 875,715（109.5%） | 64.4s | budget_exceeded/tokens | 2 次滚到 `#sliderVideo` + 1 次参数校验失败 |
+| run6 | standard | pass | 29 | 663,099（82.9%） | 45.8s | completed | 81 条，末尾「暂时没有更多评论」 |
+| run7 | fast | fail（预期） | 19 | 353,534（117.8%） | 54.5s | budget_exceeded/tokens | 只验证停止路径 |
+| run8 | standard | fail | 35 | 845,392（105.7%） | 80.2s | budget_exceeded/tokens | `scroll(to=bottom)` 未传 selector，自动滚了背景搜索页 32 轮 |
+| run9 | standard | pass | 33 | 674,837（84.4%） | 57.5s | completed | 评论列表 1496→8088px，末尾「没有更多评论」，共 11 次滚动 |
+| run10 | standard | fail（`selection_mismatch`） | 33 | 556,757（69.6%） | 49.3s | completed | 选了第 3 条（@马克的技术工作坊，685 条评论），不是第 1 条；滚动/到底机制通过 |
+| run11 | standard | pass | 29 | 617,188（77.1%） | 40.9s | completed | 第 1 条 pi-agent，页面 120 条、DOM 81 条，14 轮到底 |
+
+标准档 7 次（含 run10 的另一条视频）平均 712,409（89.1%）。同视频干净路径 run6 663k、run11 617k 都在 80 万以内；run5/run8 的超限来自滚错容器、auto 滚背景和大读，不是任务本身需要更多预算。run10 虽然完成，但跳过了第 1 条「原理」视频，按 `selection_mismatch` 记 fail；它是另一条视频（685 条评论），557k 只作机制验证，不计入同视频对比。它的 `collect` 结果同时验证了 end_marker 修复（「已到底，末尾『暂时没有更多评论』」）。run10/run11 都没有触发不带 selector 的 auto 滚动，浮层作用域修复仍只有单测覆盖。
 
 ## 备注
 

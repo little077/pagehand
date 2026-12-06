@@ -5,7 +5,13 @@ import {
   formatDuration,
   formatElapsed,
 } from '@/entrypoints/sidepanel/lib/runs';
+import type { RunStopInfo } from '@/lib/agent/budget';
+import type { ChatItem } from '@/lib/ipc/protocol';
 import { assistant, runOf, tool, user } from './fixtures';
+
+function userWithRun(run: RunStopInfo): ChatItem {
+  return { kind: 'user', id: 'u-run', text: '查一下', run };
+}
 
 describe('运行块头部文案', () => {
   it('工具执行中显示正在做什么', () => {
@@ -63,6 +69,91 @@ describe('运行块头部文案', () => {
       tool('inspect', 'ok', { startedAt: 1_000, durationMs: 2_000 }),
     ]);
     expect(describeRun(run)).toBe('已执行 1 个工具 · 2 秒');
+  });
+
+  it('预算耗尽时说明停在哪一步，而不是显示为完成', () => {
+    const run = runOf([
+      userWithRun({
+        reason: 'budget_exceeded',
+        detail: 'calls',
+        calls: 40,
+        tokens: 800_000,
+        cacheRead: 0,
+        elapsedMs: 180_000,
+      }),
+      tool('inspect', 'ok'),
+    ]);
+
+    expect(run.status).toBe('stopped');
+    expect(run.stopReason).toBe('budget_exceeded');
+    expect(describeRun(run)).toBe('工具调用已达上限 · 停在第 1 步');
+  });
+
+  it('用户主动停止和预算停止用不同文案', () => {
+    const run = runOf([
+      userWithRun({
+        reason: 'aborted',
+        calls: 3,
+        tokens: 10_000,
+        cacheRead: 0,
+        elapsedMs: 5_000,
+      }),
+      tool('inspect', 'ok'),
+      tool('read_page', 'ok'),
+      tool('inspect', 'ok'),
+    ]);
+
+    expect(run.status).toBe('stopped');
+    expect(describeRun(run)).toBe('你已停止 · 已完成 3 步');
+  });
+
+  it('运行时的 completed 才算完成，并带上 token', () => {
+    const run = runOf([
+      userWithRun({
+        reason: 'completed',
+        calls: 2,
+        tokens: 24_000,
+        cacheRead: 0,
+        elapsedMs: 7_000,
+      }),
+      tool('inspect', 'ok'),
+      tool('read_page', 'ok'),
+    ]);
+
+    expect(run.status).toBe('done');
+    expect(describeRun(run)).toBe('已执行 2 个工具 · 2.4 万 token · 7 秒');
+  });
+
+  it('纯问答完成也带 token 和耗时', () => {
+    const run = runOf([
+      userWithRun({
+        reason: 'completed',
+        calls: 0,
+        tokens: 12_000,
+        cacheRead: 0,
+        elapsedMs: 3_000,
+      }),
+      assistant('已经答完'),
+    ]);
+
+    expect(run.status).toBe('done');
+    expect(describeRun(run)).toBe('已完成 · 1.2 万 token · 3 秒');
+  });
+
+  it('卡住停下时说明停在第几步', () => {
+    const run = runOf([
+      userWithRun({
+        reason: 'stuck',
+        calls: 3,
+        tokens: 8_000,
+        cacheRead: 0,
+        elapsedMs: 20_000,
+      }),
+      tool('inspect', 'ok'),
+    ]);
+
+    expect(run.status).toBe('stopped');
+    expect(describeRun(run)).toBe('连续没有进展，已停在第 1 步');
   });
 });
 

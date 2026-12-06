@@ -73,8 +73,8 @@ node evals/aggregate.mjs
 
 | 指标 | 来源 | 说明 |
 |---|---|---|
-| `steps` | trace | 工具调用步数。同样的任务步数变多，通常意味着路径变长或走了弯路 |
-| `tokens` | trace.usage | 输入 + 输出。上下文治理主要盯这个数 |
+| `steps` | trace | 工具调用步数（授权卡片不算）。同样的任务步数变多，通常意味着路径变长或走了弯路 |
+| `tokens` | trace.usage | 输入 + 缓存命中 + 输出（totalTokens）。上下文治理主要盯这个数；缓存命中在 summary 里单列 |
 | `duration` | trace | 端到端耗时，受站点响应影响大，只看趋势 |
 | `repeatCalls` | flags | 同一目标被重复调用，通常是没看懂上一步结果 |
 | `actionWithoutInspect` | flags | 动作前没有看页面结构，靠猜 |

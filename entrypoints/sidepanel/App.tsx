@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type Browser, browser } from 'wxt/browser';
+import type { BudgetSnapshot } from '@/lib/agent/budget';
 import type { GrantKey } from '@/lib/agent/grants';
 import type { UiSettings } from '@/lib/config/ui-settings';
 import { debugModeEnabled } from '@/lib/debug/mode';
@@ -77,6 +78,7 @@ export default function App() {
   const [debugRoute, setDebugRoute] = useState<DebugRoute>(DEBUG_DEFAULT_ROUTE);
   const [grants, setGrants] = useState<GrantKey[]>([]);
   const [uiSettings, setUiSettings] = useState<UiSettings | null>(null);
+  const [budget, setBudget] = useState<BudgetSnapshot | null>(null);
   const [homeScrolled, setHomeScrolled] = useState(false);
 
   const portRef = useRef<Browser.runtime.Port | null>(null);
@@ -248,6 +250,7 @@ export default function App() {
           setTrace(message.trace);
           setDebugTrace(message.debugTrace);
           setBusy(message.busy);
+          setBudget(message.budget ?? null);
           setSessionId(message.sessionId);
           setConnection('ready');
           reconnectAttemptRef.current = 0;
@@ -257,6 +260,7 @@ export default function App() {
           setConfig(message.config);
           return;
         case 'user_message':
+          setBudget(null);
           setItems((previous) => [
             ...previous,
             {
@@ -353,6 +357,19 @@ export default function App() {
         case 'debug_trace':
           setDebugTrace(message.trace);
           return;
+        case 'budget':
+          setBudget(message.snapshot);
+          return;
+        case 'run_end':
+          setBudget(null);
+          setItems((previous) =>
+            previous.map((item) =>
+              item.kind === 'user' && item.id === message.userId
+                ? { ...item, run: message.info }
+                : item,
+            ),
+          );
+          return;
         case 'busy':
           setBusy(message.value);
           return;
@@ -361,6 +378,7 @@ export default function App() {
           setTrace(message.trace);
           setDebugTrace(message.debugTrace);
           setBusy(false);
+          setBudget(null);
           setSessionId(message.sessionId);
           return;
         case 'sessions':
@@ -664,7 +682,7 @@ export default function App() {
           </div>
           {hasThread && (
             <div className="ph-task-in">
-              <MessageList items={items} busy={busy} contentRef={contentRef} />
+              <MessageList items={items} busy={busy} contentRef={contentRef} budget={budget} />
             </div>
           )}
         </main>

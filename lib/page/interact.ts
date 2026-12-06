@@ -21,6 +21,8 @@ export type InteractErrorCode =
   | 'selector_invalid'
   | 'not_found'
   | 'ambiguous'
+  | 'ambiguous_container'
+  | 'overlay_no_scroll'
   | 'not_visible'
   | 'not_stable'
   | 'covered'
@@ -1209,26 +1211,6 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
     return el.getAttribute('aria-checked') === 'true';
   }
 
-  function scrollContainerOf(el: Element): Element | null {
-    let current: Element | null = el;
-    while (current && current !== document.body && current !== document.documentElement) {
-      const style = styleOf(current);
-      if (style) {
-        const overflow = `${style.overflowY} ${style.overflowX}`;
-        if (/(auto|scroll|overlay|hidden)/.test(overflow)) {
-          if (
-            current.scrollHeight > current.clientHeight + 1 ||
-            current.scrollWidth > current.clientWidth + 1
-          ) {
-            return current;
-          }
-        }
-      }
-      current = current.parentElement;
-    }
-    return null;
-  }
-
   function scrollBy(deltaX: number, deltaY: number, container: Element | null): void {
     try {
       if (container) {
@@ -1320,6 +1302,62 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
     return null;
   }
 
+  function dialogRootOf(el: Element | null): Element | null {
+    let current = el;
+    while (current && current !== document.body && current !== document.documentElement) {
+      if (current.matches('[role="dialog"],[aria-modal="true"],dialog[open]')) return current;
+      current = current.parentElement;
+    }
+    return null;
+  }
+
+  /**
+   * 命中点落在弹窗/浮层里时，auto 不能只沿祖先找滚动区：
+   * 弹窗本身可能不可滚，真正的列表在它内部，再往外就会落到页面背景。
+   * 返回由近到远的浮层根，供 auto 逐个找内部候选。
+   */
+  function overlayRootsOf(el: Element | null): Element[] {
+    const roots: Element[] = [];
+    const dialog = dialogRootOf(el);
+    if (dialog) roots.push(dialog);
+    const viewport = window.innerWidth * window.innerHeight;
+    if (viewport <= 0) return roots;
+    let current = el;
+    while (current && current !== document.body && current !== document.documentElement) {
+      const style = styleOf(current);
+      if (
+        style?.position === 'fixed' &&
+        viewportAreaOf(current) >= viewport * 0.2 &&
+        !roots.includes(current)
+      ) {
+        roots.push(current);
+      }
+      current = current.parentElement;
+    }
+    return roots;
+  }
+
+  /** 浮层内优先选真正的滚动区；多个接近时返回候选，不猜。 */
+  function autoScrollInsideOverlay(overlay: Element): Element | null {
+    if (isAutoScrollable(overlay) && visibleAreaOf(overlay) > 0) return overlay;
+    const candidates = findScrollableDescendants(overlay);
+    if (candidates.length === 0) return null;
+    if (candidates.length === 1) return candidates[0] ?? null;
+    const [best, second] = candidates;
+    if (best && second && best.scrollHeight >= second.scrollHeight * 1.5) return best;
+    const detail = candidates
+      .slice(0, 3)
+      .map((candidate) => {
+        const selector = selectorFor(candidate).slice(0, 120);
+        return `${describe(candidate)}（${selector}，内容 ${Math.round(candidate.scrollHeight)}px）`;
+      })
+      .join('；');
+    throw new PageFailure(
+      'ambiguous_container',
+      `当前浮层里有多个可滚动区域：${detail}。请传更内层的 selector 或 ref，明确要滚哪一个。`,
+    );
+  }
+
   /**
    * 没指定 ref / selector 时，按「指针位置 → 焦点 → 可见面积」找主滚动区。
    * 只看页面结构，不绑定任何站点：内层列表、弹窗、普通文档都能被选中。
@@ -1327,6 +1365,17 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
   function autoScrollTarget(): { el: Element | null; from: string } {
     try {
       const hit = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
+      const overlays = overlayRootsOf(hit);
+      if (overlays.length > 0) {
+        for (const overlay of overlays) {
+          const inside = autoScrollInsideOverlay(overlay);
+          if (inside) return { el: inside, from: 'overlay' };
+        }
+        throw new PageFailure(
+          'overlay_no_scroll',
+          '当前有浮层，但浮层内没有可滚动区域；请传 selector 或 ref，明确要滚哪一个，或先关闭浮层。',
+        );
+      }
       const near = nearestScrollableAncestor(hit);
       if (near) {
         const viewport = window.innerWidth * window.innerHeight;
@@ -1334,7 +1383,8 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
         const dominant = viewport <= 0 || viewportAreaOf(near) >= viewport * 0.35;
         if (dominant || !pageScrollable()) return { el: near, from: 'center' };
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof PageFailure) throw error;
       // elementFromPoint 在少数文档里会抛错，继续走后面的兜底。
     }
 
@@ -1372,30 +1422,38 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
     return rect.width * rect.height;
   }
 
-  /** 目标是个外层包装时，真正的滚动区往往在它内部，而不是祖先。 */
-  function findScrollableDescendant(root: Element): Element | null {
+  /**
+   * 目标是个外层包装时，真正的滚动区往往在它内部，而不是祖先。
+   * 显式目标下保留 overflow:hidden 的候选：虚拟列表常用 hidden + 内部平移。
+   */
+  function findScrollableDescendants(root: Element): Element[] {
     const nodes = root.querySelectorAll('*');
     const cap = Math.min(nodes.length, 3000);
-    let best: Element | null = null;
-    let bestArea = 0;
+    const found: Element[] = [];
     for (let index = 0; index < cap; index += 1) {
       const node = nodes[index];
       if (!node || !isScrollableElement(node)) continue;
-      const area = visibleAreaOf(node);
-      if (area > bestArea) {
-        best = node;
-        bestArea = area;
-      }
+      if (visibleAreaOf(node) <= 0) continue;
+      found.push(node);
     }
-    return best;
+    found.sort((left, right) => {
+      const byHeight = right.scrollHeight - left.scrollHeight;
+      return byHeight !== 0 ? byHeight : visibleAreaOf(right) - visibleAreaOf(left);
+    });
+    return found.slice(0, 6);
   }
 
+  /**
+   * 把「滚这个目标」解析成实际容器：自己 → 内部可滚动区域 → 可滚动祖先 → 整页。
+   * 内部有多个可滚动区域且大小接近时不再猜，返回候选让模型指定更内层的 selector；
+   * 猜错的代价是「滚了别的容器却返回已到底」，比多一次调用更贵。
+   */
   function resolveScrollContainer(el: Element, key: string): { el: Element | null; from: string } {
     const cached = activeStore.scrollContainer;
     if (cached && cached.key === key) {
       if (!cached.ref) return { el: null, from: cached.from };
       const cachedEl = cached.ref.deref();
-      if (cachedEl?.isConnected && visibleAreaOf(cachedEl) > 0) {
+      if (cachedEl?.isConnected && isScrollableElement(cachedEl)) {
         return { el: cachedEl, from: cached.from };
       }
     }
@@ -1411,8 +1469,29 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
 
     if (isScrollableElement(el)) return remember({ el, from: 'self' });
 
-    const descendant = findScrollableDescendant(el);
-    if (descendant) return remember({ el: descendant, from: 'descendant' });
+    const descendants = findScrollableDescendants(el);
+    if (descendants.length === 1) {
+      const only = descendants[0];
+      if (only) return remember({ el: only, from: 'descendant' });
+    }
+    if (descendants.length > 1) {
+      const [best, second] = descendants;
+      // 明显更大的一方才自动下沉；接近时交给模型指定，避免滚错容器还报「已到底」。
+      if (best && second && best.scrollHeight >= second.scrollHeight * 1.5) {
+        return remember({ el: best, from: 'descendant' });
+      }
+      const detail = descendants
+        .slice(0, 3)
+        .map((candidate) => {
+          const selector = selectorFor(candidate).slice(0, 120);
+          return `${describe(candidate)}（${selector}，内容 ${Math.round(candidate.scrollHeight)}px）`;
+        })
+        .join('；');
+      throw new PageFailure(
+        'ambiguous_container',
+        `你指定的容器里有多个可滚动区域：${detail}。请传更内层的 selector 或 ref，明确要滚哪一个。`,
+      );
+    }
 
     let ancestor: Element | null = el.parentElement;
     while (ancestor && ancestor !== document.body && ancestor !== document.documentElement) {
@@ -1827,17 +1906,17 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
       if (phase === 'act') {
         const explicit = Boolean(params.ref || params.selector);
         const auto = explicit ? null : autoScrollTarget();
-        const container = explicit ? scrollContainerOf(el) : (auto?.el ?? null);
+        const key = params.ref
+          ? `ref:${params.ref}`
+          : params.selector
+            ? `sel:${params.selector}`
+            : 'auto';
+        const chosen = explicit
+          ? resolveScrollContainer(el, key)
+          : { el: auto?.el ?? null, from: auto?.from ?? 'window' };
+        const container = chosen.el;
         if (params.to) {
-          const key = params.ref
-            ? `ref:${params.ref}`
-            : params.selector
-              ? `sel:${params.selector}`
-              : 'auto';
-          const chosen = explicit
-            ? resolveScrollContainer(el, key)
-            : { el: container, from: auto?.from ?? 'none' };
-          const scrollTarget = chosen.el;
+          const scrollTarget = container;
           const before = scrollMetrics(scrollTarget);
           setScrollPosition(scrollTarget, params.to);
           const waitMs =
@@ -1931,7 +2010,7 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
             distance_bottom: distanceToBottom(metrics),
             container: container ? describe(container) : null,
             container_selector: container ? selectorFor(container).slice(0, 220) : null,
-            container_from: explicit ? 'target' : (auto?.from ?? 'window'),
+            container_from: chosen.from,
             last_text: textTailOf(container, 140) || null,
           },
         });

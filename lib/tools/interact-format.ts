@@ -102,6 +102,8 @@ const NEXT_STEP: Partial<Record<InteractToolErrorCode, string>> = {
   selector_invalid: '检查选择器语法，或改用 inspect 返回的 ref。',
   not_found: '用 inspect 重新定位目标。',
   ambiguous: '选择器匹配到多个元素，改用 inspect 返回的 ref。',
+  ambiguous_container: '这个容器里有多个可滚动区域；传更内层的 selector 或 ref，明确要滚哪一个。',
+  overlay_no_scroll: '当前有浮层，但浮层内没有可滚动区域；传 selector 或 ref，或先关闭浮层。',
   not_visible: '先展开、滚动或等页面渲染完成。',
   not_stable: '页面还在动画或布局变化中，稍后再试。',
   covered: '先关闭弹窗、遮罩或 Cookie 提示，再操作目标。',
@@ -292,7 +294,10 @@ export function formatInteractForModel(outcome: InteractOutcome): string {
         parts.push(`内容高度 ${Math.round(height)}px${grew}`);
       }
       if (parts.length > 0) lines.push(`${parts.join('；')}。`);
-      if (container) lines.push(`滚动容器：${container}。`);
+      if (container) {
+        const scoped = textDetail(page.details, 'container_from') === 'overlay' ? '（浮层内）' : '';
+        lines.push(`滚动容器：${container}${scoped}。`);
+      }
     }
     if (
       scrollable !== false &&

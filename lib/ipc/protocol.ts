@@ -1,3 +1,10 @@
+import type {
+  BudgetPreset,
+  BudgetSnapshot,
+  BudgetStopDetail,
+  RunStopInfo,
+  StopReason,
+} from '@/lib/agent/budget';
 import type { GrantKey } from '@/lib/agent/grants';
 import type { AskQuestion, InteractionStatus } from '@/lib/agent/interactions';
 import type { UiSettings } from '@/lib/config/ui-settings';
@@ -10,6 +17,10 @@ export interface ProviderConfig {
   apiKey: string;
   /** 当前模型是否接受图片输入；旧配置没有这个字段时按 false 处理。 */
   supportsImages?: boolean;
+  /** 用户覆盖的上下文窗口；留空按 lib/config/model-capabilities.ts 推断。 */
+  contextWindow?: number;
+  /** 单轮任务预算档位；旧配置没有这个字段时按标准档处理。 */
+  budgetPreset?: BudgetPreset;
 }
 
 export interface ToolImage {
@@ -41,7 +52,14 @@ export type CaptureResult =
     };
 
 export type ChatItem =
-  | { kind: 'user'; id: string; text: string; attachments?: ImageAttachment[] }
+  | {
+      kind: 'user';
+      id: string;
+      text: string;
+      attachments?: ImageAttachment[];
+      /** 这一轮怎么结束的、花了多少；运行中为空。 */
+      run?: RunStopInfo;
+    }
   | {
       kind: 'assistant';
       id: string;
@@ -174,6 +192,18 @@ export interface DebugTraceRun {
   steps: DebugTraceStep[];
   answer: string;
   status: 'running' | 'done' | 'error' | 'stopped';
+  /** 这一轮用的预算档位与上限；旧诊断包没有这个字段。 */
+  budget?: {
+    preset: BudgetPreset;
+    maxCalls: number;
+    maxTokens: number;
+    maxMs: number;
+    contextWindow: number;
+  };
+  /** 运行时写入的终止原因；旧诊断包没有这个字段。 */
+  stopReason?: StopReason;
+  /** 预算停下的具体维度：calls / tokens / time / context。 */
+  stopDetail?: BudgetStopDetail;
   notes: string[];
   flags: DebugTraceFlags;
   /** 旧诊断包没有这个字段，读取时要按 0 处理。 */
@@ -193,6 +223,8 @@ export interface SessionSnapshot {
   busy: boolean;
   sessionId: string | null;
   title: SessionTitle;
+  /** 正在跑的那一轮的预算用量；侧边栏重连时用它恢复预算条。 */
+  budget?: BudgetSnapshot | null;
 }
 
 export type UiToBg =
@@ -257,6 +289,8 @@ export type BgToUi =
     }
   | { type: 'trace'; entry: TraceEntry }
   | { type: 'debug_trace'; trace: DebugTrace }
+  | { type: 'budget'; snapshot: BudgetSnapshot }
+  | { type: 'run_end'; userId: string; info: RunStopInfo }
   | { type: 'busy'; value: boolean }
   | { type: 'interaction_open'; item: InteractionItem }
   | {

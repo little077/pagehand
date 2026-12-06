@@ -82,6 +82,74 @@ describe('interact scroll 绝对定位', () => {
     });
   });
 
+  it('delta 滚动也走同一套容器解析：外层目标会下沉到内层列表', async () => {
+    mount('<div id="wrap"><div id="inner" style="overflow-y: auto">x</div></div>');
+    const inner = document.querySelector('#inner') as HTMLElement;
+    const metrics = stubScroll(inner, { height: 1000, client: 200, top: 0 });
+
+    const result = await runInteraction({
+      phase: 'act',
+      action: 'scroll',
+      selector: '#wrap',
+      deltaY: 300,
+    });
+
+    expect(metrics.top).toBe(300);
+    expect(result.changed).toBe(true);
+    expect(result.details).toMatchObject({
+      container_from: 'descendant',
+      container_selector: '#inner',
+      scroll_top: 300,
+    });
+  });
+
+  it('外层容器有多个可滚动区域且大小接近时，不猜，返回候选', async () => {
+    mount(
+      '<div id="wrap"><div id="first" style="overflow-y: auto">a</div><div id="second" style="overflow-y: auto">b</div></div>',
+    );
+    const first = document.querySelector('#first') as HTMLElement;
+    const second = document.querySelector('#second') as HTMLElement;
+    stubScroll(first, { height: 1000, client: 200, top: 0 });
+    stubScroll(second, { height: 900, client: 200, top: 0 });
+
+    const result = await runInteraction({
+      phase: 'act',
+      action: 'scroll',
+      selector: '#wrap',
+      to: 'bottom',
+      settleMs: 0,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('ambiguous_container');
+    expect(result.message).toContain('#first');
+    expect(result.message).toContain('#second');
+  });
+
+  it('多个可滚动区域里有一个明显更大时，自动选它', async () => {
+    mount(
+      '<div id="wrap"><div id="main" style="overflow-y: auto">a</div><div id="side" style="overflow-y: auto">b</div></div>',
+    );
+    const main = document.querySelector('#main') as HTMLElement;
+    const side = document.querySelector('#side') as HTMLElement;
+    stubScroll(main, { height: 1000, client: 200, top: 0 });
+    stubScroll(side, { height: 300, client: 200, top: 0 });
+
+    const result = await runInteraction({
+      phase: 'act',
+      action: 'scroll',
+      selector: '#wrap',
+      to: 'bottom',
+      settleMs: 0,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.details).toMatchObject({
+      container_from: 'descendant',
+      container_selector: '#main',
+    });
+  });
+
   it('滚到底后等懒加载变长，如实报告新高度', async () => {
     mount('<div id="list" style="overflow-y: auto">x</div>');
     const list = document.querySelector('#list') as HTMLElement;
@@ -221,6 +289,79 @@ describe('interact scroll 绝对定位', () => {
       scroll_top: 300,
       scrollable: true,
     });
+  });
+
+  it('不指定目标时，auto 会把滚动范围收窄到浮层内的列表', async () => {
+    mount(`
+      <div id="page">背景</div>
+      <div id="overlay" data-width="1200" data-height="900" style="position: fixed; z-index: 10">
+        <div id="comments" style="overflow-y: auto">评论</div>
+      </div>
+    `);
+    const comments = document.querySelector('#comments') as HTMLElement;
+    const metrics = stubScroll(comments, { height: 1000, client: 200, top: 0 });
+    stubTopElement(comments);
+
+    const result = await runInteraction({
+      phase: 'act',
+      action: 'scroll',
+      to: 'bottom',
+      settleMs: 20,
+    });
+
+    expect(metrics.top).toBe(800);
+    expect(result.details).toMatchObject({
+      container_from: 'overlay',
+      container_selector: '#comments',
+      at_bottom: true,
+    });
+  });
+
+  it('浮层内没有可滚动区域时，不滚背景，明确报 overlay_no_scroll', async () => {
+    mount(`
+      <div id="page">背景</div>
+      <div id="overlay" data-width="1200" data-height="900" style="position: fixed; z-index: 10">
+        <p id="hit">静态</p>
+      </div>
+    `);
+    const hit = document.querySelector('#hit') as HTMLElement;
+    stubTopElement(hit);
+
+    const result = await runInteraction({
+      phase: 'act',
+      action: 'scroll',
+      to: 'bottom',
+      settleMs: 20,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('overlay_no_scroll');
+  });
+
+  it('浮层内有多个接近的可滚动区域时，返回候选而不是猜', async () => {
+    mount(`
+      <div id="overlay" data-width="1200" data-height="900" style="position: fixed; z-index: 10">
+        <div id="first" style="overflow-y: auto">a</div>
+        <div id="second" style="overflow-y: auto">b</div>
+      </div>
+    `);
+    const first = document.querySelector('#first') as HTMLElement;
+    const second = document.querySelector('#second') as HTMLElement;
+    stubScroll(first, { height: 1000, client: 200, top: 0 });
+    stubScroll(second, { height: 900, client: 200, top: 0 });
+    stubTopElement(first);
+
+    const result = await runInteraction({
+      phase: 'act',
+      action: 'scroll',
+      to: 'bottom',
+      settleMs: 20,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('ambiguous_container');
+    expect(result.message).toContain('#first');
+    expect(result.message).toContain('#second');
   });
 
   it('页面没有可滚动区域时，不谎报到底', async () => {

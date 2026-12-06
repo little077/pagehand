@@ -1,6 +1,7 @@
 import { Agent, type AgentEvent, type AgentMessage } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage, TextContent } from '@earendil-works/pi-ai';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
+import { resolveContextWindow } from '@/lib/config/model-capabilities';
 import { debugModeEnabled } from '@/lib/debug/mode';
 import {
   addRunUsage,
@@ -44,6 +45,9 @@ import { ALLOWED_TOOL_NAMES, availableTools } from '@/lib/tools';
 import { bindInteractionBridge } from '@/lib/tools/bridge';
 import { setImageSupport, setReadScope } from '@/lib/tools/runtime';
 import { extractToolImages } from '@/lib/tools/tool-images';
+import type { RunStopInfo } from './budget';
+import { DEFAULT_BUDGET_PRESET, isBudgetPreset, resolveBudgetLimits } from './budget';
+import { RunBudgetRunner } from './budget-runner';
 import { InteractionBridge, type InteractionRequest, type InteractionStatus } from './interactions';
 import { RuntimeKeepAlive } from './keepalive';
 import { toPiModel } from './model';
@@ -51,7 +55,6 @@ import { evaluateToolGate } from './permission-gate';
 import { SYSTEM_PROMPT } from './prompt';
 import { clearToolTargets, releaseToolTarget } from './tool-targets';
 
-const MAX_TURNS = debugModeEnabled() ? 200 : 8;
 const MAX_TRACE = 100;
 const openAICompatibleStreams = openAICompletionsApi();
 
@@ -94,7 +97,6 @@ export class AgentSession {
   busy = false;
 
   private agent: Agent | null = null;
-  private turnCount = 0;
   private seq = 0;
   private streamingId: string | null = null;
   private sessionId: string | null = null;
@@ -112,6 +114,10 @@ export class AgentSession {
   private readonly emit: (message: BgToUi) => void;
   private readonly bridge: InteractionBridge;
   private currentDebugRun: DebugTraceRun | null = null;
+  /** 本轮预算；没在跑任务时为 null。 */
+  private budgetRunner: RunBudgetRunner | null = null;
+  /** 本轮是由哪条用户消息发起的，结束时把结果写回它。 */
+  private runUserId: string | null = null;
 
   constructor(emit: (message: BgToUi) => void) {
     this.emit = emit;
@@ -133,6 +139,7 @@ export class AgentSession {
       busy: this.busy,
       sessionId: this.sessionId,
       title: this.title,
+      budget: this.budgetRunner ? this.budgetRunner.snapshot() : null,
     };
   }
 
@@ -195,7 +202,9 @@ export class AgentSession {
     this.items = [];
     this.trace = [];
     this.resetDebugTrace();
-    this.turnCount = 0;
+    this.budgetRunner?.end();
+    this.budgetRunner = null;
+    this.runUserId = null;
     this.seq = 0;
     this.streamingId = null;
     this.restoredMessages = null;
@@ -275,7 +284,8 @@ export class AgentSession {
         ? `${text ? `${text}\n\n` : ''}[用户附上了 ${images.length} 张截图，请结合图片回答。]`
         : text;
 
-    this.turnCount = 0;
+    this.runUserId = userId;
+    this.startBudget();
     this.setBusy(true);
 
     const turn = this.runTurn(promptText, images);
@@ -309,17 +319,62 @@ export class AgentSession {
       );
     } catch (error) {
       const message = errorMessage(error);
+      this.budgetRunner?.markFailed();
       this.emit({ type: 'error', message });
       this.pushTrace('error', '运行失败', message);
-      this.finishDebugRun('error');
     } finally {
       clearToolTargets();
-      this.finishDebugRun('done');
+      const info = this.finishRun();
+      this.finishDebugRun(
+        info?.reason === 'error'
+          ? 'error'
+          : info && info.reason !== 'completed'
+            ? 'stopped'
+            : 'done',
+        info,
+      );
       this.setBusy(false);
       this.schedulePersist();
       await this.writeChain;
       if (this.running) this.running = null;
     }
+  }
+
+  /** 本轮开始时建一个新的预算：每次用户发送消息都重新计数。 */
+  private startBudget(): void {
+    const config = this.config;
+    if (!config) return;
+    this.budgetRunner?.end();
+    this.budgetRunner = new RunBudgetRunner({
+      preset: config.budgetPreset,
+      contextWindow: resolveContextWindow({
+        modelId: config.modelId,
+        override: config.contextWindow,
+      }),
+      onUpdate: (snapshot) => this.emit({ type: 'budget', snapshot }),
+      onTimeout: () => {
+        this.pushTrace('run', '超出时间预算', '已到本轮时间上限，正在停下');
+        this.agent?.abort();
+      },
+    });
+    this.budgetRunner.begin();
+  }
+
+  /** 一轮结束时收口：写回预算结果、通知侧边栏，并清空本轮状态。 */
+  private finishRun(): RunStopInfo | null {
+    const runner = this.budgetRunner;
+    this.budgetRunner = null;
+    if (!runner) return null;
+    runner.end();
+    const info = runner.result();
+    const userId = this.runUserId;
+    this.runUserId = null;
+    if (userId) {
+      const item = this.findItem(userId);
+      if (item?.kind === 'user') item.run = info;
+      this.emit({ type: 'run_end', userId, info });
+    }
+    return info;
   }
 
   private setBusy(value: boolean): void {
@@ -340,6 +395,8 @@ export class AgentSession {
   private async stopRunningTurn(status: 'dismissed' | 'cancelled'): Promise<void> {
     if (status === 'dismissed') this.bridge.dismissAll();
     else this.bridge.cancelAll();
+    // 从这里停掉的一轮同样是「用户中止」，不能因为走的是切换会话路径就记成 completed。
+    this.budgetRunner?.markAborted();
     this.agent?.abort();
     await this.running;
   }
@@ -347,6 +404,7 @@ export class AgentSession {
   abort(): void {
     clearToolTargets();
     this.bridge.cancelAll();
+    this.budgetRunner?.markAborted();
     this.agent?.abort();
     this.pushTrace('run', '已请求停止');
     this.finishDebugRun('stopped');
@@ -373,7 +431,9 @@ export class AgentSession {
         : createDebugTrace()
       : null;
     this.currentDebugRun = null;
-    this.turnCount = 0;
+    this.budgetRunner?.end();
+    this.budgetRunner = null;
+    this.runUserId = null;
     this.streamingId = null;
     this.setBusy(false);
     // 历史消息的 id 是 u-1 / a-2 这种自增形式，新消息必须接着编号，否则 UI 的 key 会撞车。
@@ -406,6 +466,7 @@ export class AgentSession {
   private beginDebugRun(prompt: string): void {
     if (!this.debugTrace) return;
     const config = this.config;
+    const limits = resolveBudgetLimits(config?.budgetPreset);
     const run = beginRun(this.debugTrace, {
       id: `run-${crypto.randomUUID()}`,
       prompt,
@@ -418,15 +479,40 @@ export class AgentSession {
           }
         : null,
       toolset: availableTools(config?.supportsImages === true).map((tool) => tool.name),
+      ...(config
+        ? {
+            budget: {
+              preset: isBudgetPreset(config.budgetPreset)
+                ? config.budgetPreset
+                : DEFAULT_BUDGET_PRESET,
+              ...limits,
+              contextWindow: resolveContextWindow({
+                modelId: config.modelId,
+                override: config.contextWindow,
+              }),
+            },
+          }
+        : {}),
     });
     this.currentDebugRun = run;
     this.emitDebugTrace();
   }
 
-  private finishDebugRun(status: 'done' | 'error' | 'stopped'): void {
+  private finishDebugRun(status: 'done' | 'error' | 'stopped', info?: RunStopInfo | null): void {
     const run = this.currentDebugRun;
     if (!run) return;
-    if (run.status === 'running') finishRun(run, status);
+    if (info) {
+      run.stopReason = info.reason;
+      if (info.detail) run.stopDetail = info.detail;
+    }
+    if (run.status === 'running') {
+      finishRun(
+        run,
+        status,
+        Date.now(),
+        info ? { reason: info.reason, ...(info.detail ? { detail: info.detail } : {}) } : undefined,
+      );
+    }
     this.emitDebugTrace();
   }
 
@@ -501,23 +587,36 @@ export class AgentSession {
         if (!ALLOWED_TOOL_NAMES.has(toolCall.name)) {
           return { block: true, reason: `工具 ${toolCall.name} 当前未开放。` };
         }
+        const budgetBlock = this.budgetRunner?.guardCall();
+        if (budgetBlock) {
+          this.pushTrace('run', '预算用尽，已拦截工具调用', budgetBlock.text);
+          return { block: true, reason: budgetBlock.text, terminate: budgetBlock.terminate };
+        }
         return evaluateToolGate(
           { toolName: toolCall.name, toolCallId: toolCall.id, args, signal },
           this.bridge,
         );
       },
-      afterToolCall: async ({ toolCall }) => {
-        releaseToolTarget(toolCall.id);
-        return undefined;
+      afterToolCall: async (context) => {
+        releaseToolTarget(context.toolCall.id);
+        const note = this.budgetRunner?.takeSoftNote();
+        if (!note) return undefined;
+        this.pushTrace('run', '预算即将用尽，提示收尾', note);
+        const content = [...(context.result.content ?? []), { type: 'text' as const, text: note }];
+        return {
+          content,
+          ...(context.result.structuredContent !== undefined
+            ? { structuredContent: context.result.structuredContent }
+            : {}),
+        };
       },
       finishTurn: () => {
-        this.turnCount += 1;
-        if (this.turnCount >= MAX_TURNS) {
-          this.pushTrace('run', '达到单轮工具次数上限', `本轮最多 ${MAX_TURNS} 个回合`);
-          this.addDebugNote(`达到单轮工具次数上限（${MAX_TURNS}）`);
-          return { action: 'end' };
-        }
-        return undefined;
+        if (!this.budgetRunner?.shouldEndTurn()) return undefined;
+        const budget = this.budgetRunner.current;
+        const seconds = Math.round(budget.maxMs / 1000);
+        this.pushTrace('run', '达到时间上限', `本轮最长 ${seconds} 秒`);
+        this.addDebugNote(`达到时间上限（${seconds} 秒）`);
+        return { action: 'end' };
       },
     });
 
@@ -575,6 +674,8 @@ export class AgentSession {
           item.error = error;
         }
         this.emit({ type: 'assistant_end', id, text, error });
+        this.budgetRunner?.recordUsage(message.usage);
+        if (failed) this.budgetRunner?.markFailed();
         if (this.currentDebugRun) {
           addRunUsage(this.currentDebugRun, message.usage);
           if (text.trim()) setRunAnswer(this.currentDebugRun, text);
@@ -683,6 +784,7 @@ export class AgentSession {
         ? { ...base, mode: 'ask', questions: request.questions }
         : { ...base, mode: 'permission', reason: request.reason, grantOrigin: request.grantOrigin };
 
+    this.budgetRunner?.pause();
     this.items.push(item);
     if (request.kind === 'permission' && this.currentDebugRun) {
       beginStep(this.currentDebugRun, {
@@ -706,6 +808,7 @@ export class AgentSession {
   ): void {
     const item = this.findItem(id);
     if (item?.kind !== 'interaction') return;
+    this.budgetRunner?.resume();
     item.status = status;
     if (values) item.answers = values;
     if (this.currentDebugRun) {

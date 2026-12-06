@@ -335,4 +335,31 @@ describe('scrollCollectContainer', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.code).toBe('no_scroll');
   });
+
+  it('出现结束标记时，即使离底还有距离也算到底', async () => {
+    const list = scrollableList(
+      '<div id="list">评论<div>暂时没有更多评论</div><div class="footer">占位</div></div>',
+    );
+    let top = 0;
+    Object.defineProperty(list, 'scrollTop', {
+      configurable: true,
+      get: () => top,
+      set: (value: number) => {
+        top = Math.min(value, 300);
+      },
+    });
+
+    const result = await scrollCollectContainer({
+      container: '#list',
+      maxRounds: 3,
+      settleMs: 0,
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.end_marker).toContain('暂时没有更多评论');
+      expect(result.stopped_by).toBe('end');
+      expect(result.at_bottom).toBe(true);
+    }
+  });
 });

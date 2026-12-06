@@ -1,3 +1,5 @@
+import type { BudgetStopDetail, RunStopInfo, StopReason } from '@/lib/agent/budget';
+import { formatTokenCount } from '@/lib/agent/budget';
 import type { ChatItem, InteractionItem } from '@/lib/ipc/protocol';
 
 export type FlowItem = Exclude<ChatItem, InteractionItem>;
@@ -20,6 +22,10 @@ export interface RunView {
   startedAt: number | null;
   endedAt: number | null;
   elapsedMs: number;
+  /** 由运行时写入的终止原因；旧会话没有这个字段。 */
+  stopReason: StopReason | null;
+  stopDetail: BudgetStopDetail | null;
+  tokens: number | null;
 }
 
 export type ConversationBlock = { kind: 'user'; item: UserItem } | { kind: 'run'; run: RunView };
@@ -78,7 +84,7 @@ function buildRun(
   id: string,
   userId: string | null,
   input: FlowItem[],
-  options: { busy: boolean; isLast: boolean; now: number },
+  options: { busy: boolean; isLast: boolean; now: number; stop?: RunStopInfo },
 ): RunView {
   const items = input.filter(isVisible);
   const tools = items.filter((item): item is ToolItem => item.kind === 'tool');
@@ -107,6 +113,17 @@ function buildRun(
     status = 'done';
   }
 
+  // 运行时的终止原因优先于从消息形态反推的状态：预算耗尽和中途卡住都不算完成。
+  if (options.stop) {
+    if (options.stop.reason === 'completed') {
+      status = hasAnswerError || (hasToolError && !hasAnswer) ? 'error' : 'done';
+    } else if (options.stop.reason === 'error') {
+      status = 'error';
+    } else {
+      status = 'stopped';
+    }
+  }
+
   const finishedTools = tools.filter((tool) => tool.status !== 'running');
   const lastFinished = finishedTools[finishedTools.length - 1];
   const startedAt = tools.length > 0 ? Math.min(...tools.map((tool) => tool.startedAt)) : null;
@@ -116,7 +133,9 @@ function buildRun(
       : lastFinished
         ? lastFinished.startedAt + (lastFinished.durationMs ?? 0)
         : options.now;
-  const elapsedMs = startedAt !== null ? Math.max(0, endedAt - startedAt) : 0;
+  const toolElapsed = startedAt !== null ? Math.max(0, endedAt - startedAt) : 0;
+  // 运行时记的是整轮耗时（含模型思考），比工具时间戳更准，优先用它。
+  const elapsedMs = options.stop ? Math.max(options.stop.elapsedMs, toolElapsed) : toolElapsed;
 
   return {
     id,
@@ -131,6 +150,9 @@ function buildRun(
     startedAt,
     endedAt: status === 'running' ? null : endedAt,
     elapsedMs,
+    stopReason: options.stop?.reason ?? null,
+    stopDetail: options.stop?.detail ?? null,
+    tokens: options.stop?.tokens ?? null,
   };
 }
 
@@ -139,6 +161,10 @@ export function groupConversation(
   options: { busy: boolean; now?: number },
 ): ConversationBlock[] {
   const now = options.now ?? Date.now();
+  const stops = new Map<string, RunStopInfo>();
+  for (const item of items) {
+    if (item.kind === 'user' && item.run) stops.set(item.id, item.run);
+  }
   const flow = items.filter(
     (item): item is FlowItem =>
       item.kind !== 'interaction' &&
@@ -191,12 +217,14 @@ export function groupConversation(
     if (block.kind === 'user') return block;
     const isLast = runIndex === runBlocks.length - 1;
     runIndex += 1;
+    const stop = block.userId ? stops.get(block.userId) : undefined;
     return {
       kind: 'run' as const,
       run: buildRun(block.id, block.userId, block.items, {
         busy: options.busy,
         isLast,
         now,
+        ...(stop ? { stop } : {}),
       }),
     };
   });
@@ -222,6 +250,18 @@ export function describeRun(run: RunView, elapsedMs = run.elapsedMs): string {
     }
     return '思考中…';
   }
+  if (run.stopReason === 'aborted') {
+    return run.stepCount > 0 ? `你已停止 · 已完成 ${run.stepCount} 步` : '你已停止';
+  }
+  if (run.stopReason === 'budget_exceeded') {
+    const reason = budgetStopLabel(run.stopDetail);
+    return run.stepCount > 0 ? `${reason} · 停在第 ${run.stepCount} 步` : reason;
+  }
+  if (run.stopReason === 'stuck') {
+    return run.stepCount > 0
+      ? `连续没有进展，已停在第 ${run.stepCount} 步`
+      : '连续没有进展，已停下';
+  }
   if (run.status === 'stopped') {
     return run.stepCount > 0 ? `工具执行已停止 · ${run.stepCount} 个` : '已停止';
   }
@@ -232,9 +272,30 @@ export function describeRun(run: RunView, elapsedMs = run.elapsedMs): string {
     return '执行失败';
   }
   const failedCount = run.tools.filter((tool) => tool.status === 'error').length;
-  if (run.stepCount === 0) return '已完成';
+  if (run.stepCount === 0) {
+    const parts = ['已完成'];
+    if (run.tokens !== null && run.tokens > 0) parts.push(`${formatTokenCount(run.tokens)} token`);
+    if (elapsedMs >= 1000) parts.push(formatElapsed(elapsedMs));
+    return parts.join(' · ');
+  }
   const parts = [`已执行 ${run.stepCount} 个工具`];
   if (failedCount > 0) parts.push(`${failedCount} 步失败但已继续`);
+  if (run.tokens !== null && run.tokens > 0) parts.push(`${formatTokenCount(run.tokens)} token`);
   if (elapsedMs >= 1000) parts.push(formatElapsed(elapsedMs));
   return parts.join(' · ');
+}
+
+function budgetStopLabel(detail: BudgetStopDetail | null): string {
+  switch (detail) {
+    case 'calls':
+      return '工具调用已达上限';
+    case 'tokens':
+      return 'token 预算已用尽';
+    case 'time':
+      return '超过时间上限';
+    case 'context':
+      return '上下文接近窗口上限';
+    default:
+      return '预算用尽';
+  }
 }

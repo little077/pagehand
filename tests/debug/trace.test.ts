@@ -134,6 +134,32 @@ describe('debug trace 纯函数', () => {
     step(run, 'read_page', {}, '请登录后查看搜索结果');
     expect(run.flags.blocked).toBe(true);
   });
+
+  it('诊断包记录这一轮的预算与停止原因', () => {
+    const trace = createDebugTrace();
+    const run = beginRun(trace, {
+      id: 'run-budget',
+      prompt: '滚到评论区底部',
+      model: null,
+      toolset: ['collect'],
+      budget: {
+        preset: 'fast',
+        maxCalls: 20,
+        maxTokens: 300_000,
+        maxMs: 90_000,
+        contextWindow: 32_000,
+      },
+    });
+    finishRun(run, 'stopped', 2_000, { reason: 'budget_exceeded', detail: 'calls' });
+
+    expect(run.budget).toMatchObject({ preset: 'fast', maxCalls: 20 });
+    expect(run.stopReason).toBe('budget_exceeded');
+    expect(run.stopDetail).toBe('calls');
+
+    const summary = traceSummaryMarkdown(trace);
+    expect(summary).toContain('预算：fast · 20 步 / 300000 token / 90 秒 · 窗口 32000');
+    expect(summary).toContain('停止原因：budget_exceeded（calls）');
+  });
 });
 
 describe('isDebugTrace', () => {

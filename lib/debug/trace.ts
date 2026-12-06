@@ -167,6 +167,7 @@ export function beginRun(
     prompt: string;
     model: DebugTraceRun['model'];
     toolset: string[];
+    budget?: DebugTraceRun['budget'];
     at?: number;
   },
 ): DebugTraceRun {
@@ -177,6 +178,7 @@ export function beginRun(
     prompt: input.prompt,
     model: input.model,
     toolset: [...input.toolset],
+    ...(input.budget ? { budget: { ...input.budget } } : {}),
     page: null,
     steps: [],
     answer: '',
@@ -245,9 +247,12 @@ export function finishRun(
   run: DebugTraceRun,
   status: DebugTraceRun['status'],
   at = Date.now(),
+  stop?: { reason: DebugTraceRun['stopReason']; detail?: DebugTraceRun['stopDetail'] },
 ): void {
   run.status = status;
   run.endedAt = at;
+  if (stop?.reason) run.stopReason = stop.reason;
+  if (stop?.detail) run.stopDetail = stop.detail;
   annotateRun(run);
 }
 
@@ -455,7 +460,16 @@ export function traceSummaryMarkdown(trace: DebugTrace): string {
       `- 起始页面：${run.page ? `${run.page.title || '（无标题）'} · ${run.page.url}` : '未记录'}`,
     );
     lines.push(`- 工具集：${run.toolset.join(', ')}`);
+    if (run.budget) {
+      lines.push(
+        `- 预算：${run.budget.preset} · ${run.budget.maxCalls} 步 / ${run.budget.maxTokens} token / ${Math.round(run.budget.maxMs / 1000)} 秒 · 窗口 ${run.budget.contextWindow}`,
+      );
+    }
     lines.push(`- 状态：${run.status} · ${run.steps.length} 步`);
+    if (run.stopReason) {
+      const detail = run.stopDetail ? `（${run.stopDetail}）` : '';
+      lines.push(`- 停止原因：${run.stopReason}${detail}`);
+    }
     if (run.usage) {
       lines.push(
         `- Token：${run.usage.calls} 次调用 · 输入 ${run.usage.input} · 输出 ${run.usage.output} · 合计 ${run.usage.totalTokens}`,

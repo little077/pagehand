@@ -1,4 +1,5 @@
 import type { Model } from '@earendil-works/pi-ai';
+import { resolveContextWindow } from '@/lib/config/model-capabilities';
 import type { ProviderConfig } from '@/lib/ipc/protocol';
 
 export function toPiModel(config: ProviderConfig): Model<'openai-completions'> {
@@ -11,7 +12,10 @@ export function toPiModel(config: ProviderConfig): Model<'openai-completions'> {
     baseUrl: config.baseUrl,
     input,
     reasoning: false,
-    contextWindow: 128_000,
+    contextWindow: resolveContextWindow({
+      modelId: config.modelId,
+      override: config.contextWindow,
+    }),
     maxTokens: 8_192,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   };

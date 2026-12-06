@@ -60,9 +60,13 @@ export function formatCollectForModel(result: CollectSuccess): string {
   ];
   if (result.scroll) {
     const end = result.scroll.end_marker ? `，末尾「${result.scroll.end_marker}」` : '';
+    const atBottom =
+      result.scroll.at_bottom ||
+      result.scroll.end_marker !== null ||
+      result.scroll.stopped_by === 'end';
     lines.push(
       `滚动：${result.scroll.rounds} 轮，${
-        result.scroll.at_bottom ? '已到底' : '未确认到底'
+        atBottom ? '已到底' : '未确认到底'
       }${end}；内容高度 ${Math.round(result.scroll.height)}px。`,
     );
   }

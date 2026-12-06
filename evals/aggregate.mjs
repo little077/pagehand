@@ -125,15 +125,24 @@ for (const file of files) {
   }
   const runs = Array.isArray(trace.runs) ? trace.runs : [];
   const caseId = caseIdOf(file);
+  const runMatch = path.basename(path.dirname(file)).match(/^run(\d+)$/);
+  const runNumber = runMatch ? Number(runMatch[1]) : Number.MAX_SAFE_INTEGER;
   runs.forEach((run, index) => {
     rows.push({
       caseId,
       file,
+      runNumber,
       index,
       prompt: run.prompt ?? '',
       model: run.model?.modelId ?? '未知',
       status: run.status ?? 'done',
-      steps: Array.isArray(run.steps) ? run.steps.length : 0,
+      preset: run.budget?.preset ?? '—',
+      stopReason: run.stopReason ?? null,
+      stopDetail: run.stopDetail ?? null,
+      // 授权卡片是交互记录，不是工具调用；判定里的「步数」按工具算。
+      steps: Array.isArray(run.steps)
+        ? run.steps.filter((step) => step.tool !== 'permission').length
+        : 0,
       tokens: run.usage?.totalTokens ?? 0,
       durationMs: (run.endedAt ?? run.startedAt ?? 0) - (run.startedAt ?? 0),
       flags: run.flags,
@@ -143,7 +152,7 @@ for (const file of files) {
 
 rows.sort((left, right) => {
   if (left.caseId !== right.caseId) return left.caseId.localeCompare(right.caseId);
-  if (left.file !== right.file) return left.file.localeCompare(right.file);
+  if (left.runNumber !== right.runNumber) return left.runNumber - right.runNumber;
   return left.index - right.index;
 });
 
@@ -180,7 +189,7 @@ lines.push('');
 
 lines.push('## 汇总');
 lines.push('');
-lines.push('| case | 运行 | 通过 | 未填 | 平均步数 | 平均 token | 平均耗时 | 状态分布 |');
+lines.push('| case | 运行 | 通过 | 未填 | 平均工具步数 | 平均 token | 平均耗时 | 状态分布 |');
 lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
 for (const [caseId, caseRows] of byCase) {
   const passed = caseRows.filter((row) => row.verdict === 'pass').length;
@@ -200,14 +209,19 @@ lines.push('');
 lines.push('> 「通过」的分母是已填判定的运行数。看到「未填」就去补 `evals/verdicts.json`。');
 lines.push('');
 
+function stopSummary(row) {
+  if (!row.stopReason) return '—';
+  return row.stopDetail ? `${row.stopReason}/${row.stopDetail}` : row.stopReason;
+}
+
 lines.push('## 明细');
 lines.push('');
-lines.push('| case | # | 判定 | 状态 | 步数 | token | 耗时 | flags |');
-lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
+lines.push('| case | # | 判定 | 状态 | 预算 | 停止原因 | 工具步数 | token | 耗时 | flags |');
+lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
 for (const [caseId, caseRows] of byCase) {
   caseRows.forEach((row, index) => {
     lines.push(
-      `| ${caseId} | ${index + 1} | ${row.verdict ?? '—'} | ${STATUS_LABEL[row.status] ?? row.status} | ${row.steps} | ${tokens(row.tokens)} | ${seconds(row.durationMs)} | ${flagSummary(row.flags)} |`,
+      `| ${caseId} | ${index + 1} | ${row.verdict ?? '—'} | ${STATUS_LABEL[row.status] ?? row.status} | ${row.preset} | ${stopSummary(row)} | ${row.steps} | ${tokens(row.tokens)} | ${seconds(row.durationMs)} | ${flagSummary(row.flags)} |`,
     );
   });
 }

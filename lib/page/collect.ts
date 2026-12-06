@@ -446,10 +446,15 @@ export async function scrollCollectContainer(
 
   if (stoppedBy === 'rounds' && performance.now() - started >= MAX_MS) stoppedBy = 'budget';
   const final = metrics();
+  // 结束标记比「离底 2px」更可信：列表末尾常有 footer、占位或高度取整误差。
+  const atBottom =
+    Math.max(0, final.height - final.client - final.top) <= 2 ||
+    endMarker !== null ||
+    stoppedBy === 'end';
   return {
     ok: true,
     rounds,
-    at_bottom: Math.max(0, final.height - final.client - final.top) <= 2,
+    at_bottom: atBottom,
     end_marker: endMarker,
     height: final.height,
     stopped_by: stoppedBy,

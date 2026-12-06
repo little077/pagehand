@@ -1,4 +1,5 @@
 import { type RefObject, useMemo } from 'react';
+import type { BudgetSnapshot } from '@/lib/agent/budget';
 import type { ChatItem } from '@/lib/ipc/protocol';
 import { groupConversation, type UserItem } from '../lib/runs';
 import { AgentRun } from './AgentRun';
@@ -8,6 +9,7 @@ interface MessageListProps {
   items: ChatItem[];
   busy: boolean;
   contentRef: RefObject<HTMLDivElement | null>;
+  budget?: BudgetSnapshot | null;
 }
 
 function UserBubble({ item }: { item: UserItem }) {
@@ -35,8 +37,15 @@ function UserBubble({ item }: { item: UserItem }) {
   );
 }
 
-export function MessageList({ items, busy, contentRef }: MessageListProps) {
+export function MessageList({ items, busy, contentRef, budget }: MessageListProps) {
   const blocks = useMemo(() => groupConversation(items, { busy }), [items, busy]);
+  const lastRunId = useMemo(() => {
+    for (let index = blocks.length - 1; index >= 0; index -= 1) {
+      const block = blocks[index];
+      if (block?.kind === 'run') return block.run.id;
+    }
+    return null;
+  }, [blocks]);
 
   return (
     <div ref={contentRef} className="space-y-4 px-3.5 py-3.5 pb-6">
@@ -46,12 +55,13 @@ export function MessageList({ items, busy, contentRef }: MessageListProps) {
         }
 
         const { run } = block;
+        const liveBudget = run.id === lastRunId ? budget : null;
 
         // 没有工具调用的纯问答不套运行块，保持简单对话的阅读节奏。
         if (run.tools.length === 0) {
           const waiting = run.status === 'running' && !run.answer && run.notes.length === 0;
           if (waiting) {
-            return <AgentRun key={run.id} run={run} />;
+            return <AgentRun key={run.id} run={run} budget={liveBudget} />;
           }
           return (
             <div key={run.id} className="space-y-3.5">
@@ -65,7 +75,7 @@ export function MessageList({ items, busy, contentRef }: MessageListProps) {
 
         return (
           <div key={run.id} className="space-y-3.5">
-            <AgentRun run={run} />
+            <AgentRun run={run} budget={liveBudget} />
             {run.answer && <AssistantBubble item={run.answer} />}
           </div>
         );

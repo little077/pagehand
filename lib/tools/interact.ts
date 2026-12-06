@@ -405,6 +405,8 @@ async function scrollToBottom(
   const distance = numericDetail(last.details, 'distance_bottom', 0);
   const gained = initialHeight === null ? 0 : Math.max(0, lastHeight - initialHeight);
   const containerLabel = textDetail(last.details, 'container');
+  const containerFrom = textDetail(last.details, 'container_from');
+  const scoped = containerFrom === 'overlay' ? '（浮层内）' : '';
   return {
     page: {
       ...last,
@@ -416,7 +418,7 @@ async function scrollToBottom(
         loadingLabel: textDetail(last.details, 'loading_label'),
         noGrowthMs,
         endMarker: textDetail(last.details, 'end_marker'),
-      })}${containerLabel ? ` 滚动容器：${containerLabel}。` : ''}`,
+      })}${containerLabel ? ` 滚动容器：${containerLabel}${scoped}。` : ''}`,
       details: {
         ...last.details,
         to: 'bottom',
