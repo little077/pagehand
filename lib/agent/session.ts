@@ -164,7 +164,7 @@ export class AgentSession {
   async openSession(id: string): Promise<void> {
     // 卡片挂着时可以切：那一轮会被作废，卡片按「已取消」收尾。
     if (this.bridge.pendingCount > 0) {
-      await this.interruptPendingTurn();
+      await this.stopRunningTurn('dismissed');
     } else if (this.busy) {
       this.emit({ type: 'error', message: '上一轮还在处理，先点停止再切换会话。' });
       return;
@@ -183,9 +183,10 @@ export class AgentSession {
    * 新会话不落盘：等第一条用户消息到了再创建记录，避免列表里堆一串空会话。
    */
   async newSession(): Promise<void> {
+    // 先把当前那一轮停干净再清空状态：abort 之后 agent 还会补发
+    // tool_end / message_end / agent_end，提前清空会把它们写进新会话。
+    await this.stopRunningTurn('cancelled');
     clearToolTargets();
-    this.bridge.cancelAll();
-    this.agent?.abort();
     this.agent = null;
     this.sessionId = null;
     setReadScope(null);
@@ -224,7 +225,7 @@ export class AgentSession {
     if (!text && images.length === 0) return;
 
     // 卡片还挂着就发新消息 = 用户选择跳过回答：卡片作废，那一轮先收尾。
-    if (this.bridge.pendingCount > 0) await this.interruptPendingTurn();
+    if (this.bridge.pendingCount > 0) await this.stopRunningTurn('dismissed');
 
     if (this.busy) {
       this.emit({ type: 'error', message: '上一轮还在处理，请稍候或先点停止。' });
@@ -332,9 +333,13 @@ export class AgentSession {
     this.keepAlive.setActive(this.busy && this.bridge.pendingCount === 0);
   }
 
-  /** 把挂着的那一轮收尾：卡片记成「未回应」，然后等循环真的停下来。 */
-  private async interruptPendingTurn(): Promise<void> {
-    this.bridge.dismissAll();
+  /**
+   * 停掉正在跑的那一轮：先给挂起卡片定结局，再 abort 并等所有收尾事件走完。
+   * 必须等 running 结束再清空或切会话，否则旧轮的补发事件会漏进下一个会话。
+   */
+  private async stopRunningTurn(status: 'dismissed' | 'cancelled'): Promise<void> {
+    if (status === 'dismissed') this.bridge.dismissAll();
+    else this.bridge.cancelAll();
     this.agent?.abort();
     await this.running;
   }

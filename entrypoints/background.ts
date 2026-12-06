@@ -137,8 +137,9 @@ export default defineBackground(() => {
       }
       case 'clear_local_data': {
         try {
-          await clearAllSessions();
+          // 先停下当前轮再清库：运行中的一轮收尾时还会落盘，反过来会把刚删掉的会话写回来。
           await session.newSession();
+          await clearAllSessions();
           port?.postMessage({ type: 'local_data_cleared' } satisfies BgToUi);
         } catch (error) {
           const detail = error instanceof Error ? error.message : String(error);
