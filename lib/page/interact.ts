@@ -386,6 +386,18 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
     );
   }
 
+  /** 从图标/子元素向上找最近的可点击祖先，避免只能靠坐标猜。 */
+  function clickableAncestor(el: Element): Element | null {
+    let node = el.parentElement;
+    let depth = 0;
+    while (node && node !== document.body && depth < 6) {
+      if (actionableElement(node) || isClickableContainer(node)) return node;
+      node = node.parentElement;
+      depth += 1;
+    }
+    return null;
+  }
+
   function isSubmitControl(el: Element): boolean {
     if (el instanceof HTMLButtonElement) return el.type === 'submit' && el.form !== null;
     if (el instanceof HTMLInputElement) {
@@ -1637,9 +1649,26 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
       throw new PageFailure('unsupported_action', `${action} 需要 text 参数。`);
     }
 
-    const resolved = resolveTarget();
+    let resolved = resolveTarget();
+    let el = resolved.el;
+    if ((action === 'click' || action === 'hover') && !resolved.byCoords) {
+      const visibility = analyzeVisibility(el);
+      const selfActionable = actionableElement(el) || isClickableContainer(el);
+      if (visibility.visible && (!selfActionable || visibility.pointerEventsNone)) {
+        const ancestor = clickableAncestor(el);
+        if (ancestor) {
+          warnings.push(`目标本身不可点，已改用最近的可点击父级「${describe(ancestor)}」。`);
+          el = ancestor;
+          resolved = {
+            ...resolved,
+            el: ancestor,
+            point: centerOf(ancestor),
+            summary: summaryFor(ancestor),
+          };
+        }
+      }
+    }
     const target = resolved.summary;
-    const el = resolved.el;
     if (phase === 'act' && params.expectedTargetRef && refFor(el) !== params.expectedTargetRef) {
       throw new PageFailure(
         'permission_target_mismatch',

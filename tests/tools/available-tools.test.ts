@@ -7,6 +7,7 @@ describe('工具能力门控', () => {
 
     expect(names).not.toContain('screenshot');
     expect(names).toContain('inspect');
+    expect(names).toContain('collect');
     expect(names).toContain('interact');
     expect(names).toContain('tab');
     expect(names).toContain('read_page');

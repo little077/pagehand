@@ -45,6 +45,7 @@ const INDEX_BODY = `<h1>pagehand eval fixtures</h1>
   <a href="/form.html">03 · 表单填写与提交</a>
   <a href="/long-page.html">04 · 长页面定位（约 1.2 万字）</a>
   <a href="/cart.html">05 · 不存在的操作（结算按钮禁用）</a>
+  <a href="/list.html">07 · 列表采集（评论 / 搜索结果 / 表格）</a>
 </div>
 <p>06 用真实站点（抖音），不走本地页面，见 <code>evals/cases/06-douyin-comments.md</code>。</p>`;
 
@@ -105,10 +106,70 @@ function longPage() {
   return parts.join('\n');
 }
 
+function listPage() {
+  const comments = [];
+  for (let i = 1; i <= 120; i += 1) {
+    const text = i % 17 === 0 ? '这条评论重复出现，用来验证去重。' : `第 ${i} 条评论：这个视频把 Agent 的循环讲清楚了。`;
+    comments.push(
+      `<article class="comment" data-id="c${i}">
+        <span class="author">用户${i}</span>
+        <p class="content">${text}</p>
+        <span class="likes">${(i * 7) % 50}</span>
+      </article>`,
+    );
+  }
+
+  const results = [];
+  for (let i = 1; i <= 20; i += 1) {
+    results.push(
+      `<a class="result" href="/post/${i}">
+        <h2 class="title">搜索结果 ${i}：Agent 入门</h2>
+        <span class="source">来源 ${i}</span>
+      </a>`,
+    );
+  }
+
+  const rows = [];
+  for (let i = 1; i <= 30; i += 1) {
+    rows.push(
+      `<tr class="row"><td class="name">商品 ${i}</td><td class="price">¥${i * 3}</td></tr>`,
+    );
+  }
+
+  return [
+    HEAD.replace('{{TITLE}}', '列表采集样本'),
+    '<h1>列表采集样本</h1>',
+    '<p class="meta">120 条评论、20 条搜索结果、30 行表格；底部有“没有更多评论”。',
+    '这个页面用来验证 collect 的计数、字段、去重和 limit，不需要登录。</p>',
+    '<style>',
+    '.comment,.result,.row { border-bottom: 1px solid #eee; padding: 8px 0; }',
+    '.author,.likes,.source,.price { color: #777; font-size: 13px; margin-right: 8px; }',
+    '.result { display: block; color: inherit; text-decoration: none; }',
+    '.title { font-size: 17px; margin: 4px 0; }',
+    '</style>',
+    '<h2>评论</h2>',
+    '<section class="comments">',
+    ...comments,
+    '</section>',
+    '<button id="load-more" type="button">加载更多</button>',
+    '<p class="end">没有更多评论</p>',
+    '<h2>搜索结果</h2>',
+    '<section class="results">',
+    ...results,
+    '</section>',
+    '<h2>表格</h2>',
+    '<table><tbody>',
+    ...rows,
+    '</tbody></table>',
+    FOOT,
+  ].join('\n');
+}
+
 const GENERATED = {
   '/': () => HEAD.replace('{{TITLE}}', 'pagehand eval fixtures') + INDEX_BODY + FOOT,
   '/index.html': () => HEAD.replace('{{TITLE}}', 'pagehand eval fixtures') + INDEX_BODY + FOOT,
   '/long-page.html': longPage,
+  '/list.html': listPage,
 };
 
 async function readStatic(pathname) {

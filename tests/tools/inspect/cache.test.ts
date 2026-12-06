@@ -24,6 +24,7 @@ describe('inspect 重复调用护栏', () => {
     expect(inspectCacheKey(7, { ...options, kind: 'input' })).not.toBe(base);
     expect(inspectCacheKey(7, { ...options, inputType: 'search' })).not.toBe(base);
     expect(inspectCacheKey(7, { ...options, includeHidden: true })).not.toBe(base);
+    expect(inspectCacheKey(7, { ...options, ref: 'e3' })).not.toBe(base);
     expect(inspectCacheKey(8, options)).not.toBe(base);
   });
 

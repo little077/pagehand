@@ -1,4 +1,5 @@
 import type { PageRefMeta, PageRefStore } from './ref-store';
+import type { PageTarget } from './target';
 
 export type InspectHiddenReason =
   | 'display_none'
@@ -32,6 +33,12 @@ export interface InspectState {
 export interface InspectElement {
   ref: string;
   selector: string;
+  /** 给模型复用的短选择器：优先 #id / data-e2e / 共享 class，最后才是结构路径。 */
+  selector_hint?: string;
+  data_e2e?: string | null;
+  data_e2e_attr?: 'data-e2e' | 'data-testid' | null;
+  /** 本次显式检查的目标，或目标最近的可点击父级。 */
+  relation?: 'target' | 'ancestor' | null;
   tag: string;
   kind: InspectKind | null;
   role: string | null;
@@ -61,6 +68,8 @@ export interface InspectRoleCount {
 
 export interface InspectScope {
   selector: string | null;
+  ref?: string | null;
+  all?: boolean;
   text: string | null;
   frame_id: number;
 }
@@ -82,8 +91,9 @@ export interface InspectSnapshot {
   elements: InspectElement[];
 }
 
-export interface InspectCollectOptions {
-  selector?: string | null;
+export interface InspectCollectOptions extends PageTarget {
+  /** selector 匹配多个时，是否把所有匹配都作为目标返回。 */
+  all?: boolean;
   text?: string | null;
   role?: string | null;
   kind?: InspectKind | null;
@@ -192,6 +202,32 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
     return path.join(' > ');
   };
 
+  const dataE2eOf = (el: Element): { value: string; attr: 'data-e2e' | 'data-testid' } | null => {
+    const e2e = el.getAttribute('data-e2e');
+    if (e2e?.trim()) return { value: e2e.trim(), attr: 'data-e2e' };
+    const testId = el.getAttribute('data-testid');
+    if (testId?.trim()) return { value: testId.trim(), attr: 'data-testid' };
+    return null;
+  };
+
+  /** 给模型复用的短选择器：优先 id / data-e2e / 共享 class，最后才用结构路径。 */
+  const selectorHintFor = (el: Element): string => {
+    const html = el as HTMLElement;
+    if (html.id) return `#${escapeId(html.id)}`;
+    const e2e = dataE2eOf(el);
+    if (e2e) return `[${e2e.attr}="${e2e.value.replace(/"/g, '\\"')}"]`;
+    const tag = el.tagName.toLowerCase();
+    for (const cls of Array.from(el.classList).slice(0, 3)) {
+      const candidate = `${tag}.${escapeId(cls)}`;
+      try {
+        if (document.querySelectorAll(candidate).length > 1) return cut(candidate, 180);
+      } catch {
+        // 忽略 class 里的特殊字符，继续试下一个。
+      }
+    }
+    return cut(selectorFor(el), 180);
+  };
+
   const roleFor = (el: Element): string | null => {
     const explicit = el.getAttribute('role');
     if (explicit) return explicit;
@@ -247,6 +283,18 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
     if (tag === 'button' || tag === 'summary' || role === 'button') return 'button';
     if ((tag === 'a' && el.hasAttribute('href')) || role === 'link') return 'link';
     if (isClickableContainer(el)) return 'container';
+    return null;
+  };
+
+  /** 从目标向上找最近的可点元素：语义控件或 cursor:pointer/tabindex/onclick 容器。 */
+  const clickableAncestor = (el: Element): Element | null => {
+    let node = el.parentElement;
+    let depth = 0;
+    while (node && node !== document.body && depth < 6) {
+      if (kindFor(node) !== null) return node;
+      node = node.parentElement;
+      depth += 1;
+    }
     return null;
   };
 
@@ -495,6 +543,8 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
 
   const scope: InspectScope = {
     selector: options.selector ?? null,
+    ref: options.ref ?? null,
+    all: options.all === true,
     text: options.text ?? null,
     frame_id: options.frameId ?? 0,
   };
@@ -516,16 +566,38 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
     elements: [],
   });
 
-  let root: Element | null = document.body;
-  if (options.selector) {
-    try {
-      root = document.querySelector(options.selector);
-    } catch {
-      return empty(true, '选择器语法无效');
+  let roots: Element[] = [];
+  let allTruncated = false;
+  if (options.ref) {
+    const target = refStore.byRef.get(options.ref)?.deref() ?? null;
+    if (!target?.isConnected) {
+      return empty(true, `ref「${options.ref}」已失效，请重新 inspect 获取新的 ref。`);
     }
-    if (!root) return empty(true, null);
+    roots = [target];
+  } else if (options.selector) {
+    if (options.all) {
+      try {
+        roots = Array.from(document.querySelectorAll(options.selector));
+      } catch {
+        return empty(true, '选择器语法无效');
+      }
+      if (roots.length > 50) {
+        roots = roots.slice(0, 50);
+        allTruncated = true;
+      }
+    } else {
+      let root: Element | null = null;
+      try {
+        root = document.querySelector(options.selector);
+      } catch {
+        return empty(true, '选择器语法无效');
+      }
+      if (root) roots = [root];
+    }
+    if (roots.length === 0) return empty(true, null);
+  } else {
+    roots = [document.body];
   }
-  if (!root) return empty(true, null);
 
   const interactiveSelector = [
     'a[href]',
@@ -552,11 +624,42 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
   ].join(',');
 
   const scopeNodes: Element[] = [];
-  if (root.matches(interactiveSelector)) scopeNodes.push(root);
-  for (const node of Array.from(root.querySelectorAll(interactiveSelector))) {
-    if (!scopeNodes.includes(node)) scopeNodes.push(node);
+  for (const current of roots) {
+    if (current.matches(interactiveSelector)) scopeNodes.push(current);
+    for (const node of Array.from(current.querySelectorAll(interactiveSelector))) {
+      if (!scopeNodes.includes(node)) scopeNodes.push(node);
+    }
   }
 
+  // 显式检查一个 selector/ref 时，目标本身也要能被拿到 ref：
+  // 即使它不是语义控件，只要没有交互后代，就把它作为 target 返回；
+  // 如果目标只是图标/子元素，再补一个最近的可点击父级。
+  const relations = new Map<Element, 'target' | 'ancestor'>();
+  const explicitTarget = Boolean(options.ref || options.selector);
+  const targetNodes: Element[] = [];
+  if (explicitTarget) {
+    for (const current of roots) {
+      if (current === document.body || current === document.documentElement) continue;
+      const rootInteractive = current.matches(interactiveSelector) || isClickableContainer(current);
+      const hasInteractiveDescendant = current.querySelector(interactiveSelector) !== null;
+      const shouldAdd = options.all === true || rootInteractive || !hasInteractiveDescendant;
+      if (shouldAdd) {
+        if (!scopeNodes.includes(current)) targetNodes.push(current);
+        relations.set(current, 'target');
+      }
+      if (!rootInteractive && shouldAdd) {
+        const ancestor = clickableAncestor(current);
+        if (ancestor && ancestor !== document.body) {
+          if (!scopeNodes.includes(ancestor)) scopeNodes.unshift(ancestor);
+          relations.set(ancestor, 'ancestor');
+        }
+      }
+    }
+  }
+  if (targetNodes.length > 0) {
+    if (options.all) scopeNodes.unshift(...targetNodes);
+    else scopeNodes.unshift(...targetNodes.reverse());
+  }
   // 再补一层「非语义可点容器」：卡片、列表项常是 div，没有 role 也没有 href。
   // 只收视口内、有短文字、内部没有交互元素的那种，避免把链接/按钮的包装层重复列出来。
   const MAX_CONTAINER_SCAN = 2500;
@@ -576,33 +679,37 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
     return false;
   };
   if (scopeNodes.length < MAX_CANDIDATES) {
-    const nodes = root.querySelectorAll('*');
-    const cap = Math.min(nodes.length, MAX_CONTAINER_SCAN);
-    for (let index = 0; index < cap; index += 1) {
-      if (scopeNodes.length >= MAX_CANDIDATES) break;
-      const node = nodes[index];
-      if (!node || !(node instanceof HTMLElement)) continue;
-      if (hasContainerAncestor(node)) continue;
-      const rect = node.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) continue;
-      if (rect.width * rect.height < 2000) continue;
-      if (
-        rect.bottom <= 0 ||
-        rect.right <= 0 ||
-        rect.top >= window.innerHeight ||
-        rect.left >= window.innerWidth
-      ) {
-        continue;
+    let scanned = 0;
+    for (const current of roots) {
+      const nodes = current.querySelectorAll('*');
+      const cap = Math.min(nodes.length, MAX_CONTAINER_SCAN);
+      for (let index = 0; index < cap; index += 1) {
+        if (scopeNodes.length >= MAX_CANDIDATES || scanned >= MAX_CONTAINER_SCAN) break;
+        scanned += 1;
+        const node = nodes[index];
+        if (!node || !(node instanceof HTMLElement)) continue;
+        if (hasContainerAncestor(node)) continue;
+        const rect = node.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        if (rect.width * rect.height < 2000) continue;
+        if (
+          rect.bottom <= 0 ||
+          rect.right <= 0 ||
+          rect.top >= window.innerHeight ||
+          rect.left >= window.innerWidth
+        ) {
+          continue;
+        }
+        if (node.matches(interactiveSelector)) continue;
+        const text = normalize(node.textContent ?? '');
+        if (!text || text.length < 2 || text.length > 240) continue;
+        if (node.closest(interactiveSelector)) continue;
+        if (node.querySelector(interactiveSelector)) continue;
+        if (!isClickableContainer(node)) continue;
+        if (!analyzeVisibility(node).visible) continue;
+        addedContainers.add(node);
+        scopeNodes.push(node);
       }
-      if (node.matches(interactiveSelector)) continue;
-      const text = normalize(node.textContent ?? '');
-      if (!text || text.length < 2 || text.length > 240) continue;
-      if (node.closest(interactiveSelector)) continue;
-      if (node.querySelector(interactiveSelector)) continue;
-      if (!isClickableContainer(node)) continue;
-      if (!analyzeVisibility(node).visible) continue;
-      addedContainers.add(node);
-      scopeNodes.push(node);
     }
   }
 
@@ -630,6 +737,8 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
     const labelInfo = labelInfoOf(el);
     const ref = refFor(el);
     const selector = selectorFor(el);
+    const selectorHint = selectorHintFor(el);
+    const e2e = dataE2eOf(el);
     const tag = el.tagName.toLowerCase();
     const role = roleFor(el);
 
@@ -644,6 +753,10 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
     return {
       ref,
       selector,
+      selector_hint: selectorHint,
+      data_e2e: e2e?.value ?? null,
+      data_e2e_attr: e2e?.attr ?? null,
+      relation: relations.get(el) ?? null,
       tag,
       kind: kindFor(el),
       role,
@@ -730,7 +843,7 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
     returned: returned.length,
     hidden_count: hiddenCount,
     covered_count: coveredCount,
-    truncated: shown.length > limit || scopeNodes.length > cappedScope.length,
+    truncated: allTruncated || shown.length > limit || scopeNodes.length > cappedScope.length,
     scope_miss: false,
     scope_error: null,
     role_counts,

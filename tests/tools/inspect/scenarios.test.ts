@@ -136,4 +136,58 @@ describe('inspect 用户场景', () => {
 
     expect(snapshot.elements.map((element) => element.tag)).toEqual(['a']);
   });
+
+  it('显式 selector 指向非语义容器时，把目标本身返回成 ref', () => {
+    mount(`
+      <div id="comment" data-e2e="comment">
+        <span role="img">💬</span>
+        <span>120</span>
+      </div>
+    `);
+
+    const snapshot = collectInteractiveElements({ selector: '#comment' });
+    const target = snapshot.elements.find((element) => element.relation === 'target');
+
+    expect(target).toMatchObject({ tag: 'div', relation: 'target' });
+    expect(target?.ref).toMatch(/^e\d+$/);
+    expect(formatInspectForModel(snapshot)).toContain('目标元素');
+  });
+
+  it('显式 selector 指向图标时，同时给出最近的可点击父级', () => {
+    mount(`
+      <div id="card" tabindex="0">
+        <span id="icon">★</span>
+        <span>120</span>
+      </div>
+    `);
+
+    const snapshot = collectInteractiveElements({ selector: '#icon' });
+    const relations = snapshot.elements.map((element) => element.relation);
+
+    expect(relations).toContain('target');
+    expect(relations).toContain('ancestor');
+    expect(formatInspectForModel(snapshot)).toContain('可点击父级');
+  });
+
+  it('all=true 一次返回多个同名元素，并带 selector_hint 和 data-e2e', () => {
+    mount(`
+      <div data-e2e="comment-icon">120</div>
+      <div data-e2e="comment-icon">237</div>
+    `);
+
+    const snapshot = collectInteractiveElements({
+      selector: '[data-e2e="comment-icon"]',
+      all: true,
+    });
+    const text = formatInspectForModel(snapshot);
+
+    expect(snapshot.elements).toHaveLength(2);
+    expect(snapshot.elements.every((element) => element.relation === 'target')).toBe(true);
+    expect(snapshot.elements[0]).toMatchObject({
+      data_e2e: 'comment-icon',
+      selector_hint: '[data-e2e="comment-icon"]',
+    });
+    expect(text).toContain('全部匹配');
+    expect(text).toContain('selector=[data-e2e="comment-icon"]');
+  });
 });

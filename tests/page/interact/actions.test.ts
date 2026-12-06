@@ -245,3 +245,26 @@ describe('interact 目标标签', () => {
     expect(clicks).toBe(1);
   });
 });
+
+describe('interact 可点击祖先', () => {
+  it('目标是图标或子元素时，改用最近的可点击父级', async () => {
+    mount(`
+      <div id="card" tabindex="0">
+        <span id="icon" style="pointer-events:none">★</span>
+        <span>120</span>
+      </div>
+    `);
+    const card = document.querySelector('#card') as HTMLElement;
+    let clicks = 0;
+    card.addEventListener('click', () => {
+      clicks += 1;
+    });
+    stubTopElement(card);
+
+    const result = await runInteraction({ phase: 'act', action: 'click', selector: '#icon' });
+
+    expect(result.ok).toBe(true);
+    expect(result.warnings.join('')).toContain('可点击父级');
+    expect(clicks).toBe(1);
+  });
+});

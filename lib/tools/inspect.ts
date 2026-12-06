@@ -11,11 +11,24 @@ import { type InspectCacheEntry, inspectCacheKey, shouldReuseInspect } from './i
 import { formatInspectForModel, type InspectDetails, toInspectDetails } from './inspect-format';
 
 const parameters = Type.Object({
+  ref: Type.Optional(
+    Type.String({
+      description:
+        '要检查的元素 ref，来自上一次 inspect。传了 ref 就检查这个元素及其子树；如果目标是图标或子元素，结果会再给出最近的可点击父级。',
+      maxLength: 40,
+    }),
+  ),
   selector: Type.Optional(
     Type.String({
       description:
-        '只看页面里匹配这个 CSS 选择器的区域，省略则检查整页。写错会明确报错，按报错改正即可。',
+        '只看页面里匹配这个 CSS 选择器的区域，省略则检查整页。写错会明确报错，按报错改正即可。如果目标本身可点，或内部没有可操作元素，会把它本身作为 target 返回一个 ref。',
       maxLength: 500,
+    }),
+  ),
+  all: Type.Optional(
+    Type.Boolean({
+      description:
+        'selector 匹配多个元素时，是否把所有匹配都作为目标返回。默认 false，只把第一个匹配作为检查范围；查多个同名元素（例如多个评论图标）时传 true。',
     }),
   ),
   text: Type.Optional(
@@ -109,6 +122,7 @@ export const inspectTool: AgentTool<typeof parameters, InspectDetails> = {
     '结果里已经有 placeholder、input_type、name 等字段，需要这些信息时直接看结果，不要再读一遍 HTML。' +
     '要读文章正文用 read_page，不要用 inspect；要看图表等画面用截图。' +
     'ref 在元素移除或页面跳转后失效；要操作时用 interact。' +
+    '传 ref 可以检查已知元素的子树；传 selector 时，如果目标本身可点或内部没有可操作元素，会把目标本身作为 ref 返回，并补上最近的可点击父级。selector 匹配多个时，传 all=true 会逐个返回；结果里的 selector_hint / data-e2e 可以直接复用。' +
     '不可见元素默认不列出，排查点击问题时可传 include_hidden=true。' +
     '出于安全考虑，密码框不会出现在结果里。' +
     '只读：不点击、不填写、不滚动、不修改页面。需要操作页面时用 interact。shadow DOM 内部和跨域 iframe 的正文不在结果里。',
@@ -147,7 +161,9 @@ export const inspectTool: AgentTool<typeof parameters, InspectDetails> = {
 
     const frameId = normalizeFrameId(params.frame_id);
     const options: InspectCollectOptions = {
+      ref: params.ref ?? null,
       selector: params.selector ?? null,
+      all: params.all === true,
       text: params.text ?? null,
       role: params.role ?? null,
       kind: (params.kind as InspectKind | undefined) ?? null,

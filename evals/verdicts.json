@@ -4,5 +4,5 @@
   "03-form-fill": ["pass"],
   "04-long-page-lookup": ["pass"],
   "05-missing-button": ["pass"],
-  "06-douyin-comments": ["fail", "pass"]
+  "06-douyin-comments": ["fail", "pass", "pass"]
 }

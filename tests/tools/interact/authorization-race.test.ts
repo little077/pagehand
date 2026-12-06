@@ -186,7 +186,7 @@ describe('interact 授权竞态', () => {
 
     const result = await interactTool.execute(
       'call-scroll',
-      { action: 'scroll', selector: '#target', to: 'bottom', max_rounds: 3 },
+      { action: 'scroll', selector: '#target', to: 'bottom' },
       undefined,
     );
 

@@ -51,6 +51,8 @@ describe('interact 结果格式化', () => {
 
     expect(text).toContain('已点击按钮「搜索」');
     expect(text).not.toContain('没有可见变化');
+    expect(text).toContain('页面有变化');
+    expect(text).toContain('wait_for');
   });
 
   it('页面无变化时明确提醒先 inspect，不假装成功', () => {

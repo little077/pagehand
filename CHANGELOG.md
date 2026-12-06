@@ -18,8 +18,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Added the `tab` tool for opening tabs in the background by default, switching tabs, and reloading pages. Routine browser actions do not require extra confirmation; high-risk actions still require confirmation each time.
 
+- 新增只读工具 `collect`：按 CSS 选择器批量提取当前页面里的一组重复项（评论、搜索结果、商品、表格行），返回条数和前 N 条样本；不点击、不滚动、不执行任意代码。
+
+- Added the read-only `collect` tool: given a CSS selector, returns the item count and a bounded sample from repeated items such as comments, search results, products and table rows. It never clicks, scrolls or executes arbitrary code.
+
 ### 变更 / Changed
 
 - 工具结果更可观测：`scroll` 返回距底距离、内容高度及本次增量、滚动容器和容器底部文本；`read_page` / `read_tab` 支持 `offset` / `tail` 分页，同一段原样重读只返回开头结尾摘要，单次读取上限调整为 24000 字；`screenshot` 最长边缩放到 1280、JPEG 质量 70，并返回图片与 CSS 的坐标换算；`list_tabs` 压缩过长 URL。
 
 - Tool results are more observable: `scroll` reports distance to bottom, content height and growth, the chosen container and its tail text; `read_page` / `read_tab` support `offset` / `tail` pagination and collapse identical re-reads into an edge digest, with the per-read cap lowered to 24000 characters; `screenshot` scales the longest edge to 1280 at JPEG quality 70 and returns image-to-CSS coordinate conversion; `list_tabs` shortens long URLs.
+
+- 统一页面 target 语义：`inspect` 支持 `ref`，并会把显式 `selector`/`ref` 指向的目标及最近可点击父级返回成 ref；`collect` 支持 `ref`（只传 ref 取同组兄弟项，ref + selector 在容器内取重复项）；`interact` 点击图标/子元素时自动上溯最近的可点击父级。
+
+- Unified page target semantics: `inspect` accepts `ref` and returns the explicit target plus its nearest clickable ancestor as refs; `collect` accepts `ref` (a lone ref collects its sibling group, ref + selector collects repeated items inside the container); `interact` walks up to the nearest clickable ancestor when the target is an icon or child element.
+
+- `inspect` 支持 `all=true` 一次查询多个匹配，并在结果里暴露 `selector_hint` / `data-e2e`；`collect` 的 ref 分组会向上找同组项，并支持 `scroll` 先滚到底再采集；`interact` 点击后提示先用 `wait_for` 确认新列表出现。
+
+- `inspect` supports `all=true` to return every match and exposes `selector_hint` / `data-e2e`; `collect` walks up to find the sibling group for a ref and can scroll the container to the bottom before collecting; `interact` now suggests `wait_for` after click/expand to confirm the new list appeared.

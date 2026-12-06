@@ -1,5 +1,6 @@
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import { askUserTool } from './ask-user';
+import { collectTool } from './collect';
 import { inspectTool } from './inspect';
 import { interactTool } from './interact';
 import { listTabsTool } from './list-tabs';
@@ -16,6 +17,7 @@ export const PAGEHAND_TOOLS: AgentTool[] = [
   readTabTool,
   readSelectionTool,
   inspectTool,
+  collectTool,
   screenshotTool,
   interactTool,
   tabTool,

@@ -4,7 +4,7 @@
 
 ## 1. 当前能力
 
-两个工具共用 `lib/page/reader.ts` 的一套抽取管线，只是入口不同：
+两个工具共用 `lib/page/reader.ts` 的一套抽取管线，只是入口不同。如果要读的是一组重复项（评论、搜索结果、表格行）的条数和字段，用 `collect`；`read_page` 负责单篇文档和整页文字，`collect` 的设计见 `docs/iterations/v0.8-collect-plan.md`：
 
 | 工具 | 读哪个页面 | 是否要授权 |
 | --- | --- | --- |

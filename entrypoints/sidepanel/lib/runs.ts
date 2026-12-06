@@ -30,6 +30,7 @@ export const TOOL_LABELS: Record<string, string> = {
   read_tab: '读取指定标签页',
   read_selection: '读取选中文本',
   inspect: '检查页面元素',
+  collect: '采集列表',
   screenshot: '截图',
   interact: '操作页面',
   tab: '管理标签页',

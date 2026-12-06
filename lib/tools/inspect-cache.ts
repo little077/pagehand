@@ -11,7 +11,9 @@ export const INSPECT_CACHE_TTL_MS = 30_000;
 export function inspectCacheKey(tabId: number, options: InspectCollectOptions): string {
   return JSON.stringify({
     tabId,
+    ref: options.ref ?? null,
     selector: options.selector ?? null,
+    all: options.all === true,
     text: options.text ?? null,
     role: options.role ?? null,
     kind: options.kind ?? null,

@@ -113,14 +113,6 @@ const parameters = Type.Object({
         'scroll 的绝对目标：bottom 直接滚到最底并等待懒加载，会自动重复直到到底或达到轮数上限；top 回到顶部。给了 to 就忽略 delta_x/delta_y。',
     }),
   ),
-  max_rounds: Type.Optional(
-    Type.Number({
-      description:
-        'scroll + to=bottom 时最多重复多少轮“滚到底 + 等加载”，默认 120，单次调用最多约 25 秒。',
-      minimum: 1,
-      maximum: 200,
-    }),
-  ),
   state: Type.Optional(
     Type.Union(
       [
@@ -171,7 +163,6 @@ type Params = {
   delta_x?: number;
   delta_y?: number;
   to?: 'bottom' | 'top';
-  max_rounds?: number;
   state?: 'visible' | 'hidden' | 'text' | 'value' | 'url';
   value?: string;
   timeout?: number;
@@ -338,7 +329,7 @@ async function scrollToBottom(
   expectedOrigin?: string,
   expectedTargetRef?: string,
 ): Promise<ScrollLoopResult> {
-  const maxRounds = normalizeScrollRounds(params.max_rounds);
+  const maxRounds = normalizeScrollRounds(undefined);
   const startedAt = Date.now();
   let state = createScrollLoopState();
   let last: InteractPageResult | null = null;
@@ -826,6 +817,7 @@ export const interactTool: AgentTool<typeof parameters, InteractDetails> = {
     '要滚到列表/评论区最底时，用 scroll + to="bottom"：工具会自动重复“滚到底 + 等懒加载”，一次调用完成；不要用多次 delta_y 硬滚。' +
     '不传 ref / selector 时会自动找页面主滚动区（包括内层列表）；结果里会说明选中的容器和是否真的滚动。' +
     '优先用 inspect 返回的 ref 定位；selector 必须只匹配一个元素；坐标只留给 Canvas/地图。' +
+    '如果目标是图标或子元素，click/hover 会自动改用最近的可点击父级，并在结果里说明。点击评论、展开、加载更多之后，先用 wait_for 等新列表或条目出现，再判断是否成功。' +
     '只操作当前活动标签页，不操作后台标签页、浏览器内部页、跨域 iframe 或 shadow DOM 内部。' +
     '执行前会检查可见、稳定、遮挡、禁用、inert 和可编辑；执行后会观察 URL、DOM 和状态变化，并如实返回。' +
     '密码、短信验证码、银行卡、文件上传、验证码区域一律拒绝；支付、删除、发布、发送、提交表单等高风险管理动作每次都会弹确认。' +

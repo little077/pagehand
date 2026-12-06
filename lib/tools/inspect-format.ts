@@ -29,6 +29,8 @@ export type InspectDetails =
   | {
       title: string;
       url: string;
+      ref: string | null;
+      all: boolean;
       scope_total: number;
       total: number;
       returned: number;
@@ -95,13 +97,23 @@ function elementLine(element: InspectElement): string {
     line += ` · 被遮挡${element.covered_by ? `（覆盖它的是 ${element.covered_by}）` : ''}`;
   }
   if (element.pointer_events_none) line += ' · 鼠标穿透';
+  if (element.relation === 'target') line += ' · 目标元素';
+  else if (element.relation === 'ancestor') line += ' · 可点击父级';
+  if ((element.relation || element.kind === 'container') && element.selector_hint) {
+    line += ` · selector=${element.selector_hint}`;
+  }
+  if (element.data_e2e) {
+    line += ` · ${element.data_e2e_attr ?? 'data-e2e'}=${element.data_e2e}`;
+  }
 
   return line;
 }
 
 function scopeText(snapshot: InspectSnapshot): string {
   const parts: string[] = [];
+  if (snapshot.scope.ref) parts.push(`ref「${snapshot.scope.ref}」`);
   if (snapshot.scope.selector) parts.push(`选择器「${snapshot.scope.selector}」`);
+  if (snapshot.scope.all) parts.push('全部匹配');
   if (snapshot.scope.text) parts.push(`名称或文字包含「${snapshot.scope.text}」`);
   if (parts.length === 0) parts.push('整页');
   if (snapshot.scope.frame_id > 0) parts.push(`子框架 ${snapshot.scope.frame_id}`);
@@ -171,6 +183,8 @@ export function toInspectDetails(snapshot: InspectSnapshot, cached = false): Ins
   return {
     title: snapshot.title,
     url: snapshot.url,
+    ref: snapshot.scope.ref ?? null,
+    all: snapshot.scope.all === true,
     scope_total: snapshot.scope_total,
     total: snapshot.total,
     returned: snapshot.returned,

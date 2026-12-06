@@ -107,7 +107,7 @@ const NEXT_STEP: Partial<Record<InteractToolErrorCode, string>> = {
   covered: '先关闭弹窗、遮罩或 Cookie 提示，再操作目标。',
   disabled: '目标当前不可用，不要绕过；告诉用户原因。',
   inert: '目标在 inert 区域里，先让页面解除禁用。',
-  pointer_events_none: '目标鼠标穿透，换一个实际可点击的元素。',
+  pointer_events_none: '目标鼠标穿透，且没有可点击父级；换一个实际可点击的元素。',
   not_editable: '换一个可编辑的输入框或文本域。',
   unsupported_input: '这类字段必须由用户手动完成，不要代填或绕过。',
   unsupported_control: '换一个动作：日期用 fill，原生下拉用 select，多选/原生控件请用户手动完成。',
@@ -239,6 +239,11 @@ export function formatInteractForModel(outcome: InteractOutcome): string {
   }
   if (outcome.navigation === 'completed' || outcome.new_tab) {
     lines.push('之前的 ref 可能已经失效，继续操作前重新 inspect。');
+  }
+  if (page.action === 'click' && page.changed) {
+    lines.push(
+      '页面有变化。如果这是展开/加载类操作，先用 wait_for 等新列表或条目出现，再判断是否成功；不要立刻切换页面。',
+    );
   }
   if (page.action === 'scroll' && page.details.to === 'bottom') {
     const outcome = page.details.outcome;
