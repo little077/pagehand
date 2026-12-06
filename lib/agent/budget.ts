@@ -30,17 +30,21 @@ export const HARD_LIMITS: BudgetLimits = {
  * 70 万 token，所以标准档刚好放行；06 第一轮 85 步、405 万 token，任何档位都该被砍。
  */
 export const BUDGET_PRESETS: Record<BudgetPreset, BudgetLimits> = {
-  fast: { maxCalls: 20, maxTokens: 300_000, maxMs: 90_000 },
-  standard: { maxCalls: 40, maxTokens: 800_000, maxMs: 180_000 },
-  deep: { maxCalls: 80, maxTokens: 1_500_000, maxMs: 480_000 },
+  // 快速档任务短、上下文小，实测每次调用约 1.86 万 token；16 × 1.86 万 ≈ 29.8 万。
+  fast: { maxCalls: 16, maxTokens: 300_000, maxMs: 90_000 },
+  // 标准档按 06 长任务实测每次调用约 2.2 万 token 反推：32 × 2.2 万 ≈ 70 万。
+  // 40 次会是 88 万，token 必然先触发，用户看到的「40 次」就成了假话。
+  standard: { maxCalls: 32, maxTokens: 800_000, maxMs: 180_000 },
+  // 深度档同一口径：64 × 2.2 万 ≈ 141 万，给路径抖动留余量。
+  deep: { maxCalls: 64, maxTokens: 1_500_000, maxMs: 480_000 },
 };
 
 export const DEFAULT_BUDGET_PRESET: BudgetPreset = 'standard';
 
 export const BUDGET_PRESET_OPTIONS: { value: BudgetPreset; label: string; hint: string }[] = [
-  { value: 'fast', label: '快速', hint: '20 步 · 30 万 token · 90 秒' },
-  { value: 'standard', label: '标准', hint: '40 步 · 80 万 token · 3 分钟' },
-  { value: 'deep', label: '深度', hint: '80 步 · 150 万 token · 8 分钟' },
+  { value: 'fast', label: '快速', hint: '16 步 · 30 万 token · 90 秒' },
+  { value: 'standard', label: '标准', hint: '32 步 · 80 万 token · 3 分钟' },
+  { value: 'deep', label: '深度', hint: '64 步 · 150 万 token · 8 分钟' },
 ];
 
 /** 用到这个比例时提示模型收尾；此时还剩 20% 额度，够它把结论说完。 */

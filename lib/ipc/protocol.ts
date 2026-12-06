@@ -176,6 +176,18 @@ export interface DebugTraceUsage {
   totalTokens: number;
 }
 
+/** 一轮任务里的预算事件；用来复盘「什么时候提示收尾、什么时候被拦」。 */
+export interface DebugTraceBudgetEvent {
+  /** 事件发生的绝对时间，导出时换算成相对开轮的秒数。 */
+  at: number;
+  kind: 'soft' | 'blocked' | 'timeout' | 'end';
+  /** 事件发生时已放行的工具调用数；被拦截的那次不计。 */
+  calls: number;
+  tokens: number;
+  /** 仅 blocked / timeout 有。 */
+  detail?: BudgetStopDetail;
+}
+
 export interface DebugTraceRun {
   id: string;
   startedAt: number;
@@ -204,6 +216,10 @@ export interface DebugTraceRun {
   stopReason?: StopReason;
   /** 预算停下的具体维度：calls / tokens / time / context。 */
   stopDetail?: BudgetStopDetail;
+  /** 预算事件流（收尾提示、拦截、到时、结束）；旧诊断包没有这个字段。 */
+  budgetEvents?: DebugTraceBudgetEvent[];
+  /** 软着陆提示是否真的发出过；旧诊断包按 false 处理。 */
+  softWarned?: boolean;
   notes: string[];
   flags: DebugTraceFlags;
   /** 旧诊断包没有这个字段，读取时要按 0 处理。 */

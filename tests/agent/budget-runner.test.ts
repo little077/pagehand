@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BUDGET_PRESETS } from '@/lib/agent/budget';
 import { RunBudgetRunner } from '@/lib/agent/budget-runner';
+
+/** runner() 默认用快速档；测试里的「到上限」都跟着预设走，避免改档位又改测试。 */
+const FAST_CALLS = BUDGET_PRESETS.fast.maxCalls;
 
 function runner(overrides: Partial<ConstructorParameters<typeof RunBudgetRunner>[0]> = {}) {
   let clock = 1_000;
@@ -24,10 +28,10 @@ afterEach(() => {
 describe('工具调用前的预算拦截', () => {
   it('放行时计数，到上限时拦截并给出理由', () => {
     const { value } = runner();
-    for (let index = 0; index < 20; index += 1) {
+    for (let index = 0; index < FAST_CALLS; index += 1) {
       expect(value.guardCall()).toBeNull();
     }
-    expect(value.current.calls).toBe(20);
+    expect(value.current.calls).toBe(FAST_CALLS);
 
     const blocked = value.guardCall();
     expect(blocked?.terminate).toBe(false);
@@ -38,9 +42,19 @@ describe('工具调用前的预算拦截', () => {
 
   it('连续两次被拦才终止，给模型一次收尾机会', () => {
     const { value } = runner();
-    value.current.calls = 20;
+    value.current.calls = FAST_CALLS;
     expect(value.guardCall()?.terminate).toBe(false);
     expect(value.guardCall()?.terminate).toBe(true);
+  });
+
+  it('拦截时返回具体维度，诊断包才能归因', () => {
+    const callLimit = runner();
+    callLimit.value.current.calls = FAST_CALLS;
+    expect(callLimit.value.guardCall()?.detail).toBe('calls');
+
+    const tokenLimit = runner();
+    tokenLimit.value.recordUsage({ totalTokens: 300_000 });
+    expect(tokenLimit.value.guardCall()?.detail).toBe('tokens');
   });
 
   it('token 超限也能拦，且计数不再增加', () => {
@@ -62,22 +76,22 @@ describe('工具调用前的预算拦截', () => {
 describe('软着陆', () => {
   it('到 80% 只提示一次', () => {
     const { value } = runner();
-    value.current.calls = 16;
+    value.current.calls = 13; // 13/16 ≈ 81%
     const first = value.takeSoftNote();
-    expect(first).toContain('16/20');
+    expect(first).toContain(`13/${FAST_CALLS}`);
     expect(value.takeSoftNote()).toBeNull();
     expect(value.current.softWarned).toBe(true);
   });
 
   it('未到 80% 不提示', () => {
     const { value } = runner();
-    value.current.calls = 15;
+    value.current.calls = 12; // 12/16 = 75%
     expect(value.takeSoftNote()).toBeNull();
   });
 
   it('已经因预算停下后不再提示', () => {
     const { value } = runner();
-    value.current.calls = 20;
+    value.current.calls = FAST_CALLS;
     value.guardCall();
     expect(value.takeSoftNote()).toBeNull();
   });
@@ -140,7 +154,7 @@ describe('终止原因', () => {
 
   it('预算停下后，后到的中止或失败不覆盖预算原因', () => {
     const { value } = runner();
-    value.current.calls = 20;
+    value.current.calls = FAST_CALLS;
     value.guardCall();
     value.markAborted();
     value.markFailed();

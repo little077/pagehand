@@ -1,5 +1,6 @@
 import type {
   DebugTrace,
+  DebugTraceBudgetEvent,
   DebugTraceChannel,
   DebugTraceFlags,
   DebugTraceImageMeta,
@@ -243,6 +244,35 @@ export function setRunAnswer(run: DebugTraceRun, answer: string): void {
   run.answer = answer;
 }
 
+/**
+ * 记录一次预算事件。事件流只增不改，复盘时按时间读；
+ * `end` 每条 run 只写一次，避免中止路径和 finally 各写一遍。
+ */
+export function addBudgetEvent(
+  run: DebugTraceRun,
+  input: {
+    kind: DebugTraceBudgetEvent['kind'];
+    calls: number;
+    tokens: number;
+    detail?: DebugTraceBudgetEvent['detail'];
+    at?: number;
+  },
+): void {
+  if (input.kind === 'end' && run.budgetEvents?.some((event) => event.kind === 'end')) {
+    return;
+  }
+  const events = run.budgetEvents ?? [];
+  events.push({
+    at: input.at ?? Date.now(),
+    kind: input.kind,
+    calls: Math.max(0, Math.round(input.calls)),
+    tokens: Math.max(0, Math.round(input.tokens)),
+    ...(input.detail ? { detail: input.detail } : {}),
+  });
+  run.budgetEvents = events;
+  if (input.kind === 'soft') run.softWarned = true;
+}
+
 export function finishRun(
   run: DebugTraceRun,
   status: DebugTraceRun['status'],
@@ -401,6 +431,19 @@ function formatTime(at: number): string {
   return new Date(at).toISOString();
 }
 
+const BUDGET_EVENT_LABEL: Record<DebugTraceBudgetEvent['kind'], string> = {
+  soft: '提示收尾',
+  blocked: '拦截调用',
+  timeout: '到时中止',
+  end: '本轮结束',
+};
+
+/** 事件时间换算成「开轮后 +12.3s」，比绝对时间更好读。 */
+function relativeSeconds(at: number, startedAt: number): string {
+  const seconds = Math.max(0, at - startedAt) / 1000;
+  return `+${seconds.toFixed(1)}s`;
+}
+
 function usageRow(run: DebugTraceRun): string {
   const usage = run.usage;
   if (!usage) return `| ${run.id} | 0 | — | — | — | — | — |`;
@@ -476,6 +519,22 @@ export function traceSummaryMarkdown(trace: DebugTrace): string {
       );
     }
     if (run.notes.length > 0) lines.push(`- 运行备注：${run.notes.join('；')}`);
+    if (run.budgetEvents && run.budgetEvents.length > 0) {
+      const soft = run.budgetEvents.find((event) => event.kind === 'soft');
+      lines.push(
+        `- 软着陆：${soft ? `已提示（${relativeSeconds(soft.at, run.startedAt)}）` : '未提示'}`,
+      );
+      lines.push('');
+      lines.push('### 预算事件');
+      lines.push('');
+      lines.push('| 时间 | 事件 | 工具调用 | token | 维度 |');
+      lines.push('| --- | --- | --- | --- | --- |');
+      for (const event of run.budgetEvents) {
+        lines.push(
+          `| ${relativeSeconds(event.at, run.startedAt)} | ${BUDGET_EVENT_LABEL[event.kind]} | ${event.calls} | ${event.tokens} | ${event.detail ?? '—'} |`,
+        );
+      }
+    }
     lines.push('');
     lines.push('### 诊断 flags');
     lines.push('');

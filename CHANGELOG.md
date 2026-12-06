@@ -35,3 +35,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `inspect` 支持 `all=true` 一次查询多个匹配，并在结果里暴露 `selector_hint` / `data-e2e`；`collect` 的 ref 分组会向上找同组项，并支持 `scroll` 先滚到底再采集；`interact` 点击后提示先用 `wait_for` 确认新列表出现。
 
 - `inspect` supports `all=true` to return every match and exposes `selector_hint` / `data-e2e`; `collect` walks up to find the sibling group for a ref and can scroll the container to the bottom before collecting; `interact` now suggests `wait_for` after click/expand to confirm the new list appeared.
+
+- 预算档位与上限对齐：快速 16 步 / 30 万 token、标准 32 步 / 80 万 token、深度 64 步 / 150 万 token。原数值下每次调用约 2 万 token，token 会先触发，界面上写的步数永远到不了；诊断包新增 `budgetEvents` 与 `softWarned`，`summary.md` 输出软着陆状态和预算事件表，能分清「没触发」和「触发了但被忽略」。
+- Budget presets now match their token ceilings: 16 / 32 / 64 tool calls for fast / standard / deep, so the step count shown in the UI is actually reachable. Diagnostic bundles record `budgetEvents` and `softWarned`, and `summary.md` prints the soft-landing status plus an event table.

@@ -89,7 +89,7 @@ export class RunBudgetRunner {
    * 调用数/token 被拦时给模型一次读到理由、直接收尾的机会；
    * 上下文接近窗口时必须立即终止——再发一次请求本身就会撑爆窗口。
    */
-  guardCall(): { text: string; terminate: boolean } | null {
+  guardCall(): { text: string; terminate: boolean; detail: BudgetStopDetail } | null {
     const verdict = this.judgeNow();
     if (verdict.kind !== 'stop') {
       this.budget.calls += 1;
@@ -101,6 +101,7 @@ export class RunBudgetRunner {
     return {
       text: budgetStopMessage(verdict.detail, this.budget),
       terminate: verdict.detail === 'context' || this.blockedCalls >= 2,
+      detail: verdict.detail,
     };
   }
 

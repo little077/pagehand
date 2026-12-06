@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activeElapsed,
+  BUDGET_PRESET_OPTIONS,
   BUDGET_PRESETS,
   budgetStopMessage,
   budgetUsageRatio,
@@ -40,10 +41,31 @@ describe('预算档位', () => {
     }
   });
 
+  it('三档的调用数和 token 自洽，token 不会永远先触发', () => {
+    // 每次调用的成本来自 06 实测：快速档任务短、上下文小；
+    // 标准/深度跑同一条长任务，上下文会堆到 2 万以上。
+    const measuredPerCall = { fast: 18_600, standard: 22_000, deep: 22_000 };
+    for (const preset of ['fast', 'standard', 'deep'] as const) {
+      expect(BUDGET_PRESETS[preset].maxCalls * measuredPerCall[preset]).toBeLessThanOrEqual(
+        BUDGET_PRESETS[preset].maxTokens,
+      );
+    }
+
+    expect(BUDGET_PRESETS.fast.maxCalls).toBe(16);
+    expect(BUDGET_PRESETS.standard.maxCalls).toBe(32);
+    expect(BUDGET_PRESETS.deep.maxCalls).toBe(64);
+  });
+
+  it('设置页的档位文案跟着上限走', () => {
+    for (const option of BUDGET_PRESET_OPTIONS) {
+      expect(option.hint.startsWith(`${BUDGET_PRESETS[option.value].maxCalls} 步`)).toBe(true);
+    }
+  });
+
   it('创建预算时保留档位与窗口，非法窗口回落 128k', () => {
     const fast = createRunBudget({ preset: 'fast', contextWindow: 32_000, at: 1_000 });
     expect(fast.preset).toBe('fast');
-    expect(fast.maxCalls).toBe(20);
+    expect(fast.maxCalls).toBe(16);
     expect(fast.contextWindow).toBe(32_000);
 
     expect(createRunBudget({ contextWindow: 10, at: 1_000 }).contextWindow).toBe(128_000);
@@ -86,10 +108,10 @@ describe('用量口径', () => {
 describe('绝对预算判定', () => {
   it('刚好到调用上限就算停，不是到下一轮才停', () => {
     const run = budget({ preset: 'fast' });
-    run.calls = 15;
+    run.calls = 12;
     expect(judgeBudget(run, 1_000).kind).toBe('ok');
 
-    run.calls = 20;
+    run.calls = 16;
     expect(judgeBudget(run, 1_000)).toEqual({
       kind: 'stop',
       reason: 'budget_exceeded',
@@ -105,7 +127,7 @@ describe('绝对预算判定', () => {
 
   it('80% 触发一次软着陆，之后不再重复提示', () => {
     const run = budget();
-    run.calls = 32;
+    run.calls = 26; // 26/32 ≈ 81%
     expect(judgeBudget(run, 1_000)).toEqual({ kind: 'soft' });
 
     run.softWarned = true;
@@ -114,7 +136,7 @@ describe('绝对预算判定', () => {
 
   it('79% 不提示，避免过早打断', () => {
     const run = budget();
-    run.calls = 31;
+    run.calls = 25; // 25/32 ≈ 78%
     expect(judgeBudget(run, 1_000).kind).toBe('ok');
   });
 
@@ -135,7 +157,7 @@ describe('绝对预算判定', () => {
 
   it('进度取三维最大值', () => {
     const run = budget();
-    run.calls = 10; // 25%
+    run.calls = 8; // 8/32 = 25%
     run.tokens = 40_000; // 5%
     expect(budgetUsageRatio(run, 1_000)).toBeCloseTo(0.25);
   });
@@ -199,16 +221,16 @@ describe('快照与文案', () => {
 
   it('软着陆提示写清步数和 token', () => {
     const run = budget();
-    run.calls = 32;
+    run.calls = 26;
     run.tokens = 650_000;
-    expect(softLandingNote(run)).toContain('32/40');
+    expect(softLandingNote(run)).toContain('26/32');
     expect(softLandingNote(run)).toContain('65.0 万');
     expect(softLandingNote(run)).toContain('收尾');
   });
 
   it('上下文接近窗口时，软着陆提示带上占比', () => {
     const run = budget({ contextWindow: 32_000 });
-    run.calls = 32;
+    run.calls = 26;
     run.lastInputTokens = 26_000;
     expect(softLandingNote(run)).toContain('上下文已占窗口的 81%');
   });

@@ -4,6 +4,7 @@ import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completio
 import { resolveContextWindow } from '@/lib/config/model-capabilities';
 import { debugModeEnabled } from '@/lib/debug/mode';
 import {
+  addBudgetEvent,
   addRunUsage,
   beginRun,
   beginStep,
@@ -45,7 +46,7 @@ import { ALLOWED_TOOL_NAMES, availableTools } from '@/lib/tools';
 import { bindInteractionBridge } from '@/lib/tools/bridge';
 import { setImageSupport, setReadScope } from '@/lib/tools/runtime';
 import { extractToolImages } from '@/lib/tools/tool-images';
-import type { RunStopInfo } from './budget';
+import type { BudgetStopDetail, RunStopInfo } from './budget';
 import { DEFAULT_BUDGET_PRESET, isBudgetPreset, resolveBudgetLimits } from './budget';
 import { RunBudgetRunner } from './budget-runner';
 import { InteractionBridge, type InteractionRequest, type InteractionStatus } from './interactions';
@@ -353,7 +354,8 @@ export class AgentSession {
       }),
       onUpdate: (snapshot) => this.emit({ type: 'budget', snapshot }),
       onTimeout: () => {
-        this.pushTrace('run', '超出时间预算', '已到本轮时间上限，正在停下');
+        this.pushTrace('run', '超出时间预算', '已到本轮时间上限，正在停止');
+        this.recordBudgetEvent('timeout', 'time');
         this.agent?.abort();
       },
     });
@@ -367,6 +369,11 @@ export class AgentSession {
     if (!runner) return null;
     runner.end();
     const info = runner.result();
+    const debugRun = this.currentDebugRun;
+    if (debugRun) {
+      addBudgetEvent(debugRun, { kind: 'end', calls: info.calls, tokens: info.tokens });
+      this.emitDebugTrace();
+    }
     const userId = this.runUserId;
     this.runUserId = null;
     if (userId) {
@@ -522,6 +529,23 @@ export class AgentSession {
     this.emitDebugTrace();
   }
 
+  /**
+   * 预算事件写进诊断包：复盘时能看到「什么时候提示收尾、什么时候被拦」，
+   * 不用再从 token 曲线反推。只在 debug 模式存在诊断包时记录。
+   */
+  private recordBudgetEvent(kind: 'soft' | 'blocked' | 'timeout', detail?: BudgetStopDetail): void {
+    const run = this.currentDebugRun;
+    const budget = this.budgetRunner?.current;
+    if (!run || !budget) return;
+    addBudgetEvent(run, {
+      kind,
+      calls: budget.calls,
+      tokens: budget.tokens,
+      ...(detail ? { detail } : {}),
+    });
+    this.emitDebugTrace();
+  }
+
   private emitDebugTrace(): void {
     if (!this.debugTrace) return;
     this.emit({ type: 'debug_trace', trace: this.debugTrace });
@@ -590,6 +614,7 @@ export class AgentSession {
         const budgetBlock = this.budgetRunner?.guardCall();
         if (budgetBlock) {
           this.pushTrace('run', '预算用尽，已拦截工具调用', budgetBlock.text);
+          this.recordBudgetEvent('blocked', budgetBlock.detail);
           return { block: true, reason: budgetBlock.text, terminate: budgetBlock.terminate };
         }
         return evaluateToolGate(
@@ -602,6 +627,7 @@ export class AgentSession {
         const note = this.budgetRunner?.takeSoftNote();
         if (!note) return undefined;
         this.pushTrace('run', '预算即将用尽，提示收尾', note);
+        this.recordBudgetEvent('soft');
         const content = [...(context.result.content ?? []), { type: 'text' as const, text: note }];
         return {
           content,
