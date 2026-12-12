@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import type { AskQuestion } from '@/lib/agent/interactions';
 import type { InteractionItem } from '@/lib/ipc/protocol';
 import { cn } from '@/lib/utils';
+import { type AskCursor, activeOptionIndex, moveAskCursor, NO_CURSOR } from '../lib/ask-cursor';
 
 export interface InteractionCardProps {
   item: InteractionItem;
@@ -27,9 +28,6 @@ export interface InteractionCardProps {
   onCollapse?: () => void;
 }
 
-/** 选项行 + 末行自由输入，光标可以在这些行之间移动。 */
-type CursorTarget = { kind: 'option'; index: number } | { kind: 'free' };
-
 export function InteractionCard({ item, queue, onRespond, onCollapse }: InteractionCardProps) {
   const isPermission = item.mode === 'permission';
   const questions = item.questions ?? [];
@@ -39,7 +37,7 @@ export function InteractionCard({ item, queue, onRespond, onCollapse }: Interact
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [picked, setPicked] = useState<string[]>([]);
   const [draft, setDraft] = useState('');
-  const [cursor, setCursor] = useState<CursorTarget>({ kind: 'option', index: 0 });
+  const [cursor, setCursor] = useState<AskCursor>(NO_CURSOR);
   const shellRef = useRef<HTMLDivElement>(null);
   const freeRef = useRef<HTMLInputElement>(null);
 
@@ -47,8 +45,9 @@ export function InteractionCard({ item, queue, onRespond, onCollapse }: Interact
   const options = question?.options ?? [];
   const questionKey = question?.id;
   // 没给选项的问题只剩自由输入，光标就固定在那一行。
-  const rowCount = options.length > 0 ? options.length + 1 : 1;
-  const cursorOnFree = cursor.kind === 'free' || cursor.index >= options.length;
+  const cursorOnFree = cursor.kind === 'free';
+  const activeIndex = activeOptionIndex(cursor, options.length);
+  const cursorPicked = activeIndex >= 0 || cursorOnFree;
 
   // 换题后把焦点收回卡片，方向键和数字键才继续可用。
   useEffect(() => {
@@ -72,7 +71,7 @@ export function InteractionCard({ item, queue, onRespond, onCollapse }: Interact
       setStep(step + 1);
       setPicked([]);
       setDraft('');
-      setCursor({ kind: 'option', index: 0 });
+      setCursor(NO_CURSOR);
       return;
     }
     submit(next);
@@ -100,15 +99,15 @@ export function InteractionCard({ item, queue, onRespond, onCollapse }: Interact
   }
 
   function moveCursor(delta: number) {
-    setCursor((previous) => {
-      const max = rowCount - 1;
-      const current = previous.kind === 'free' ? max : Math.min(previous.index, max);
-      const next = Math.max(0, Math.min(max, current + delta));
-      return next >= options.length ? { kind: 'free' } : { kind: 'option', index: next };
-    });
+    setCursor((previous) => moveAskCursor(previous, delta, options.length));
   }
 
   function activateCursor() {
+    // 光标还没落位时，Enter 只接管已经输入的自定义答案，不替用户选第一项。
+    if (cursor.kind === 'none') {
+      if (draft.trim()) commitFreeText();
+      return;
+    }
     if (cursorOnFree) {
       if (question?.multiple && picked.length > 0) {
         commitMultiple();
@@ -235,7 +234,7 @@ export function InteractionCard({ item, queue, onRespond, onCollapse }: Interact
           {options.length > 0 && (
             <div role="listbox" aria-label="选项" className="mt-2 space-y-1">
               {options.map((option, index) => {
-                const highlighted = !cursorOnFree && cursor.index === index;
+                const highlighted = activeIndex === index;
                 const chosen = question?.multiple
                   ? picked.includes(option.label)
                   : answers[question?.id ?? ''] === option.label;
@@ -344,7 +343,7 @@ export function InteractionCard({ item, queue, onRespond, onCollapse }: Interact
                     setStep(Math.max(0, step - 1));
                     setPicked([]);
                     setDraft('');
-                    setCursor({ kind: 'option', index: 0 });
+                    setCursor(NO_CURSOR);
                   }}
                 >
                   <ArrowLeft size={11} />
@@ -358,7 +357,11 @@ export function InteractionCard({ item, queue, onRespond, onCollapse }: Interact
               )}
               {!isPermission && (
                 <span className="text-[9px] text-ink-faint">
-                  {options.length > 0 ? '↑↓ 选择 · Enter 提交 · 数字直接选' : '写完按 Enter'}
+                  {options.length > 0
+                    ? cursorPicked
+                      ? '↑↓ 选择 · Enter 提交 · 数字直接选'
+                      : '↑↓ 选一项，或直接输入'
+                    : '写完按 Enter'}
                 </span>
               )}
             </span>

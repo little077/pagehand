@@ -6,7 +6,10 @@ import { requireInteractionBridge } from './bridge';
 const AskOption = Type.Object({
   label: Type.String({ description: '选项文字，用户点它就填这个。' }),
   description: Type.Optional(
-    Type.String({ description: '选项的补充说明，显示在选项旁边或提示里。' }),
+    Type.String({
+      description:
+        '选项的补充说明，显示在选项文字下面。选项必须是本产品能当场做到的形态；需要用户自己安装或运行的脚本，在这里写明「只能生成文件，运行和验证要你自己做」。',
+    }),
   ),
   recommended: Type.Optional(Type.Boolean({ description: '是否是推荐项。' })),
 });
@@ -23,7 +26,8 @@ const AskQuestionSchema = Type.Object({
     Type.Array(AskOption, {
       minItems: 1,
       maxItems: 4,
-      description: '预设选项。省略时用户只能自由输入。',
+      description:
+        '预设选项。省略时用户只能自由输入。选项只放本产品能交付的形态，不要用语言或运行环境让用户做必选；卡片出现时不会预先选中任何一项。',
     }),
   ),
   multiple: Type.Optional(
