@@ -8,7 +8,7 @@ export default defineConfig({
     name: 'Pagehand',
     description: '在你已经登录的浏览器里替你干活的通用 Agent。',
     version: '0.1.0',
-    permissions: ['sidePanel', 'storage', 'activeTab', 'scripting', 'offscreen'],
+    permissions: ['sidePanel', 'storage', 'activeTab', 'scripting', 'offscreen', 'clipboardWrite'],
     host_permissions: ['<all_urls>'],
     icons: {
       16: 'icon/16.png',
