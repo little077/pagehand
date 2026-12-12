@@ -180,7 +180,8 @@ const vfsWriteGate: ToolGate = {
       return EMPTY_RESOLUTION;
     }
     const existing = await statFile(sessionId, path);
-    if (!existing) return EMPTY_RESOLUTION;
+    // 目标是目录时工具自己会拒绝（不能拿目录当文件写），不必先弹一次没意义的确认。
+    if (!existing || existing.kind === 'dir') return EMPTY_RESOLUTION;
 
     return {
       requirement: {
@@ -209,10 +210,14 @@ const vfsDeleteGate: ToolGate = {
     const existing = await statFile(sessionId, path);
     if (!existing) return EMPTY_RESOLUTION;
 
+    const reason =
+      existing.kind === 'dir'
+        ? '这是一个空目录，删掉后路径结构就没有了；里面的文件不会被删（非空目录会先被工具拒绝）。'
+        : `删除后这个文件（${bytesLabel(existing.bytes)}）不能恢复，也不能再 read_file。`;
     return {
       requirement: {
         title: `要删除「${path}」吗？`,
-        reason: `删除后这个文件（${bytesLabel(existing.bytes)}）不能恢复，也不能再 read_file。`,
+        reason,
         grant: null,
       },
       target: null,

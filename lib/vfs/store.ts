@@ -2,6 +2,7 @@ import { idbDone, idbRequest, openSessionDb } from '@/lib/sessions/store';
 import { isUnderPath, normalizeVfsPath, vfsKey } from './paths';
 import {
   toFileInfo,
+  VFS_DIR_MIME,
   type VfsBlob,
   type VfsEntry,
   VfsError,
@@ -46,7 +47,7 @@ function isVfsEntry(value: unknown): value is VfsEntry {
     typeof entry.path === 'string' &&
     typeof entry.mime === 'string' &&
     typeof entry.bytes === 'number' &&
-    (entry.kind === 'text' || entry.kind === 'binary') &&
+    (entry.kind === 'text' || entry.kind === 'binary' || entry.kind === 'dir') &&
     typeof entry.contentId === 'string' &&
     typeof entry.createdAt === 'number' &&
     typeof entry.updatedAt === 'number'
@@ -211,6 +212,9 @@ export async function readTextFile(
   const normalized = normalizeVfsPath(path);
   const entry = await getEntry(sessionId, normalized);
   if (!entry) return null;
+  if (entry.kind === 'dir') {
+    throw new VfsError(`${entry.path} 是目录，不是文件。用 list_files 看里面有什么。`, 'not_text');
+  }
   if (entry.kind !== 'text') {
     throw new VfsError(`${entry.path} 是二进制文件（${entry.mime}），不能按文本读取。`, 'not_text');
   }
@@ -270,6 +274,12 @@ export async function readBinaryFile(
   const normalized = normalizeVfsPath(path);
   const entry = await getEntry(sessionId, normalized);
   if (!entry) return null;
+  if (entry.kind === 'dir') {
+    throw new VfsError(
+      `${entry.path} 是目录，没有字节内容。用 list_files 看里面有什么。`,
+      'not_text',
+    );
+  }
   if (entry.kind !== 'binary') {
     throw new VfsError(`${entry.path} 是文本文件，请按文本读取。`, 'not_text');
   }
@@ -280,9 +290,14 @@ export async function readBinaryFile(
   return { info: toFileInfo(entry), data: blob.data };
 }
 
+/**
+ * 目录默认不出现在列表里：现有调用方（抽屉、清理工作文件、给模型的未找到提示）
+ * 要的都是「能打开的文件」，把 0 字节的目录混进去只会制造空行。
+ * 需要看结构的调用方（list_files、move_file 的冲突检查）显式打开。
+ */
 export async function listFiles(
   sessionId: string,
-  options: { path?: string; limit?: number } = {},
+  options: { path?: string; limit?: number; includeDirs?: boolean } = {},
 ): Promise<VfsFileInfo[]> {
   if (!sessionId) return [];
   let prefix = '';
@@ -298,6 +313,16 @@ export async function listFiles(
     LIST_LIMIT_MAX,
   );
 
+  const entries = await readSessionEntries(sessionId);
+  return entries
+    .filter((entry) => options.includeDirs === true || entry.kind !== 'dir')
+    .filter((entry) => isUnderPath(entry.path, prefix))
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, limit)
+    .map(toFileInfo);
+}
+
+async function readSessionEntries(sessionId: string): Promise<VfsEntry[]> {
   const db = await openSessionDb();
   const values = await idbRequest<unknown[]>(
     db
@@ -306,12 +331,177 @@ export async function listFiles(
       .index('sessionId')
       .getAll(sessionId),
   );
-  return values
-    .filter(isVfsEntry)
-    .filter((entry) => isUnderPath(entry.path, prefix))
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, limit)
-    .map(toFileInfo);
+  return values.filter(isVfsEntry);
+}
+
+export interface MakeDirResult {
+  info: VfsFileInfo;
+  /** 这次真正新建的目录，从浅到深；为空表示本来就有。 */
+  created: string[];
+}
+
+/**
+ * `mkdir -p` 语义：缺哪层补哪层。
+ * 先读后写分两个事务——写事务中间再 await 别的请求会让它提前提交，
+ * 一旦中途失败就留下半个目录树。
+ */
+export async function makeDir(sessionId: string, path: string): Promise<MakeDirResult> {
+  const normalized = normalizeVfsPath(path);
+  const entries = await readSessionEntries(sessionId);
+  const existing = new Map(entries.map((entry) => [entry.path, entry]));
+
+  const segments = normalized.split('/');
+  const created: string[] = [];
+  for (let index = 1; index <= segments.length; index += 1) {
+    const current = segments.slice(0, index).join('/');
+    const entry = existing.get(current);
+    if (entry) {
+      if (entry.kind !== 'dir') {
+        throw new VfsError(`${current} 已经是一个文件，不能当目录用。`, 'conflict');
+      }
+      continue;
+    }
+    created.push(current);
+  }
+
+  const now = Date.now();
+  if (created.length > 0) {
+    const db = await openSessionDb();
+    const tx = db.transaction(VFS_STORE, 'readwrite');
+    const store = tx.objectStore(VFS_STORE);
+    for (const dirPath of created) {
+      const entry: VfsEntry = {
+        key: vfsKey(sessionId, dirPath),
+        sessionId,
+        path: dirPath,
+        mime: VFS_DIR_MIME,
+        bytes: 0,
+        kind: 'dir',
+        contentId: '',
+        source: 'model',
+        createdAt: now,
+        updatedAt: now,
+      };
+      store.put(entry);
+    }
+    await idbDone(tx);
+  }
+
+  const target = existing.get(normalized);
+  const info: VfsFileInfo = target
+    ? toFileInfo(target)
+    : {
+        path: normalized,
+        mime: VFS_DIR_MIME,
+        bytes: 0,
+        kind: 'dir',
+        source: 'model',
+        createdAt: now,
+        updatedAt: now,
+      };
+  return { info, created };
+}
+
+export interface MovePathResult {
+  kind: 'text' | 'binary' | 'dir';
+  from: string;
+  to: string;
+  /** 被移动的文件数（不含目录本身）。 */
+  files: number;
+  /** 被移动的目录数（含 from 本身，如果它是目录）。 */
+  dirs: number;
+  /** 目标路径上顺带补建的上级目录数。 */
+  createdDirs: number;
+}
+
+/** `from` 的每一层祖先，由深到浅；用于判断「移动会不会把目录塞进自己里面」。 */
+function ancestorsOf(path: string): string[] {
+  const segments = path.split('/');
+  return segments.slice(0, -1).map((_, index) => segments.slice(0, index + 1).join('/'));
+}
+
+/**
+ * 把一个文件或整棵目录树搬到新路径。`to` 必须不存在——是否「移入已有目录」
+ * 由调用方决定，store 只认精确路径，避免两处各自解释 mv 语义。
+ */
+export async function movePath(
+  sessionId: string,
+  from: string,
+  to: string,
+): Promise<MovePathResult> {
+  const source = normalizeVfsPath(from);
+  const target = normalizeVfsPath(to);
+  if (source === target) {
+    throw new VfsError(`from 和 to 是同一个路径（${source}）。`, 'conflict');
+  }
+
+  const entries = await readSessionEntries(sessionId);
+  const byPath = new Map(entries.map((entry) => [entry.path, entry]));
+  const root = byPath.get(source);
+  if (!root) {
+    throw new VfsError(`没有 ${source}。`, 'not_found');
+  }
+  if (root.kind === 'dir' && ancestorsOf(target).includes(source)) {
+    throw new VfsError(`不能把 ${source} 移动到它自己里面（${target}）。`, 'conflict');
+  }
+
+  const moving = entries.filter(
+    (entry) => entry.path === source || isUnderPath(entry.path, source),
+  );
+  const plan: { entry: VfsEntry; path: string }[] = [];
+  for (const entry of moving) {
+    const nextPath = entry.path === source ? target : `${target}${entry.path.slice(source.length)}`;
+    const occupied = byPath.get(nextPath);
+    if (occupied) {
+      throw new VfsError(
+        `目标 ${nextPath} 已经有${occupied.kind === 'dir' ? '目录' : '文件'}。`,
+        'conflict',
+      );
+    }
+    plan.push({ entry, path: nextPath });
+  }
+
+  // 搬到新前缀时把缺的上级目录补上：VFS 允许「文件存在但父目录没有条目」，
+  // 不补的话 list_files 看不到这层结构，用户会以为路径写错了。
+  const missingDirs = ancestorsOf(target).filter((dir) => !byPath.has(dir));
+
+  const now = Date.now();
+  const db = await openSessionDb();
+  const tx = db.transaction(VFS_STORE, 'readwrite');
+  const store = tx.objectStore(VFS_STORE);
+  for (const dirPath of missingDirs) {
+    store.put({
+      key: vfsKey(sessionId, dirPath),
+      sessionId,
+      path: dirPath,
+      mime: VFS_DIR_MIME,
+      bytes: 0,
+      kind: 'dir',
+      contentId: '',
+      source: 'model',
+      createdAt: now,
+      updatedAt: now,
+    } satisfies VfsEntry);
+  }
+  for (const { entry, path } of plan) {
+    store.delete(entry.key);
+    store.put({
+      ...entry,
+      key: vfsKey(sessionId, path),
+      path,
+      updatedAt: now,
+    } satisfies VfsEntry);
+  }
+  await idbDone(tx);
+
+  return {
+    kind: root.kind,
+    from: source,
+    to: target,
+    files: plan.filter((item) => item.entry.kind !== 'dir').length,
+    dirs: plan.filter((item) => item.entry.kind === 'dir').length,
+    createdDirs: missingDirs.length,
+  };
 }
 
 export interface VfsSessionFiles {
@@ -331,7 +521,7 @@ export async function listAllFiles(): Promise<VfsSessionFiles[]> {
   );
   const groups = new Map<string, VfsFileInfo[]>();
   for (const value of values) {
-    if (!isVfsEntry(value)) continue;
+    if (!isVfsEntry(value) || value.kind === 'dir') continue;
     const files = groups.get(value.sessionId) ?? [];
     files.push(toFileInfo(value));
     groups.set(value.sessionId, files);
@@ -358,17 +548,36 @@ async function dropBlobIfUnused(db: IDBDatabase, contentId: string): Promise<voi
   await idbDone(tx);
 }
 
+/**
+ * 删一个条目。目录必须是空的：非空时抛 `not_empty` 并把还剩几项带回去，
+ * 让调用方能提示「先删里面的、或用 move_file 整棵搬走」，而不是静默级联删掉用户的成果。
+ */
 export async function removeFile(sessionId: string, path: string): Promise<boolean> {
   const normalized = normalizeVfsPath(path);
   const entry = await getEntry(sessionId, normalized);
   if (!entry) return false;
+
+  if (entry.kind === 'dir') {
+    const entries = await readSessionEntries(sessionId);
+    const children = entries.filter(
+      (item) => item.path !== normalized && isUnderPath(item.path, normalized),
+    );
+    if (children.length > 0) {
+      const files = children.filter((item) => item.kind !== 'dir').length;
+      const dirs = children.length - files;
+      throw new VfsError(
+        `${normalized} 下还有 ${children.length} 项（${files} 个文件、${dirs} 个目录），不能直接删。先删里面的内容，或用 move_file 整棵搬走。`,
+        'not_empty',
+      );
+    }
+  }
 
   const db = await openSessionDb();
   const tx = db.transaction(VFS_STORE, 'readwrite');
   tx.objectStore(VFS_STORE).delete(entry.key);
   await idbDone(tx);
 
-  await dropBlobIfUnused(db, entry.contentId);
+  if (entry.contentId) await dropBlobIfUnused(db, entry.contentId);
   return true;
 }
 

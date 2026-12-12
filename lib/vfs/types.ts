@@ -3,7 +3,13 @@ import { isDeliverablePath } from './paths';
 /** 文件从哪来；只用于 UI 展示和排查，不参与权限判断。 */
 export type VfsSource = 'fetch' | 'model' | 'tool' | 'upload';
 
-export type VfsFileKind = 'text' | 'binary';
+/**
+ * `dir` 是唯一没有内容的一种：目录条目只用来占位，让「建了空目录」这件事可被列出。
+ * 它没有 contentId、字节数为 0，读取类工具一律跳过。
+ */
+export type VfsFileKind = 'text' | 'binary' | 'dir';
+
+export const VFS_DIR_MIME = 'inode/directory';
 
 /** 命名空间记录：路径 → 内容。内容本体在 vfsBlobs，按 contentId 去重。 */
 export interface VfsEntry {
@@ -41,7 +47,15 @@ export interface VfsFileInfo {
   updatedAt: number;
 }
 
-export type VfsErrorCode = 'not_found' | 'too_large' | 'not_text' | 'io';
+export type VfsErrorCode =
+  | 'not_found'
+  | 'too_large'
+  | 'not_text'
+  | 'io'
+  /** 目标已存在、或类型冲突（拿目录当文件写、把目录移进自己的子目录）。 */
+  | 'conflict'
+  /** 目录下还有内容，不能直接删。 */
+  | 'not_empty';
 
 export class VfsError extends Error {
   readonly code: VfsErrorCode;
@@ -70,6 +84,16 @@ export function toFileInfo(entry: VfsEntry): VfsFileInfo {
  * 抓取内容一律算工作材料——这样历史会话里那些当年被存进 `files/` 的网页，
  * 也会按新规则归到工作文件，不需要搬动数据、也不会让旧句柄失效。
  */
-export function isDeliverableFile(file: { path: string; source?: VfsSource }): boolean {
+export function isDeliverableFile(file: {
+  path: string;
+  source?: VfsSource;
+  kind?: VfsFileKind;
+}): boolean {
+  // 目录只是路径结构，不是交付物；它出现在「成果」里会让用户以为多了个空文件。
+  if (file.kind === 'dir') return false;
   return file.source !== 'fetch' && isDeliverablePath(file.path);
+}
+
+export function isDirectory(file: { kind?: VfsFileKind }): boolean {
+  return file.kind === 'dir';
 }

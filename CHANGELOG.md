@@ -10,6 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### 新增 / Added
 
+- 会话文件从「能存能读」变成「能整理」：新增四个工具。`create_dir` 建目录（缺的上级一起建）；`move_file` 改名或移动，目录连同里面所有内容一起搬，`to` 写成已有目录就按原文件名放进去，目标被占用时拒绝覆盖、不把目录移进自己的子目录；`search_files` 可按正文找「哪份文件提到过某个词」（返回路径 + 行号 + 该行内容），也可按文件名/路径找文件；`edit_file` 只替换文件里的一段，原文必须唯一匹配，出现 0 次或多次都会说明下一步该怎么改，改完返回前后片段供核对。`delete_file` 同时支持删空目录，非空时拒绝并说明还剩几项。
+- Session files now go beyond read/write to actual organising, through four new tools. `create_dir` creates directories (including missing parents); `move_file` renames or moves a file, or a whole directory with everything inside it, treats an existing directory as "move into it", refuses to overwrite an occupied target and refuses to move a directory inside itself; `search_files` finds which file mentions a phrase (path, line number and that line) or locates a file by name/path; `edit_file` replaces one passage, requires the original text to be unique, and explains the next step when it matches zero or several times, returning a snippet around the change for review. `delete_file` now also removes empty directories and refuses non-empty ones while reporting how many entries remain.
+
+- 目录是会话文件系统里的真条目（`kind: 'dir'`），所以「建好但还空着」的目录能被列出、也能被删；但它默认不出现在文件列表和「文件」抽屉里——那些地方要的是能打开的文件，路径本身已经带着目录前缀。
+- Directories are real entries in the session file system (`kind: 'dir'`), so a directory that exists but is still empty can be listed and deleted. They stay out of the default file listing and the Files drawer, which are about openable files; the path itself already carries the directory prefix.
+
 - 新增 `todo` 工具与会话级任务清单：用户一次交代多件事、或步骤可拆（三步以上）时，模型先建一份最多 8 条的扁平清单，每完成一步就更新；清单独立于上下文压缩，跟着会话落盘，侧边栏重连也不丢。输入框上方有一条可折叠的进度条（`任务 2/5 · 当前项`），点开能看全部条目的完成状态。清单只在还有未完成项时注入下一轮，全部完成就不再占上下文。
 - Added the `todo` tool and a session-level task list: when the user hands over several things at once, or the work splits into three or more steps, the model first writes a flat list of at most eight items and updates it as each step finishes. The list lives outside context compaction, is saved with the session, and survives a side panel reconnect. A collapsible progress row above the composer (`2/5 · current item`) expands into every item with its state. The list is only injected into the next turn while something is still open, so a finished list stops costing tokens.
 

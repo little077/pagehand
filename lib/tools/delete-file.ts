@@ -7,7 +7,8 @@ import { currentReadScope } from './runtime';
 
 const parameters = Type.Object({
   path: Type.String({
-    description: '要删除的会话文件路径，如 files/old.md。不支持通配符和目录。',
+    description:
+      '要删除的路径，文件或空目录都行，如 files/old.md。不支持通配符，也不会级联删目录内容。',
     minLength: 1,
     maxLength: VFS_MAX_PATH_LENGTH,
   }),
@@ -16,8 +17,9 @@ const parameters = Type.Object({
 interface DeleteFileDetails {
   path?: string;
   bytes?: number;
+  kind?: 'text' | 'binary' | 'dir';
   error?: string;
-  code?: 'no_session' | 'invalid_path' | 'not_found' | 'io';
+  code?: 'no_session' | 'invalid_path' | 'not_found' | 'not_empty' | 'io';
 }
 
 function errorResult(
@@ -39,8 +41,9 @@ export const deleteFileTool: AgentTool<typeof parameters, DeleteFileDetails> = {
   name: 'delete_file',
   label: '删除会话文件',
   description:
-    '删除一个会话文件。用户说“把那个临时文件删了”“不要这份了”，或写错路径要先清掉再重写时用它。' +
-    '只能删当前会话里的文件，不支持目录和通配符；删除不可撤销，执行前会向用户确认。' +
+    '删除一个会话文件，或一个已经空了的目录。用户说“把那个临时文件删了”“不要这份了”，或写错路径要先清掉再重写时用它。' +
+    '目录非空时会拒绝并说明还剩几项——先删里面的内容，或用 move_file 整棵搬走；不支持通配符和级联删除。' +
+    '删除不可撤销，执行前会向用户确认。' +
     '只是不再需要内容、但用户没要求删除时，不要主动删。',
   parameters,
   replay: 'never',
@@ -70,18 +73,24 @@ export const deleteFileTool: AgentTool<typeof parameters, DeleteFileDetails> = {
         return errorResult(await notFoundMessage(sessionId, path), { path, code: 'not_found' });
       }
     } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'not_empty') {
+        return errorResult(error.message, { path, kind: info.kind, code: 'not_empty' });
+      }
       const detail = error instanceof Error ? error.message : String(error);
-      return errorResult(`删除 ${path} 失败：${detail}`, { path, code: 'io' });
+      return errorResult(`删除 ${path} 失败：${detail}`, { path, kind: info.kind, code: 'io' });
     }
 
     return {
       content: [
         {
           type: 'text',
-          text: `已删除 ${path}（${formatFileSize(info.bytes)}）。这一步不可撤销；需要内容只能重新抓取或重新生成。`,
+          text:
+            info.kind === 'dir'
+              ? `已删除空目录 ${path}。这一步不可撤销。`
+              : `已删除 ${path}（${formatFileSize(info.bytes)}）。这一步不可撤销；需要内容只能重新抓取或重新生成。`,
         },
       ],
-      details: { path, bytes: info.bytes },
+      details: { path, bytes: info.bytes, kind: info.kind },
     };
   },
 };

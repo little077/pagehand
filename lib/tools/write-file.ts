@@ -83,6 +83,12 @@ export const writeFileTool: AgentTool<typeof parameters, WriteFileDetails> = {
     }
 
     const previous = await statFile(sessionId, path);
+    if (previous?.kind === 'dir') {
+      return errorResult(
+        `${path} 是一个目录，不能当文件写。写到它里面（如 ${path}/文件名.md），或换一个路径。`,
+        { path, code: 'invalid_path' },
+      );
+    }
     if (previous?.kind === 'binary') {
       return errorResult(
         `${path} 已经是二进制文件（${previous.mime}），write_file 只写文本。换个路径，或先 delete_file 再写。`,

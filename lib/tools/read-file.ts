@@ -41,7 +41,7 @@ const parameters = Type.Object({
 interface ReadFileDetails {
   path: string;
   mode: 'head' | 'range' | 'search';
-  kind?: 'text' | 'binary';
+  kind?: 'text' | 'binary' | 'dir';
   totalChars?: number;
   offset?: number;
   hasMore?: boolean;
@@ -112,6 +112,17 @@ export const readFileTool: AgentTool<typeof parameters, ReadFileDetails> = {
         mode,
         code: 'not_found',
       });
+    }
+    if (info.kind === 'dir') {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `${info.path} 是目录，不是文件。用 list_files({ path: "${info.path}" }) 看里面有什么。`,
+          },
+        ],
+        details: { path: info.path, mode, kind: 'dir' },
+      };
     }
     if (info.kind === 'binary') {
       return {
