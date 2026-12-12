@@ -8,12 +8,14 @@ import {
 } from './record';
 
 const DB_NAME = 'pagehand-sessions';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 const SESSION_STORE = 'sessions';
 const ATTACHMENT_STORE = 'attachments';
 const META_STORE = 'sessionMeta';
 const LINK_STORE = 'sessionAttachments';
 const ARTIFACT_STORE = 'artifacts';
+const VFS_STORE = 'vfs';
+const VFS_BLOB_STORE = 'vfsBlobs';
 const CURRENT_KEY = 'pagehand.sessions.current.v1';
 
 interface AttachmentLink {
@@ -95,6 +97,18 @@ function openDb(): Promise<IDBDatabase> {
         artifacts.createIndex('sessionId', 'sessionId');
         artifacts.createIndex('kind', 'kind');
         artifacts.createIndex('createdAt', 'createdAt');
+      }
+      // v4 → v5：会话内路径化的虚拟文件系统。key 是 `${sessionId}\0${path}`，
+      // 路径是唯一命名，覆盖写会原地更新同一条记录。
+      // 内容单独放 vfsBlobs 并按 hash 去重，列表查询只读元数据。
+      if (!db.objectStoreNames.contains(VFS_STORE)) {
+        const files = db.createObjectStore(VFS_STORE, { keyPath: 'key' });
+        files.createIndex('sessionId', 'sessionId');
+        files.createIndex('contentId', 'contentId');
+        files.createIndex('createdAt', 'createdAt');
+      }
+      if (!db.objectStoreNames.contains(VFS_BLOB_STORE)) {
+        db.createObjectStore(VFS_BLOB_STORE, { keyPath: 'id' });
       }
       // v1 → v2：回填列表元数据；旧记录的图片仍是内联，读取时兼容。
       if (event.oldVersion < 2 && tx) {
@@ -277,7 +291,15 @@ export async function listSessions(): Promise<SessionSummary[]> {
 export async function removeSession(id: string): Promise<void> {
   const db = await openDb();
   const tx = db.transaction(
-    [SESSION_STORE, ATTACHMENT_STORE, META_STORE, LINK_STORE, ARTIFACT_STORE],
+    [
+      SESSION_STORE,
+      ATTACHMENT_STORE,
+      META_STORE,
+      LINK_STORE,
+      ARTIFACT_STORE,
+      VFS_STORE,
+      VFS_BLOB_STORE,
+    ],
     'readwrite',
   );
   tx.objectStore(SESSION_STORE).delete(id);
@@ -287,6 +309,26 @@ export async function removeSession(id: string): Promise<void> {
   const artifactKeys = artifactStore.index('sessionId').getAllKeys(id);
   artifactKeys.onsuccess = () => {
     for (const key of artifactKeys.result) artifactStore.delete(key);
+  };
+
+  const fileStore = tx.objectStore(VFS_STORE);
+  const blobStore = tx.objectStore(VFS_BLOB_STORE);
+  const fileRows = fileStore.index('sessionId').getAll(id);
+  fileRows.onsuccess = () => {
+    const contentIds = new Set<string>();
+    for (const row of fileRows.result as unknown[]) {
+      if (!row || typeof row !== 'object') continue;
+      const record = row as Record<string, unknown>;
+      if (typeof record.key === 'string') fileStore.delete(record.key);
+      if (typeof record.contentId === 'string') contentIds.add(record.contentId);
+    }
+    // 内容按 hash 全局去重，只有没有任何会话的路径再引用时才删本体。
+    for (const contentId of contentIds) {
+      const refs = fileStore.index('contentId').count(contentId);
+      refs.onsuccess = () => {
+        if (refs.result === 0) blobStore.delete(contentId);
+      };
+    }
   };
 
   const attachmentStore = tx.objectStore(ATTACHMENT_STORE);

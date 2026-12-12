@@ -1,0 +1,225 @@
+/**
+ * VFS 路径是「会话内相对路径」，不是操作系统路径：
+ * - 允许 `/files/a.md` 这种前面带斜杠的写法，归一后去掉；
+ * - 反斜杠一律当分隔符换成 `/`；
+ * - 不允许 `..`、盘符、控制字符；任何一段超长或整体超长都拒绝。
+ *
+ * 这些规则是安全边界而非风格约定：路径最终会拼进 IndexedDB key，
+ * 也会被模型生成，不能让它逃出当前会话的命名空间。
+ */
+export const VFS_MAX_PATH_LENGTH = 400;
+export const VFS_MAX_SEGMENT_LENGTH = 120;
+
+export class VfsPathError extends Error {
+  readonly code: 'empty' | 'traversal' | 'invalid' | 'too_long';
+
+  constructor(message: string, code: 'empty' | 'traversal' | 'invalid' | 'too_long') {
+    super(message);
+    this.name = 'VfsPathError';
+    this.code = code;
+  }
+}
+
+const DRIVE_PREFIX = /^[a-zA-Z]:/;
+/** Windows 与 URL 里都可能出现的保留字符；文件名里出现时替换成 `-`。 */
+const FILENAME_UNSAFE = /[\\/:*?"<>|]/g;
+
+/** 控制字符不进路径也不进文件名；用码点判断，避免正则里写不可见字符。 */
+function isControlCode(code: number): boolean {
+  return code < 0x20 || code === 0x7f;
+}
+
+function hasControlChar(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    if (isControlCode(value.charCodeAt(index))) return true;
+  }
+  return false;
+}
+
+function stripControlChars(value: string): string {
+  let out = '';
+  for (const char of value) {
+    out += isControlCode(char.codePointAt(0) ?? 0) ? '-' : char;
+  }
+  return out;
+}
+
+export function normalizeVfsPath(input: string): string {
+  const raw = input.trim().replace(/\\/g, '/');
+  if (!raw) throw new VfsPathError('路径不能为空。', 'empty');
+  if (DRIVE_PREFIX.test(raw)) {
+    throw new VfsPathError('路径是会话内相对路径，不能以盘符开头。', 'invalid');
+  }
+  if (hasControlChar(raw)) {
+    throw new VfsPathError('路径包含控制字符。', 'invalid');
+  }
+
+  const segments: string[] = [];
+  for (const segment of raw.split('/')) {
+    if (segment === '' || segment === '.') continue;
+    if (segment === '..') {
+      throw new VfsPathError('路径不能包含 ..。', 'traversal');
+    }
+    if (segment.length > VFS_MAX_SEGMENT_LENGTH) {
+      throw new VfsPathError(`路径每一段最多 ${VFS_MAX_SEGMENT_LENGTH} 个字符。`, 'too_long');
+    }
+    segments.push(segment);
+  }
+  if (segments.length === 0) throw new VfsPathError('路径不能为空。', 'empty');
+
+  const path = segments.join('/');
+  if (path.length > VFS_MAX_PATH_LENGTH) {
+    throw new VfsPathError(`路径最多 ${VFS_MAX_PATH_LENGTH} 个字符。`, 'too_long');
+  }
+  return path;
+}
+
+/** 会话 id 用 `\0` 与路径分隔，避免拼 key 时产生歧义。 */
+export function vfsKey(sessionId: string, path: string): string {
+  return `${sessionId}\u0000${path}`;
+}
+
+export function vfsUri(sessionId: string, path: string): string {
+  return `vfs://${sessionId}/${path}`;
+}
+
+export function parseVfsUri(uri: string): { sessionId: string; path: string } | null {
+  const match = /^vfs:\/\/([^/]+)\/(.+)$/.exec(uri.trim());
+  if (!match) return null;
+  const sessionId = match[1];
+  const rawPath = match[2];
+  if (!sessionId || !rawPath) return null;
+  try {
+    return { sessionId, path: normalizeVfsPath(rawPath) };
+  } catch {
+    return null;
+  }
+}
+
+export function dirname(path: string): string {
+  const index = path.lastIndexOf('/');
+  return index < 0 ? '' : path.slice(0, index);
+}
+
+export function basename(path: string): string {
+  const index = path.lastIndexOf('/');
+  return index < 0 ? path : path.slice(index + 1);
+}
+
+export function joinPath(dir: string, name: string): string {
+  const prefix = dir.trim().replace(/\\/g, '/').replace(/\/+$/, '');
+  return normalizeVfsPath(prefix ? `${prefix}/${name}` : name);
+}
+
+/** 目录前缀匹配要带分隔符，避免 `files` 命中 `files2/x`。 */
+export function isUnderPath(path: string, dir: string): boolean {
+  if (!dir) return true;
+  return path === dir || path.startsWith(`${dir}/`);
+}
+
+export function sanitizeFilename(name: string): string {
+  const cleaned = stripControlChars(name)
+    .replace(FILENAME_UNSAFE, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/^[.\s]+/, '')
+    .replace(/[.\s]+$/, '')
+    .slice(0, VFS_MAX_SEGMENT_LENGTH);
+  return cleaned && cleaned !== '.' && cleaned !== '..' ? cleaned : '';
+}
+
+const MIME_EXTENSIONS: Record<string, string> = {
+  'application/pdf': 'pdf',
+  'application/json': 'json',
+  'application/zip': 'zip',
+  'application/gzip': 'gz',
+  'application/xml': 'xml',
+  'application/octet-stream': 'bin',
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'image/svg+xml': 'svg',
+  'text/html': 'html',
+  'text/css': 'css',
+  'text/csv': 'csv',
+  'text/markdown': 'md',
+  'text/plain': 'txt',
+  'text/xml': 'xml',
+};
+
+export function extensionForMime(mime: string): string {
+  const normalized = mime.split(';')[0]?.trim().toLowerCase() ?? '';
+  const known = MIME_EXTENSIONS[normalized];
+  if (known) return known;
+  if (normalized.endsWith('+json')) return 'json';
+  if (normalized.endsWith('+xml')) return 'xml';
+  if (normalized.startsWith('text/')) return 'txt';
+  return 'bin';
+}
+
+export function isTextualMime(mime: string): boolean {
+  const normalized = mime.split(';')[0]?.trim().toLowerCase() ?? '';
+  if (!normalized) return false;
+  if (normalized.startsWith('text/')) return true;
+  return (
+    normalized === 'application/json' ||
+    normalized === 'application/xml' ||
+    normalized === 'application/javascript' ||
+    normalized === 'application/x-www-form-urlencoded' ||
+    normalized.endsWith('+json') ||
+    normalized.endsWith('+xml')
+  );
+}
+
+/** 从 Content-Disposition 里取文件名；`filename*` 优先于 `filename`。 */
+export function filenameFromContentDisposition(header: string | null): string {
+  if (!header) return '';
+  const star = /(?:^|;)\s*filename\*\s*=\s*([^']*)'[^']*'([^;]+)/i.exec(header);
+  if (star) {
+    const charset = (star[1] ?? '').toUpperCase();
+    const encoded = (star[2] ?? '').trim().replace(/^"|"$/g, '');
+    if (charset === '' || charset === 'UTF-8' || charset === 'US-ASCII') {
+      try {
+        return decodeURIComponent(encoded);
+      } catch {
+        // 编码坏了就退回 url / mime 推导。
+      }
+    }
+  }
+  const plain = /(?:^|;)\s*filename\s*=\s*("([^"]*)"|([^;]+))/i.exec(header);
+  if (plain) return (plain[2] ?? plain[3] ?? '').trim();
+  return '';
+}
+
+/**
+ * 落盘用的文件名，按可信度排序：服务端给的 Content-Disposition → URL 末段
+ * （必须带扩展名，避免把 `/api/download` 存成 `download`）→ 时间戳加 MIME 扩展名。
+ */
+export function deriveFilename(input: {
+  url: URL;
+  contentDisposition?: string | null;
+  mime: string;
+  now?: number;
+}): string {
+  const fromHeader = sanitizeFilename(
+    filenameFromContentDisposition(input.contentDisposition ?? null),
+  );
+  if (fromHeader) return fromHeader;
+
+  try {
+    const segments = input.url.pathname.split('/').filter(Boolean);
+    const last = segments[segments.length - 1];
+    if (last) {
+      const decoded = decodeURIComponent(last);
+      if (decoded.includes('.')) {
+        const safe = sanitizeFilename(decoded);
+        if (safe) return safe;
+      }
+    }
+  } catch {
+    // decodeURIComponent 遇到畸形百分号会抛，按兜底处理。
+  }
+
+  const stamp = input.now ?? Date.now();
+  return `download-${stamp}.${extensionForMime(input.mime)}`;
+}

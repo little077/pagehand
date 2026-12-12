@@ -98,6 +98,7 @@ Pagehand（页工）是一个 **BYOK、本地优先** 的浏览器侧边栏**通
 | `lib/ipc/` | 跨上下文消息协议与类型 | 具体执行逻辑 |
 | `lib/page/` | 注入页面执行的自包含函数、页面侧纯计算 | AgentTool 定义、UI |
 | `lib/sessions/` | 会话记录、IndexedDB、修复、附件编解码 | 循环控制、模型请求 |
+| `lib/vfs/` | 会话内虚拟文件系统：路径归一、内容与命名分离的读写、按 hash 去重 | AgentTool 定义、页面注入、UI |
 | `lib/tools/` | AgentTool 定义、模型侧格式化、工具级缓存/状态 | 页面注入函数本体、UI 组件 |
 | `tests/` | 测试与测试夹具，按域分目录 | 生产逻辑 |
 
