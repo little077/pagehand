@@ -1,8 +1,16 @@
 import { ChevronDown, ChevronRight, Download, Eye, FileText, Image, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { type ExportFormat, exportFormats } from '@/lib/export/plan';
 import type { VfsFileView, VfsSessionView } from '@/lib/ipc/protocol';
 import { formatRelativeTime } from '@/lib/sessions/record';
+import { isTextualMime } from '@/lib/vfs/paths';
+
+const EXPORT_ACTIONS: Record<ExportFormat, { label: string; hint: string }> = {
+  xlsx: { label: 'Excel', hint: '把文件里的表格导出为 Excel' },
+  html: { label: 'HTML', hint: '导出为单文件网页，样式已内联' },
+  pdf: { label: 'PDF', hint: '打开打印预览，在打印里另存为 PDF' },
+};
 
 export interface VfsPreview {
   key: string;
@@ -25,6 +33,7 @@ interface FilesSheetProps {
   onLoadOthers: () => void;
   onPreview: (sessionId: string, path: string) => void;
   onDownload: (sessionId: string, path: string) => void;
+  onExport: (sessionId: string, path: string, format: ExportFormat) => void;
   onDelete: (sessionId: string, path: string) => void;
 }
 
@@ -52,6 +61,7 @@ interface RowProps {
   confirming: boolean;
   onPreview: (sessionId: string, path: string) => void;
   onDownload: (sessionId: string, path: string) => void;
+  onExport: (sessionId: string, path: string, format: ExportFormat) => void;
   onDelete: (sessionId: string, path: string) => void;
   onAskDelete: (key: string | null) => void;
 }
@@ -64,11 +74,13 @@ function FileRow({
   confirming,
   onPreview,
   onDownload,
+  onExport,
   onDelete,
   onAskDelete,
 }: RowProps) {
   const key = fileKey(sessionId, file.path);
   const active = preview?.key === key;
+  const formats = exportFormats(file.path, isTextualMime(file.mime) ? 'text' : 'binary');
 
   return (
     <li className="ph-rise rounded-[11px] border border-line bg-app px-2.5 py-2">
@@ -128,6 +140,24 @@ function FileRow({
         </div>
       )}
 
+      {active && preview && formats.length > 0 && !preview.error && !preview.loading && (
+        <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-line/70 pt-2">
+          <span className="mr-auto text-[9px] text-ink-faint">导出用整份文件</span>
+          {formats.map((format) => (
+            <Button
+              key={format}
+              variant="outline"
+              size="sm"
+              className="h-6 rounded-md px-2 text-[9.5px]"
+              aria-label={EXPORT_ACTIONS[format].hint}
+              onClick={() => onExport(sessionId, file.path, format)}
+            >
+              {EXPORT_ACTIONS[format].label}
+            </Button>
+          ))}
+        </div>
+      )}
+
       {confirming && (
         <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.05] px-2.5 py-1.5">
           <span className="text-[10px] text-danger">删除后无法恢复</span>
@@ -170,6 +200,7 @@ export function FilesSheet({
   onLoadOthers,
   onPreview,
   onDownload,
+  onExport,
   onDelete,
 }: FilesSheetProps) {
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
@@ -259,6 +290,7 @@ export function FilesSheet({
                   confirming={confirmKey === fileKey(currentId ?? '', file.path)}
                   onPreview={onPreview}
                   onDownload={onDownload}
+                  onExport={onExport}
                   onDelete={onDelete}
                   onAskDelete={setConfirmKey}
                 />
@@ -312,6 +344,7 @@ export function FilesSheet({
                               confirming={confirmKey === fileKey(group.sessionId, file.path)}
                               onPreview={onPreview}
                               onDownload={onDownload}
+                              onExport={onExport}
                               onDelete={onDelete}
                               onAskDelete={setConfirmKey}
                             />

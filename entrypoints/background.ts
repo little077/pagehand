@@ -227,6 +227,34 @@ export default defineBackground(() => {
         }
         return;
       }
+      case 'read_vfs_text': {
+        try {
+          const file = await readTextFile(message.sessionId, message.path);
+          if (!file) {
+            port?.postMessage({
+              type: 'vfs_text_error',
+              sessionId: message.sessionId,
+              path: message.path,
+              message: '这个文件已经不在了，可能刚被删除。',
+            } satisfies BgToUi);
+            return;
+          }
+          port?.postMessage({
+            type: 'vfs_text',
+            sessionId: message.sessionId,
+            path: message.path,
+            text: file.text,
+          } satisfies BgToUi);
+        } catch (error) {
+          port?.postMessage({
+            type: 'vfs_text_error',
+            sessionId: message.sessionId,
+            path: message.path,
+            message: error instanceof Error ? error.message : String(error),
+          } satisfies BgToUi);
+        }
+        return;
+      }
       case 'download_vfs': {
         try {
           const info = await statFile(message.sessionId, message.path);

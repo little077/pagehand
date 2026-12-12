@@ -42,6 +42,7 @@ import { SettingsPage } from './components/SettingsPage';
 import { Toast } from './components/Toast';
 import { TraceSheet } from './components/TraceSheet';
 import { downloadBase64 } from './lib/download';
+import type { ExportInput } from './lib/export';
 import { useStickToBottom } from './useStickToBottom';
 
 type Connection = 'connecting' | 'ready' | 'lost';
@@ -105,6 +106,8 @@ export default function App() {
   const lastComposerRectRef = useRef<DOMRect | null>(null);
   const wasHomeRef = useRef(true);
   const flipTimerRef = useRef<number | null>(null);
+  /** 等着后台回全文的一次导出；同一时间只允许一个。 */
+  const pendingExportRef = useRef<{ key: string; format: ExportInput['format'] } | null>(null);
 
   const { forceFollow, scrollToBottom, showButton } = useStickToBottom({
     viewportRef,
@@ -455,6 +458,29 @@ export default function App() {
             error: message.message,
           });
           return;
+        case 'vfs_text': {
+          const pending = pendingExportRef.current;
+          if (!pending || pending.key !== fileKey(message.sessionId, message.path)) return;
+          pendingExportRef.current = null;
+          const input: ExportInput = {
+            path: message.path,
+            text: message.text,
+            format: pending.format,
+          };
+          void import('./lib/export')
+            .then(({ performExport }) => performExport(input))
+            .then((notice) => setToast(notice))
+            .catch((error: unknown) =>
+              setToast(`导出失败：${error instanceof Error ? error.message : String(error)}`),
+            );
+          return;
+        }
+        case 'vfs_text_error':
+          if (pendingExportRef.current?.key === fileKey(message.sessionId, message.path)) {
+            pendingExportRef.current = null;
+          }
+          setToast(`导出失败：${message.message}`);
+          return;
         case 'vfs_download':
           downloadBase64(message.name, message.mime, message.base64);
           setToast(`已下载 ${message.name}`);
@@ -683,6 +709,16 @@ export default function App() {
     portRef.current?.postMessage({ type: 'download_vfs', sessionId: id, path } satisfies UiToBg);
   }
 
+  function exportFile(id: string, path: string, format: ExportInput['format']) {
+    const port = portRef.current;
+    if (!port) {
+      setToast('后台连接已断开，正在自动重连。');
+      return;
+    }
+    pendingExportRef.current = { key: fileKey(id, path), format };
+    port.postMessage({ type: 'read_vfs_text', sessionId: id, path } satisfies UiToBg);
+  }
+
   function deleteFile(id: string, path: string) {
     portRef.current?.postMessage({ type: 'delete_vfs', sessionId: id, path } satisfies UiToBg);
   }
@@ -873,6 +909,7 @@ export default function App() {
         onLoadOthers={loadOtherFiles}
         onPreview={previewFile}
         onDownload={downloadFile}
+        onExport={exportFile}
         onDelete={deleteFile}
       />
       {settingsOpen && (

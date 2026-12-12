@@ -292,6 +292,7 @@ export type UiToBg =
   | { type: 'revoke_grant'; origin: string; toolName: string }
   | { type: 'list_vfs'; sessionId: string | null; withOthers?: boolean }
   | { type: 'preview_vfs'; sessionId: string; path: string }
+  | { type: 'read_vfs_text'; sessionId: string; path: string }
   | { type: 'download_vfs'; sessionId: string; path: string }
   | { type: 'delete_vfs'; sessionId: string; path: string }
   | { type: 'load_ui_settings' }
@@ -371,6 +372,9 @@ export type BgToUi =
   | { type: 'vfs_files'; sessionId: string | null; files: VfsFileView[]; others?: VfsSessionView[] }
   | { type: 'vfs_preview'; sessionId: string; path: string; text: string; truncated: boolean }
   | { type: 'vfs_preview_error'; sessionId: string; path: string; message: string }
+  /** 导出用的整份文本（预览只给前 2000 字，导出要全文）；转换在侧边栏完成。 */
+  | { type: 'vfs_text'; sessionId: string; path: string; text: string }
+  | { type: 'vfs_text_error'; sessionId: string; path: string; message: string }
   | { type: 'vfs_download'; name: string; mime: string; base64: string }
   | { type: 'vfs_download_error'; message: string }
   | { type: 'vfs_deleted'; sessionId: string; path: string; ok: boolean; message?: string }

@@ -15,6 +15,7 @@ const baseProps = {
   onLoadOthers: () => {},
   onPreview: () => {},
   onDownload: () => {},
+  onExport: () => {},
   onDelete: () => {},
 };
 
@@ -61,5 +62,42 @@ describe('文件抽屉', () => {
 
     expect(html).toContain('第一行正文');
     expect(html).toContain('只显示开头 2000 字');
+  });
+  it('预览文本文件时给出导出入口，二进制文件没有', () => {
+    const now = Date.now();
+    const textFile = { path: 'files/攻略.md', mime: 'text/markdown', bytes: 10, updatedAt: now };
+    const html = renderToStaticMarkup(
+      createElement(FilesSheet, {
+        ...baseProps,
+        files: [textFile],
+        preview: {
+          key: `session-a\u0000${textFile.path}`,
+          path: textFile.path,
+          text: 'x',
+          truncated: false,
+        },
+      }),
+    );
+
+    expect(html).toContain('导出用整份文件');
+    expect(html).toContain('aria-label="把文件里的表格导出为 Excel"');
+    expect(html).toContain('aria-label="导出为单文件网页，样式已内联"');
+    expect(html).toContain('aria-label="打开打印预览，在打印里另存为 PDF"');
+
+    const binary = { path: 'files/截图.png', mime: 'image/png', bytes: 10, updatedAt: now };
+    const binaryHtml = renderToStaticMarkup(
+      createElement(FilesSheet, {
+        ...baseProps,
+        files: [binary],
+        preview: {
+          key: `session-a\u0000${binary.path}`,
+          path: binary.path,
+          text: '',
+          truncated: false,
+        },
+      }),
+    );
+
+    expect(binaryHtml).not.toContain('导出用整份文件');
   });
 });

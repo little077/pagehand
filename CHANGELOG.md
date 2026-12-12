@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### 新增 / Added
 
+- 新增导出：会话文件可以一键变成 Excel、HTML 或 PDF。Excel 从 Markdown 表格 / CSV / TSV / JSON 还原，表头加粗、首行冻结、中文列宽按两格算；HTML 是样式内联的单文件网页；PDF 在新标签页里排版好，用浏览器打印「另存为 PDF」保存，中文不嵌字体所以不会出现方块。二进制文件不提供转换，只原样下载。
+- Added export: a session file can become Excel, HTML or PDF in one click. Excel is rebuilt from Markdown tables / CSV / TSV / JSON with a bold frozen header and CJK-aware column widths; HTML is a single file with inline styles; PDF is laid out in a new tab and saved through the browser's "Save as PDF", so no font is embedded and CJK text never turns into boxes. Binary files are not converted, only downloaded as-is.
+
 - 新增会话文件与「文件」抽屉：Agent 抓取的网页/文件、写下的文本都按会话存在这台电脑的浏览器里；顶栏入口可以预览前 2000 字、下载、删除，角标显示当前会话文件数，「其他会话」折叠后展开才查。删除会话时它名下的文件一起清掉。
 
 - Added per-session files and a Files drawer: pages and files the agent fetches, plus text it writes, are stored locally per session. The header entry previews the first 2000 characters and offers download and delete; a badge shows the current session's file count and other sessions stay collapsed until opened. Deleting a session also removes its files.
