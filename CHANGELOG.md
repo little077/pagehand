@@ -10,6 +10,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### 新增 / Added
 
+- 新增 `chrome_api`：把浏览器自身的数据接进来——书签（读树、搜索、新建 / 改名 / 移动 / 删除）、浏览历史、下载、窗口、最近关闭的会话、常访问站点、按条件查标签页。一个工具配一张白名单，`help` 按需返回签名与示例；参数个数和首参类型先校验，失败按 `not_allowed` / `invalid_args` / `permission_missing` / `not_found` / `unsupported` / `api_error` 分别给出下一步。读结果按方法裁剪字段、限制条数，书签树按缩进带 id 渲染，模型能拿 id 做后续操作。
+- 整理类任务用 `batch` 一次提交：同一命名空间的写方法最多 50 个顺序执行，只弹一次确认；回执给成功数并逐条列出失败项，模型能对回自己发的那条操作。没有它，「整理书签」会变成二十多张确认卡。
+- 写操作（删除 / 移动 / 新建 / 关闭窗口 / 取消下载）每次确认、不提供「始终允许」，卡片写具体对象（书签标题、窗口里几个标签页、下载文件名）；目标已经不存在时不弹卡片，交给工具报 `not_found`。
+- 权限懒申请：`bookmarks` / `history` / `downloads` / `sessions` / `topSites` 放进 `optional_permissions`，安装时不多要「读取浏览记录」这类提示。工具被权限拦住时，输入框上方出现一条授权提示，点「允许并继续」会弹浏览器原生确认框，拿到权限后自动把那一轮续上；设置页新增「浏览器权限」分区，可补授权、可随时撤销。
+- 明确不做：`cookies`（返回的是登录凭据）、`alarms`（等于定时任务）、`debugger`、`management` / `identity` / `proxy`，以及历史与下载的删除。
+- Added `chrome_api`: browser-level data now reaches the agent — bookmarks (tree, search, create / rename / move / remove), history, downloads, windows, recently closed sessions, top sites, and tab queries. One tool backed by one whitelist; `help` returns signatures and examples on demand, arity and first-argument type are validated up front, and failures are split into `not_allowed` / `invalid_args` / `permission_missing` / `not_found` / `unsupported` / `api_error`, each with its own next step. Read results are field-picked and capped per method, and the bookmark tree is rendered as an indented list with ids so follow-up operations can reference them.
+- Bulk reorganising goes through `batch`: up to 50 write calls in one namespace run sequentially behind a single confirmation, and the receipt reports successes plus each failure by index. Without it, "organise my bookmarks" would mean twenty-something confirmation cards.
+- Writes (delete / move / create / close window / cancel download) always ask, with no "always allow", and the card names the concrete object (bookmark title, tab count in the window, download filename). When the target no longer exists no card is shown and the tool reports `not_found` instead.
+- Permissions are requested lazily: `bookmarks` / `history` / `downloads` / `sessions` / `topSites` live in `optional_permissions`, so installing adds no new warning. When the tool is blocked by a missing permission, a prompt appears above the composer; "allow and continue" opens the browser's native dialog and resumes that turn once granted. A new "浏览器权限" section in settings can also grant or revoke them.
+- Explicitly out of scope: `cookies` (they are login credentials), `alarms` (that is scheduling), `debugger`, `management` / `identity` / `proxy`, and deleting history or downloads.
+
 - 技能有了面板：顶栏「技能」入口列出全部技能（名字、用途、来源、更新时间），可以新建、编辑正文、停用、删除；停用只是让它不自动命中，正文仍可手动读。面板走的是同一条写入口，保存与删除同样要确认，改完下一轮索引立即更新。正文编辑用新建的 `Textarea` 通用控件，业务代码里没有裸 `<textarea>`。
 - Skills now have a panel: a header entry lists every skill (title, purpose, origin, updated time) and supports create, edit body, disable and delete; disabling only stops automatic matching while the body stays readable on demand. The panel goes through the same write path, so saving and deleting still ask for confirmation, and the index refreshes on the next turn. Body editing uses a new shared `Textarea` control, so no business component writes a bare `<textarea>`.
 

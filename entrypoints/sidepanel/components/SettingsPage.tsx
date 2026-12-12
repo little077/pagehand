@@ -30,11 +30,20 @@ import { DEFAULT_UI_SETTINGS, type StartupView, type UiSettings } from '@/lib/co
 import type { ProviderConfig, SkillView } from '@/lib/ipc/protocol';
 import { cn } from '@/lib/utils';
 import { openAllVfsPage } from '../lib/open-vfs';
+import { BrowserPermissionsPanel } from './BrowserPermissionsPanel';
 import { ModelSettingsPanel } from './ModelSettingsPanel';
 import { SearchSettingsPanel } from './SearchSettingsPanel';
 import { type SkillDraftInput, SkillSettingsPanel } from './SkillSettingsPanel';
 
-type SectionId = 'general' | 'model' | 'skills' | 'files' | 'privacy' | 'advanced' | 'about';
+type SectionId =
+  | 'general'
+  | 'model'
+  | 'skills'
+  | 'permissions'
+  | 'files'
+  | 'privacy'
+  | 'advanced'
+  | 'about';
 
 interface SkillPanelProps {
   skills: SkillView[];
@@ -66,6 +75,7 @@ const SECTIONS: { id: SectionId; label: string; icon: typeof SlidersHorizontal }
   { id: 'general', label: '通用', icon: SlidersHorizontal },
   { id: 'model', label: '模型', icon: KeyRound },
   { id: 'skills', label: '技能', icon: Sparkles },
+  { id: 'permissions', label: '浏览器权限', icon: Lock },
   { id: 'files', label: '文件', icon: FolderOpen },
   { id: 'privacy', label: '隐私与安全', icon: ShieldCheck },
   { id: 'advanced', label: '高级', icon: Wrench },
@@ -416,6 +426,17 @@ export function SettingsPage({
               onToggle={onToggleSkill}
               onDelete={onDeleteSkill}
             />
+          </>
+        )}
+
+        {section === 'permissions' && (
+          <>
+            <PageHead
+              kicker="用到再开，随时能撤"
+              title="浏览器权限"
+              description="书签、历史、下载这些数据在浏览器里，不在页面上。安装时不申请，第一次用到时再允许；撤销后 chrome_api 会停下来提示重新授权。"
+            />
+            <BrowserPermissionsPanel />
           </>
         )}
 

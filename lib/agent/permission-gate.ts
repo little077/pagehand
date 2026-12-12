@@ -2,6 +2,14 @@ import type { BeforeToolCallResult } from '@earendil-works/pi-agent-core';
 import { type Browser, browser } from 'wxt/browser';
 import type { InteractAction } from '@/lib/page/interact';
 import { readSkill } from '@/lib/skills/store';
+import { describeCall } from '@/lib/tools/chrome-api-format';
+import {
+  BATCH_METHOD,
+  type ChromeNamespace,
+  isChromeNamespace,
+  isWriteCall,
+  readOps,
+} from '@/lib/tools/chrome-api-whitelist';
 import { normalizeVfsPath } from '@/lib/vfs/paths';
 import { statFile } from '@/lib/vfs/store';
 import { isMutatingAction } from './action-safety';
@@ -320,6 +328,231 @@ const executeJsGate: ToolGate = {
     return { requirement: null, target };
   },
 };
+function asStringList(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string');
+  return [];
+}
+
+function shortTitle(value: unknown): string {
+  const raw = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+  return raw.length > 32 ? `${raw.slice(0, 32)}…` : raw;
+}
+
+async function bookmarkTitles(ids: readonly string[]): Promise<string[]> {
+  const api = (
+    browser as unknown as {
+      bookmarks?: { get(ids: string[]): Promise<Array<{ title?: string }>> };
+    }
+  ).bookmarks;
+  if (!api) return [];
+  const titles: string[] = [];
+  for (const id of ids.slice(0, 3)) {
+    try {
+      const nodes = await api.get([id]);
+      const title = shortTitle(nodes[0]?.title);
+      if (title) titles.push(title);
+    } catch {
+      // 目标不存在时工具自己会报 not_found，不必先为一个不存在的 id 弹卡片。
+    }
+  }
+  return titles;
+}
+
+async function downloadFilename(id: number): Promise<string> {
+  const api = (
+    browser as unknown as {
+      downloads?: {
+        search(query: { id: number }): Promise<Array<{ filename?: string; url?: string }>>;
+      };
+    }
+  ).downloads;
+  if (!api) return '';
+  try {
+    const items = await api.search({ id });
+    return shortTitle(items[0]?.filename) || shortTitle(items[0]?.url);
+  } catch {
+    return '';
+  }
+}
+
+async function windowTabCount(windowId: number): Promise<number | null> {
+  try {
+    const win = (await browser.windows.get(windowId, { populate: true })) as { tabs?: unknown[] };
+    return Array.isArray(win.tabs) ? win.tabs.length : null;
+  } catch {
+    return null;
+  }
+}
+
+interface WritePrompt {
+  title: string;
+  reason: string;
+}
+
+/**
+ * 写操作的确认文案：尽量写出「具体对象」，让用户在卡片上就能判断。
+ * 拿不到对象（目标已不存在）时返回 null，交给工具报 not_found，不为没发生的事弹卡片。
+ */
+async function describeChromeWrite(
+  namespace: ChromeNamespace,
+  method: string,
+  args: readonly unknown[],
+): Promise<WritePrompt | null> {
+  const first = args[0];
+
+  if (namespace === 'bookmarks') {
+    const ids = asStringList(first);
+    if (method === 'remove') {
+      if (ids.length === 0) return null;
+      const titles = await bookmarkTitles(ids);
+      if (titles.length === 0) return null;
+      const label = `「${titles.join('」「')}」`;
+      return {
+        title: ids.length > 1 ? `要删除这 ${ids.length} 项书签吗？` : `要删除书签${label}吗？`,
+        reason: `删除后不能恢复${ids.length > 3 ? `（含前 3 项：${label}）` : ''}；如果是文件夹，里面的书签会一起删掉。`,
+      };
+    }
+    if (method === 'move') {
+      if (ids.length === 0) return null;
+      const titles = await bookmarkTitles(ids);
+      if (titles.length === 0) return null;
+      return {
+        title:
+          ids.length > 1 ? `要移动这 ${ids.length} 项书签吗？` : `要移动书签「${titles[0]}」吗？`,
+        reason: '只是换一个文件夹，标题和链接都不变；位置变了之后旧的父目录里就找不到了。',
+      };
+    }
+    if (method === 'update') {
+      if (ids.length === 0) return null;
+      const titles = await bookmarkTitles(ids);
+      if (titles.length === 0) return null;
+      const changes = args[1] as { title?: unknown; url?: unknown } | undefined;
+      const renaming = typeof changes?.title === 'string';
+      const relinking = typeof changes?.url === 'string';
+      return {
+        title: `${renaming ? '要重命名' : relinking ? '要修改链接' : '要更新'}书签「${titles[0]}」吗？`,
+        reason: renaming
+          ? `标题会改成「${shortTitle(changes?.title)}」，链接和所在文件夹不变。`
+          : '只改这一项，位置不变。',
+      };
+    }
+    if (method === 'create') {
+      const bookmark = first as { title?: unknown; url?: unknown } | undefined;
+      const label = shortTitle(bookmark?.title);
+      const isFolder = typeof bookmark?.url !== 'string';
+      return {
+        title: `要新建${isFolder ? '文件夹' : '书签'}${label ? `「${label}」` : ''}吗？`,
+        reason: isFolder
+          ? '会在书签树里多一个空文件夹，之后可以把书签移进去；不需要时可以删掉。'
+          : '会保存到书签栏或其他书签里，之后可以改标题或删除。',
+      };
+    }
+  }
+
+  if (namespace === 'windows') {
+    if (method === 'remove') {
+      if (typeof first !== 'number') return null;
+      const tabs = await windowTabCount(first);
+      return {
+        title: '要关闭这个窗口吗？',
+        reason: `${
+          tabs === null ? '这个窗口' : `窗口里有 ${tabs} 个标签页`
+        }，关闭后页面状态和未保存的输入都会丢，不能恢复。`,
+      };
+    }
+    if (method === 'create') {
+      return {
+        title: '要新建一个窗口吗？',
+        reason: '会在浏览器里多开一个窗口并打开指定地址；不需要时可以再关掉。',
+      };
+    }
+    if (method === 'update') {
+      return {
+        title: '要调整这个窗口吗？',
+        reason: '会改变窗口的聚焦状态或大小，不影响页面内容。',
+      };
+    }
+  }
+
+  if (namespace === 'downloads') {
+    if (method === 'download') {
+      const url =
+        typeof (first as { url?: unknown })?.url === 'string' ? (first as { url: string }).url : '';
+      return {
+        title: '要开始这个下载吗？',
+        reason: `文件会保存到浏览器默认下载目录${url ? `：${shortTitle(url)}` : ''}。`,
+      };
+    }
+    if (method === 'cancel' || method === 'pause' || method === 'resume') {
+      if (typeof first !== 'number') return null;
+      const filename = await downloadFilename(first);
+      const action = method === 'cancel' ? '取消' : method === 'pause' ? '暂停' : '继续';
+      return {
+        title: `要${action}下载${filename ? `「${filename}」` : '这一项'}吗？`,
+        reason:
+          method === 'cancel'
+            ? '已下载的部分会被丢弃，之后要重新下载，不能续传。'
+            : '只改变这一项的传输状态，文件位置不变。',
+      };
+    }
+  }
+
+  if (namespace === 'sessions' && method === 'restore') {
+    return {
+      title: '要恢复关闭的会话吗？',
+      reason: '会重新打开之前关掉的标签页或窗口；恢复之前先确认这就是你要找的那一组。',
+    };
+  }
+
+  return null;
+}
+
+/**
+ * 浏览器数据是「页面之外」的状态：读取不干扰用户，直接放行；
+ * 写入会改浏览器数据，一律每次确认，不给「始终允许」——删除、关闭、取消都不能恢复。
+ */
+const chromeApiGate: ToolGate = {
+  toolName: 'chrome_api',
+  async resolve(args) {
+    const record = args as { namespace?: unknown; method?: unknown; args?: unknown };
+    const rawNamespace = typeof record.namespace === 'string' ? record.namespace : '';
+    const method = typeof record.method === 'string' ? record.method : '';
+    if (!isChromeNamespace(rawNamespace)) return EMPTY_RESOLUTION;
+
+    const namespace = rawNamespace;
+    const callArgs = Array.isArray(record.args) ? record.args : [];
+
+    if (method === BATCH_METHOD) {
+      const ops = readOps(callArgs);
+      if (!ops || ops.length === 0) return EMPTY_RESOLUTION;
+      const counts = new Map<string, number>();
+      for (const op of ops) counts.set(op.method, (counts.get(op.method) ?? 0) + 1);
+      const breakdown = [...counts]
+        .map(([name, count]) => `${describeCall(namespace, name)} ${count} 项`)
+        .join('、');
+      return {
+        requirement: {
+          title: `要执行这 ${ops.length} 个写操作吗？`,
+          reason: `${breakdown}。会按顺序一次做完，中途不再逐个确认；删除书签、关闭窗口、取消下载都不能恢复。`,
+          grant: null,
+        },
+        target: null,
+      };
+    }
+
+    if (!isWriteCall(namespace, method)) return EMPTY_RESOLUTION;
+
+    const prompt = await describeChromeWrite(namespace, method, callArgs);
+    if (!prompt) return EMPTY_RESOLUTION;
+
+    return {
+      requirement: { title: prompt.title, reason: prompt.reason, grant: null },
+      target: null,
+    };
+  },
+};
+
 export const TOOL_GATES: ToolGate[] = [
   readTabGate,
   interactGate,
@@ -329,6 +562,7 @@ export const TOOL_GATES: ToolGate[] = [
   vfsDeleteGate,
   skillGate,
   executeJsGate,
+  chromeApiGate,
 ];
 
 export interface GateCheckInput {

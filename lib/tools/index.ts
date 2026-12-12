@@ -1,5 +1,6 @@
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import { askUserTool } from './ask-user';
+import { chromeApiTool } from './chrome-api';
 import { collectTool } from './collect';
 import { createDirTool } from './create-dir';
 import { deleteFileTool } from './delete-file';
@@ -36,6 +37,7 @@ export const PAGEHAND_TOOLS: AgentTool[] = [
   screenshotTool,
   interactTool,
   tabTool,
+  chromeApiTool,
   pdfTool,
   webSearchTool,
   fetchUrlTool,

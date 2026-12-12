@@ -9,6 +9,9 @@ export default defineConfig({
     description: '在你已经登录的浏览器里替你干活的通用 Agent。',
     version: '0.1.0',
     permissions: ['sidePanel', 'storage', 'activeTab', 'scripting', 'offscreen', 'clipboardWrite'],
+    // 书签 / 历史 / 下载等属于「用到才申请」：安装时不弹这些提示，由设置 →「浏览器权限」按需开启。
+    // 名单与 lib/tools/chrome-api-whitelist.ts 的 OPTIONAL_PERMISSION_IDS 保持一致。
+    optional_permissions: ['bookmarks', 'history', 'downloads', 'sessions', 'topSites'],
     host_permissions: ['<all_urls>'],
     icons: {
       16: 'icon/16.png',

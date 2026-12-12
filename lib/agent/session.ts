@@ -1498,6 +1498,10 @@ export class AgentSession {
       if (covered > 0) parts.push(`${covered} 个被遮挡`);
       return parts.join(' · ');
     }
+    if (name === 'chrome_api' && details) {
+      const summary = typeof details.summary === 'string' ? details.summary : '';
+      if (summary) return summary;
+    }
     if (name === 'screenshot' && details) {
       const width = typeof details.image_width === 'number' ? details.image_width : 0;
       const height = typeof details.image_height === 'number' ? details.image_height : 0;

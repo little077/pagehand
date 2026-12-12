@@ -32,6 +32,7 @@ import {
 import type { SessionSummary } from '@/lib/sessions/record';
 import { cn } from '@/lib/utils';
 import { isDeliverableFile } from '@/lib/vfs/types';
+import { ChromePermissionBanner } from './components/ChromePermissionBanner';
 import { Composer } from './components/Composer';
 import { DebugNotch } from './components/DebugNotch';
 import { DebugView } from './components/DebugView';
@@ -48,6 +49,7 @@ import type { SkillDraftInput } from './components/SkillSettingsPanel';
 import { TaskBoard } from './components/TaskBoard';
 import { Toast } from './components/Toast';
 import { TraceSheet } from './components/TraceSheet';
+import { BROWSER_PERMISSIONS } from './lib/browser-permissions';
 import type { ExportInput } from './lib/export';
 import { openAllVfsPage, openVfsPage } from './lib/open-vfs';
 import { useStickToBottom } from './useStickToBottom';
@@ -110,6 +112,8 @@ export default function App() {
     tokens: number;
   } | null>(null);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
+  // chrome_api 缺浏览器权限时，记录缺哪一项，在输入框上方给一条就地授权的提示。
+  const [chromePermission, setChromePermission] = useState<string | null>(null);
   const [homeScrolled, setHomeScrolled] = useState(false);
 
   const portRef = useRef<Browser.runtime.Port | null>(null);
@@ -379,6 +383,15 @@ export default function App() {
                 : item,
             ),
           );
+          {
+            // chrome_api 因为缺浏览器权限停下时，把缺的权限带到输入框上方，让用户就地授权。
+            const details = message.details as
+              | { code?: unknown; permission?: unknown }
+              | null
+              | undefined;
+            const permission = details?.code === 'permission_missing' ? details.permission : null;
+            if (typeof permission === 'string' && permission) setChromePermission(permission);
+          }
           return;
         case 'interaction_open':
           setItems((previous) => [...previous, message.item]);
@@ -435,6 +448,7 @@ export default function App() {
           setPreview(null);
           setOtherFiles(null);
           setFiles([]);
+          setChromePermission(null);
           portRef.current?.postMessage({
             type: 'list_vfs',
             sessionId: message.sessionId,
@@ -442,6 +456,7 @@ export default function App() {
           return;
         case 'session_id':
           setSessionId(message.sessionId);
+          setChromePermission(null);
           portRef.current?.postMessage({
             type: 'list_vfs',
             sessionId: message.sessionId,
@@ -682,6 +697,22 @@ export default function App() {
 
   function stop() {
     portRef.current?.postMessage({ type: 'abort' } satisfies UiToBg);
+  }
+
+  /**
+   * 授权条里点了「允许并继续」：权限拿到后，用一条普通消息把那一轮续上。
+   * 工具调用已经以 permission_missing 结束，没法从工具层重试；发一条新消息是最稳的续跑方式。
+   */
+  function grantChromePermission() {
+    const label = BROWSER_PERMISSIONS.find((entry) => entry.id === chromePermission)?.label ?? '';
+    setChromePermission(null);
+    setToast(label ? `已允许「${label}」，继续执行` : '权限已允许，继续执行');
+    send(
+      label ? `已允许「${label}」权限，继续刚才的任务。` : '权限已允许，继续刚才的任务。',
+      [],
+      [],
+      [],
+    );
   }
 
   function compactContext() {
@@ -977,6 +1008,17 @@ export default function App() {
         )}
       >
         <PendingDeck items={pendingInteractions} onRespond={respondInteraction} />
+        {chromePermission ? (
+          <ChromePermissionBanner
+            permission={chromePermission}
+            label={
+              BROWSER_PERMISSIONS.find((entry) => entry.id === chromePermission)?.label ??
+              chromePermission
+            }
+            onGranted={grantChromePermission}
+            onDismiss={() => setChromePermission(null)}
+          />
+        ) : null}
         <TaskBoard tasks={tasks} />
         <Composer
           busy={busy && pendingInteractions.length === 0}
