@@ -28,6 +28,8 @@ export type ReadToolDetails =
       nextOffset: number | null;
       deduped: boolean;
       frameCount: number;
+      /** 读到空页面时说明判定依据，便于复盘区分“没加载”和“本来就没有”。 */
+      emptyReason?: string;
       tabId?: number;
     }
   | { error: string; code: ReadErrorCode | ToolTargetErrorCode | 'unknown'; tabId?: number }
@@ -91,6 +93,7 @@ export const readPageTool: AgentTool<typeof parameters, ReadToolDetails> = {
           nextOffset: result.nextOffset,
           deduped: repeat !== null,
           frameCount: result.frames.length,
+          ...(result.emptyReason ? { emptyReason: result.emptyReason } : {}),
         },
       };
     } catch (error) {

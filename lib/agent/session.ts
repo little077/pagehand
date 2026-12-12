@@ -1,5 +1,5 @@
 import { Agent, type AgentEvent, type AgentMessage } from '@earendil-works/pi-agent-core';
-import type { AssistantMessage, TextContent } from '@earendil-works/pi-ai';
+import type { AssistantMessage, ImageContent, TextContent } from '@earendil-works/pi-ai';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { resolveContextWindow } from '@/lib/config/model-capabilities';
 import { artifactStore } from '@/lib/context/artifact-store';
@@ -46,7 +46,7 @@ import {
   saveCurrentSessionId,
   writeSession,
 } from '@/lib/sessions/store';
-import { ALLOWED_TOOL_NAMES, availableTools } from '@/lib/tools';
+import { ALLOWED_TOOL_NAMES, availableTools, isReadOnlyTool } from '@/lib/tools';
 import { bindInteractionBridge } from '@/lib/tools/bridge';
 import { setImageSupport, setReadScope } from '@/lib/tools/runtime';
 import { extractToolImages } from '@/lib/tools/tool-images';
@@ -59,6 +59,7 @@ import { RuntimeKeepAlive } from './keepalive';
 import { toPiModel } from './model';
 import { evaluateToolGate } from './permission-gate';
 import { SYSTEM_PROMPT } from './prompt';
+import { RepeatGuard } from './repeat-guard';
 import { clearToolTargets, releaseToolTarget } from './tool-targets';
 
 const MAX_TRACE = 100;
@@ -129,6 +130,8 @@ export class AgentSession {
   /** 每次请求前重建上下文、到水位时压缩。 */
   private contextRunner: ContextRunner | null = null;
   private contextSnapshot: ContextSnapshot | null = null;
+  /** 同一轮里重复调用同一工具时的提示与结果省略；每轮清零。 */
+  private repeatGuard: RepeatGuard | null = null;
 
   constructor(emit: (message: BgToUi) => void) {
     this.emit = emit;
@@ -216,6 +219,7 @@ export class AgentSession {
     this.checkpoints = [];
     this.contextRunner = null;
     this.contextSnapshot = null;
+    this.repeatGuard = null;
     this.resetDebugTrace();
     this.budgetRunner?.end();
     this.budgetRunner = null;
@@ -387,6 +391,7 @@ export class AgentSession {
     const config = this.config;
     if (!config) return;
     this.budgetRunner?.end();
+    this.repeatGuard = new RepeatGuard({ isReadOnly: isReadOnlyTool });
     this.budgetRunner = new RunBudgetRunner({
       preset: config.budgetPreset,
       contextWindow: resolveContextWindow({
@@ -551,6 +556,7 @@ export class AgentSession {
     this.checkpoints = Array.isArray(record.checkpoints) ? record.checkpoints : [];
     this.contextRunner = null;
     this.contextSnapshot = null;
+    this.repeatGuard = null;
     this.trace = Array.isArray(record.trace) ? record.trace.slice(-MAX_TRACE) : [];
     // 诊断跟着会话落盘，切回历史会话仍能导出当轮的 zip。
     this.debugTrace = debugModeEnabled()
@@ -652,6 +658,31 @@ export class AgentSession {
   }
 
   /**
+   * 重复调用护栏：同一个工具 + 同样的参数再次出现时，把“这次不会有新内容”直接告诉模型。
+   * 只读工具逐字相同的结果会省略正文，省下的正是这一轮要重发的 token。
+   */
+  private applyRepeatGuard(
+    tool: string,
+    args: unknown,
+    result: { content?: (TextContent | ImageContent)[]; details?: unknown },
+  ): (TextContent | ImageContent)[] | null {
+    const guard = this.repeatGuard;
+    if (!guard || !result.content || result.content.length === 0) return null;
+    const outcome = guard.apply({ tool, args, blocks: result.content });
+    if (outcome.action === 'none') return null;
+    // read_page 自己已经用「与上次读取完全一致」说明过同一次重复，别再说第二遍。
+    const alreadyExplained =
+      (result.details as { deduped?: boolean } | undefined)?.deduped === true;
+    if (outcome.action === 'notice' && alreadyExplained) return null;
+    this.pushTrace(
+      'tool',
+      outcome.action === 'dedupe' ? '重复结果已省略' : '重复调用已提示',
+      `${tool} · 第 ${outcome.repeat} 次相同调用（首次在第 ${outcome.firstStep} 步）`,
+    );
+    return outcome.blocks;
+  }
+
+  /**
    * 预算事件写进诊断包：复盘时能看到「什么时候提示收尾、什么时候被拦」，
    * 不用再从 token 曲线反推。只在 debug 模式存在诊断包时记录。
    */
@@ -747,11 +778,17 @@ export class AgentSession {
       },
       afterToolCall: async (context) => {
         releaseToolTarget(context.toolCall.id);
+        const repeated = this.applyRepeatGuard(context.toolCall.name, context.args, context.result);
         const note = this.budgetRunner?.takeSoftNote();
-        if (!note) return undefined;
-        this.pushTrace('run', '预算即将用尽，提示收尾', note);
-        this.recordBudgetEvent('soft');
-        const content = [...(context.result.content ?? []), { type: 'text' as const, text: note }];
+        if (note) {
+          this.pushTrace('run', '预算即将用尽，提示收尾', note);
+          this.recordBudgetEvent('soft');
+        }
+        if (!repeated && !note) return undefined;
+        const content = [
+          ...(repeated ?? context.result.content ?? []),
+          ...(note ? [{ type: 'text' as const, text: note }] : []),
+        ];
         return {
           content,
           ...(context.result.structuredContent !== undefined

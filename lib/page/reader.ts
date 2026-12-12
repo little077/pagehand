@@ -1,6 +1,7 @@
 // biome-ignore-all lint/performance/useDomNodeTextContent: 读取页面需要渲染后的可见文本；textContent 会把隐藏节点的文字也带进来
 
 import { type Browser, browser } from 'wxt/browser';
+import { describeEmptyPage, type EmptyPageReason, type PageSignals } from './empty-page';
 import { articleToMarkdown, htmlToMarkdown } from './offscreen';
 import { isPdfUrl } from './pdf-detect';
 
@@ -59,6 +60,8 @@ export interface ReadOutcome {
   /** 还有后续内容时，下一次读取应传的 offset；已到末尾为 null。 */
   nextOffset: number | null;
   frames: ChildFrame[];
+  /** 非空表示这次读到的是空页面，值说明判定依据。 */
+  emptyReason?: EmptyPageReason;
 }
 
 export type ReadErrorCode =
@@ -202,6 +205,28 @@ function readDocumentHtml(): Extracted {
 function probeFrame(): { title: string; url: string; chars: number } {
   const text = (document.body?.innerText ?? '').trim();
   return { title: document.title, url: location.href, chars: text.length };
+}
+
+/**
+ * 注入到页面里执行。读到空页面时用来判断原因：还没渲染、整个文档是空的、
+ * 内容在子框架或 shadow DOM 里，还是渲染了但没有可见文字。
+ */
+function probeDocument(): PageSignals {
+  const body = document.body;
+  const root = document.documentElement;
+  const elements = document.querySelectorAll('*');
+  let shadowRoots = 0;
+  for (const element of Array.from(elements)) {
+    if ((element as HTMLElement).shadowRoot) shadowRoots += 1;
+  }
+  return {
+    readyState: document.readyState,
+    textChars: (body?.innerText ?? '').trim().length,
+    elementCount: elements.length,
+    scrollHeight: Math.max(root?.scrollHeight ?? 0, body?.scrollHeight ?? 0),
+    iframeCount: document.querySelectorAll('iframe, frame').length,
+    shadowRoots,
+  };
 }
 
 type InjectionDetails = {
@@ -490,6 +515,26 @@ async function extractArticle(
   return { extracted, content };
 }
 
+function emptySignals(): PageSignals {
+  return {
+    readyState: 'unknown',
+    textChars: 0,
+    elementCount: 0,
+    scrollHeight: 0,
+    iframeCount: 0,
+    shadowRoots: 0,
+  };
+}
+
+/** 探测失败不该让“读到空”这个事实变成一次报错：给一组空信号，按最保守的原因解释。 */
+async function probePageSignals(tabId: number, frameId: number): Promise<PageSignals> {
+  try {
+    return await inject(tabId, frameId, probeDocument, []);
+  } catch {
+    return emptySignals();
+  }
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -543,11 +588,25 @@ export async function readPage(request: ReadRequest): Promise<ReadOutcome> {
     }
   }
 
-  const totalChars = content.length;
   const tail = request.tail === true;
-  const trimmed = sliceReadContent(content, maxLength, clampOffset(request.offset), tail);
   const frames =
     frameId === 0 && extracted.textChars < THIN_TEXT_CHARS ? await listChildFrames(tabId) : [];
+  // 读到空页面时，把「为什么空」和「下一步」写进结果，而不是让模型自己猜。
+  // 只有整页读取才这么解释：带 selector 说明用户点名了某块，交给上层按选择器处理。
+  let emptyReason: EmptyPageReason | undefined;
+  if (extracted.textChars === 0 && selector === null && mode !== 'html') {
+    const verdict = describeEmptyPage({
+      signals: await probePageSignals(tabId, frameId),
+      frameCount: frames.length,
+    });
+    content = verdict.text;
+    emptyReason = verdict.reason;
+  }
+
+  const totalChars = emptyReason ? 0 : content.length;
+  const trimmed = emptyReason
+    ? { content, truncated: false, offset: 0, nextOffset: null }
+    : sliceReadContent(content, maxLength, clampOffset(request.offset), tail);
 
   return {
     tabId,
@@ -563,6 +622,7 @@ export async function readPage(request: ReadRequest): Promise<ReadOutcome> {
     tail,
     nextOffset: trimmed.nextOffset,
     frames,
+    ...(emptyReason ? { emptyReason } : {}),
   };
 }
 

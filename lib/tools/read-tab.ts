@@ -87,6 +87,7 @@ export const readTabTool: AgentTool<typeof parameters, ReadToolDetails> = {
           nextOffset: result.nextOffset,
           deduped: repeat !== null,
           frameCount: result.frames.length,
+          ...(result.emptyReason ? { emptyReason: result.emptyReason } : {}),
           tabId: result.tabId,
         },
       };

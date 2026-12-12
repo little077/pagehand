@@ -30,6 +30,18 @@ export const PAGEHAND_TOOLS: AgentTool[] = [
 
 export const ALLOWED_TOOL_NAMES = new Set(PAGEHAND_TOOLS.map((tool) => tool.name));
 
+/**
+ * 只读判定沿用工具自己的 `replay` 声明：AGENTS 规定只有只读工具才能标 `safe`。
+ * 重复调用护栏据此决定“完全相同的结果能不能省略正文”。
+ */
+const READ_ONLY_TOOL_NAMES = new Set(
+  PAGEHAND_TOOLS.filter((tool) => tool.replay === 'safe').map((tool) => tool.name),
+);
+
+export function isReadOnlyTool(name: string): boolean {
+  return READ_ONLY_TOOL_NAMES.has(name);
+}
+
 /** 纯文本模型看不到截图工具，避免它先选错再收到能力错误。 */
 export function availableTools(supportsImages: boolean): AgentTool[] {
   const tools = supportsImages
