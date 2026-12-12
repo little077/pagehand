@@ -1,4 +1,4 @@
-import { Activity, History, RotateCcw, Settings2 } from 'lucide-react';
+import { Activity, Files, History, RotateCcw, Settings2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { TopTip } from '@/components/ui/top-tip';
 import { cn } from '@/lib/utils';
@@ -8,11 +8,14 @@ interface HeaderProps {
   hasThread: boolean;
   busy?: boolean;
   title?: string;
+  /** 当前会话的产物数量；为 0 时入口不显示角标。 */
+  fileCount?: number;
   /** 首页内容滑到顶栏下方时，顶栏换成可读的纸色背景。 */
   scrolled?: boolean;
   onNewThread: () => void;
   onOpenTrace: () => void;
   onOpenSessions: () => void;
+  onOpenFiles: () => void;
   onOpenSettings: () => void;
 }
 
@@ -45,15 +48,46 @@ function BrandMark({ className }: { className?: string }) {
   );
 }
 
+function FilesButton({
+  count,
+  onClick,
+  className,
+}: {
+  count: number;
+  onClick: () => void;
+  className?: string;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      onClick={onClick}
+      aria-label={`会话文件${count > 0 ? `，${count} 个` : ''}`}
+      className={cn('group relative', className)}
+    >
+      <Files size={14} strokeWidth={1.7} />
+      {count > 0 && (
+        <span className="absolute -right-0.5 -top-0.5 min-w-[12px] rounded-full bg-brand px-1 text-center text-[8px] font-semibold leading-3 text-white">
+          {count > 99 ? '99+' : count}
+        </span>
+      )}
+      <TopTip label="会话文件" desc="抓取和写下的产物，可预览下载" />
+    </Button>
+  );
+}
+
 export function Header({
   connection,
   hasThread,
   busy = false,
   title = '新任务',
+  fileCount = 0,
   scrolled = false,
   onNewThread,
   onOpenTrace,
   onOpenSessions,
+  onOpenFiles,
   onOpenSettings,
 }: HeaderProps) {
   const statusText = busy ? '运行中' : CONNECTION_LABEL[connection];
@@ -102,6 +136,7 @@ export function Header({
         </div>
 
         <div className="flex items-center gap-0.5">
+          <FilesButton count={fileCount} onClick={onOpenFiles} className={iconClass} />
           <Button
             type="button"
             variant="ghost"
@@ -166,6 +201,7 @@ export function Header({
           <RotateCcw size={14} strokeWidth={1.8} />
           <TopTip label="新会话" desc="结束这一轮，重新开始" />
         </Button>
+        <FilesButton count={fileCount} onClick={onOpenFiles} />
         <Button
           type="button"
           variant="ghost"

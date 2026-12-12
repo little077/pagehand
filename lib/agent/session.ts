@@ -50,6 +50,7 @@ import { ALLOWED_TOOL_NAMES, availableTools, isReadOnlyTool } from '@/lib/tools'
 import { bindInteractionBridge } from '@/lib/tools/bridge';
 import { setImageSupport, setReadScope } from '@/lib/tools/runtime';
 import { extractToolImages } from '@/lib/tools/tool-images';
+import { removeSessionFiles } from '@/lib/vfs/store';
 import type { BudgetStopDetail, RunStopInfo } from './budget';
 import { DEFAULT_BUDGET_PRESET, isBudgetPreset, resolveBudgetLimits } from './budget';
 import { RunBudgetRunner } from './budget-runner';
@@ -244,6 +245,8 @@ export class AgentSession {
 
   async deleteSession(id: string): Promise<void> {
     await removeSession(id);
+    // 会话删了，它名下的文件也一起清掉；否则会在抽屉里留下没有归属的产物。
+    await removeSessionFiles(id);
     if (id === this.sessionId) await this.newSession();
     await this.emitSessions();
   }
@@ -274,10 +277,13 @@ export class AgentSession {
 
     const titleSeed = text || `${images.length} 张截图`;
     if (!this.sessionId) {
-      this.sessionId = crypto.randomUUID();
-      setReadScope(this.sessionId);
+      const sessionId = crypto.randomUUID();
+      this.sessionId = sessionId;
+      setReadScope(sessionId);
       this.sessionCreatedAt = Date.now();
       this.title = createSessionTitle(titleSeed);
+      // UI 拿不到这个 ID 就会用 null 去查会话文件，抽屉和角标永远是空的。
+      this.emit({ type: 'session_id', sessionId });
     } else if (!this.title.fromPrompt) {
       this.title = { ...this.title, fromPrompt: createSessionTitle(titleSeed).fromPrompt };
     }
@@ -593,6 +599,12 @@ export class AgentSession {
     });
   }
 
+  /** 写文件类工具执行完，让侧边栏立即重拉列表和角标；不靠用户手动刷新。 */
+  private notifyVfsIfChanged(toolName: string): void {
+    if (toolName !== 'write_file' && toolName !== 'delete_file' && toolName !== 'fetch_url') return;
+    this.emit({ type: 'vfs_changed', sessionId: this.sessionId });
+  }
+
   private resetDebugTrace(): void {
     this.debugTrace = debugModeEnabled() ? createDebugTrace() : null;
     this.currentDebugRun = null;
@@ -780,12 +792,19 @@ export class AgentSession {
           return { block: true, reason: budgetBlock.text, terminate: budgetBlock.terminate };
         }
         return evaluateToolGate(
-          { toolName: toolCall.name, toolCallId: toolCall.id, args, signal },
+          {
+            toolName: toolCall.name,
+            toolCallId: toolCall.id,
+            args,
+            sessionId: this.sessionId,
+            signal,
+          },
           this.bridge,
         );
       },
       afterToolCall: async (context) => {
         releaseToolTarget(context.toolCall.id);
+        this.notifyVfsIfChanged(context.toolCall.name);
         const repeated = this.applyRepeatGuard(context.toolCall.name, context.args, context.result);
         const note = this.budgetRunner?.takeSoftNote();
         if (note) {

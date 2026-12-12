@@ -10,6 +10,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### 新增 / Added
 
+- 新增会话文件与「文件」抽屉：Agent 抓取的网页/文件、写下的文本都按会话存在这台电脑的浏览器里；顶栏入口可以预览前 2000 字、下载、删除，角标显示当前会话文件数，「其他会话」折叠后展开才查。删除会话时它名下的文件一起清掉。
+
+- Added per-session files and a Files drawer: pages and files the agent fetches, plus text it writes, are stored locally per session. The header entry previews the first 2000 characters and offers download and delete; a badge shows the current session's file count and other sessions stay collapsed until opened. Deleting a session also removes its files.
+
+- 新增 `fetch_url` / `read_file` / `list_files` / `write_file` / `delete_file` 五个工具：`fetch_url` 只发 GET、不带 cookie，流式读取并限制体积；`read_file` 支持分段与关键词查找；`write_file` 只写文本、同名整体覆盖；`delete_file` 不可撤销。写操作都接入了权限门禁：新文件不打扰，覆盖和删除会先确认，且不提供长期授权。
+
+- Added five tools — `fetch_url`, `read_file`, `list_files`, `write_file` and `delete_file`. `fetch_url` sends GET only, omits cookies, streams the body and enforces a size cap; `read_file` supports ranged reads and keyword search; `write_file` writes text and replaces the whole file; `delete_file` is irreversible. All writes go through the permission gate: new files do not interrupt, overwriting and deleting ask first, and neither offers a permanent grant.
+
 - 新增 `web_search` 工具：需要外部资料时由模型自己在后台标签页里搜索，返回标题、链接和摘要；只给候选入口，正文仍要打开页面再读。设置页可以选默认引擎（Bing / 百度），主引擎被拦截或返回空结果时自动降级到另一个；搜索词会发给你选择的搜索引擎。
 
 - Added the `web_search` tool: when the model needs outside material it searches in a background tab and returns titles, links and snippets. Results are entry points only — the page still has to be opened and read. Settings let you pick the default engine (Bing / Baidu), and a blocked or empty result falls back to the other engine. Queries are sent to the engine you choose.

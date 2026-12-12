@@ -29,6 +29,7 @@ describe('产品能力文案', () => {
         onNewThread: () => {},
         onOpenTrace: () => {},
         onOpenSessions: () => {},
+        onOpenFiles: () => {},
         onOpenSettings: () => {},
       }),
     );

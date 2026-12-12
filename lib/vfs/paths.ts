@@ -157,6 +157,33 @@ export function extensionForMime(mime: string): string {
   return 'bin';
 }
 
+/** 写文件时按扩展名给默认 MIME；认不出就按纯文本存，不猜成二进制。 */
+const EXTENSION_MIMES: Record<string, string> = {
+  md: 'text/markdown',
+  markdown: 'text/markdown',
+  txt: 'text/plain',
+  text: 'text/plain',
+  json: 'application/json',
+  csv: 'text/csv',
+  tsv: 'text/tab-separated-values',
+  html: 'text/html',
+  htm: 'text/html',
+  xml: 'application/xml',
+  yaml: 'text/yaml',
+  yml: 'text/yaml',
+  log: 'text/plain',
+  css: 'text/css',
+  js: 'text/javascript',
+  ts: 'text/typescript',
+};
+
+export function mimeForPath(path: string): string {
+  const name = basename(path);
+  const dot = name.lastIndexOf('.');
+  if (dot <= 0) return 'text/plain';
+  return EXTENSION_MIMES[name.slice(dot + 1).toLowerCase()] ?? 'text/plain';
+}
+
 export function isTextualMime(mime: string): boolean {
   const normalized = mime.split(';')[0]?.trim().toLowerCase() ?? '';
   if (!normalized) return false;

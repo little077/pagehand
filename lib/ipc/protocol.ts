@@ -260,6 +260,21 @@ export interface SessionSnapshot {
   context?: ContextSnapshot | null;
 }
 
+/** 产物抽屉里的单个文件；只给 UI 展示，不含内容。 */
+export interface VfsFileView {
+  path: string;
+  mime: string;
+  bytes: number;
+  updatedAt: number;
+}
+
+/** 其他会话的文件分组；展开“其他会话”时才请求。 */
+export interface VfsSessionView {
+  sessionId: string;
+  title: string;
+  files: VfsFileView[];
+}
+
 export type UiToBg =
   | { type: 'hello' }
   | { type: 'send'; text: string; images?: ImageAttachment[] }
@@ -275,6 +290,10 @@ export type UiToBg =
   | { type: 'delete_session'; id: string }
   | { type: 'list_grants' }
   | { type: 'revoke_grant'; origin: string; toolName: string }
+  | { type: 'list_vfs'; sessionId: string | null; withOthers?: boolean }
+  | { type: 'preview_vfs'; sessionId: string; path: string }
+  | { type: 'download_vfs'; sessionId: string; path: string }
+  | { type: 'delete_vfs'; sessionId: string; path: string }
   | { type: 'load_ui_settings' }
   | { type: 'save_ui_settings'; settings: UiSettings }
   | { type: 'clear_local_data' }
@@ -344,7 +363,17 @@ export type BgToUi =
       debugTrace: DebugTrace | null;
       context: ContextSnapshot | null;
     }
+  /** 首条任务才创建会话 ID；创建后立即同步，否则 UI 会用 null 去查文件。 */
+  | { type: 'session_id'; sessionId: string | null }
+  /** 会话文件发生变化（写入 / 删除 / 抓取落盘），UI 据此刷新列表与角标。 */
+  | { type: 'vfs_changed'; sessionId: string | null }
   | { type: 'sessions'; sessions: SessionSummary[] }
+  | { type: 'vfs_files'; sessionId: string | null; files: VfsFileView[]; others?: VfsSessionView[] }
+  | { type: 'vfs_preview'; sessionId: string; path: string; text: string; truncated: boolean }
+  | { type: 'vfs_preview_error'; sessionId: string; path: string; message: string }
+  | { type: 'vfs_download'; name: string; mime: string; base64: string }
+  | { type: 'vfs_download_error'; message: string }
+  | { type: 'vfs_deleted'; sessionId: string; path: string; ok: boolean; message?: string }
   | { type: 'grants'; grants: GrantKey[] }
   | { type: 'ui_settings'; settings: UiSettings }
   | { type: 'local_data_cleared' }

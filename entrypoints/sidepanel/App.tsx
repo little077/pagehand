@@ -22,12 +22,15 @@ import {
   type ProviderConfig,
   type TraceEntry,
   type UiToBg,
+  type VfsFileView,
+  type VfsSessionView,
 } from '@/lib/ipc/protocol';
 import type { SessionSummary } from '@/lib/sessions/record';
 import { cn } from '@/lib/utils';
 import { Composer } from './components/Composer';
 import { DebugNotch } from './components/DebugNotch';
 import { DebugView } from './components/DebugView';
+import { FilesSheet, fileKey, type VfsPreview } from './components/FilesSheet';
 import { Header } from './components/Header';
 import { Home } from './components/Home';
 import type { InteractionCardProps } from './components/InteractionCard';
@@ -38,6 +41,7 @@ import { SessionsSheet } from './components/SessionsSheet';
 import { SettingsPage } from './components/SettingsPage';
 import { Toast } from './components/Toast';
 import { TraceSheet } from './components/TraceSheet';
+import { downloadBase64 } from './lib/download';
 import { useStickToBottom } from './useStickToBottom';
 
 type Connection = 'connecting' | 'ready' | 'lost';
@@ -70,6 +74,12 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [traceOpen, setTraceOpen] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
+  const [filesOpen, setFilesOpen] = useState(false);
+  const [files, setFiles] = useState<VfsFileView[]>([]);
+  const [otherFiles, setOtherFiles] = useState<VfsSessionView[] | null>(null);
+  const [filesLoading, setFilesLoading] = useState(false);
+  const [othersLoading, setOthersLoading] = useState(false);
+  const [preview, setPreview] = useState<VfsPreview | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -258,6 +268,10 @@ export default function App() {
           setConnection('ready');
           reconnectAttemptRef.current = 0;
           cancelReconnect();
+          portRef.current?.postMessage({
+            type: 'list_vfs',
+            sessionId: message.sessionId,
+          } satisfies UiToBg);
           return;
         case 'config':
           setConfig(message.config);
@@ -391,11 +405,73 @@ export default function App() {
           setBudget(null);
           setContext(message.context ?? null);
           setSessionId(message.sessionId);
+          setPreview(null);
+          setOtherFiles(null);
+          setFiles([]);
+          portRef.current?.postMessage({
+            type: 'list_vfs',
+            sessionId: message.sessionId,
+          } satisfies UiToBg);
+          return;
+        case 'session_id':
+          setSessionId(message.sessionId);
+          portRef.current?.postMessage({
+            type: 'list_vfs',
+            sessionId: message.sessionId,
+          } satisfies UiToBg);
+          return;
+        case 'vfs_changed':
+          portRef.current?.postMessage({
+            type: 'list_vfs',
+            sessionId: message.sessionId,
+          } satisfies UiToBg);
           return;
         case 'sessions':
           setSessions(message.sessions);
           setSessionsLoading(false);
           return;
+        case 'vfs_files':
+          setFiles(message.files);
+          setFilesLoading(false);
+          if (message.others) {
+            setOtherFiles(message.others);
+            setOthersLoading(false);
+          }
+          return;
+        case 'vfs_preview':
+          setPreview({
+            key: fileKey(message.sessionId, message.path),
+            path: message.path,
+            text: message.text,
+            truncated: message.truncated,
+          });
+          return;
+        case 'vfs_preview_error':
+          setPreview({
+            key: fileKey(message.sessionId, message.path),
+            path: message.path,
+            text: '',
+            truncated: false,
+            error: message.message,
+          });
+          return;
+        case 'vfs_download':
+          downloadBase64(message.name, message.mime, message.base64);
+          setToast(`已下载 ${message.name}`);
+          return;
+        case 'vfs_download_error':
+          setToast(`下载失败：${message.message}`);
+          return;
+        case 'vfs_deleted': {
+          setFilesLoading(true);
+          portRef.current?.postMessage({
+            type: 'list_vfs',
+            sessionId: message.sessionId,
+            withOthers: true,
+          } satisfies UiToBg);
+          setToast(message.ok ? '文件已删除' : (message.message ?? '删除失败'));
+          return;
+        }
         case 'grants':
           setGrants(message.grants);
           return;
@@ -573,6 +649,44 @@ export default function App() {
     port.postMessage({ type: 'list_sessions' } satisfies UiToBg);
   }
 
+  function openFiles() {
+    setFilesOpen(true);
+    setPreview(null);
+    const port = portRef.current;
+    if (!port) {
+      setFilesLoading(false);
+      setToast('后台连接已断开，正在自动重连。');
+      return;
+    }
+    setFilesLoading(true);
+    port.postMessage({ type: 'list_vfs', sessionId } satisfies UiToBg);
+  }
+
+  function loadOtherFiles() {
+    const port = portRef.current;
+    if (!port) return;
+    setOthersLoading(true);
+    port.postMessage({ type: 'list_vfs', sessionId, withOthers: true } satisfies UiToBg);
+  }
+
+  function previewFile(id: string, path: string) {
+    const key = fileKey(id, path);
+    if (preview?.key === key) {
+      setPreview(null);
+      return;
+    }
+    setPreview({ key, path, text: '', truncated: false, loading: true });
+    portRef.current?.postMessage({ type: 'preview_vfs', sessionId: id, path } satisfies UiToBg);
+  }
+
+  function downloadFile(id: string, path: string) {
+    portRef.current?.postMessage({ type: 'download_vfs', sessionId: id, path } satisfies UiToBg);
+  }
+
+  function deleteFile(id: string, path: string) {
+    portRef.current?.postMessage({ type: 'delete_vfs', sessionId: id, path } satisfies UiToBg);
+  }
+
   function openSession(id: string) {
     portRef.current?.postMessage({ type: 'open_session', id } satisfies UiToBg);
     setSessionsOpen(false);
@@ -647,10 +761,12 @@ export default function App() {
         hasThread={hasThread}
         busy={busy}
         title={threadTitle}
+        fileCount={files.length}
         scrolled={!hasThread && homeScrolled}
         onNewThread={newThread}
         onOpenTrace={() => setTraceOpen(true)}
         onOpenSessions={openSessions}
+        onOpenFiles={openFiles}
         onOpenSettings={openSettings}
       />
 
@@ -744,6 +860,20 @@ export default function App() {
         onOpen={openSession}
         onRename={renameSession}
         onDelete={deleteSession}
+      />
+      <FilesSheet
+        open={filesOpen}
+        currentId={sessionId}
+        files={files}
+        others={otherFiles}
+        loading={filesLoading}
+        othersLoading={othersLoading}
+        preview={preview}
+        onClose={() => setFilesOpen(false)}
+        onLoadOthers={loadOtherFiles}
+        onPreview={previewFile}
+        onDownload={downloadFile}
+        onDelete={deleteFile}
       />
       {settingsOpen && (
         <div className="fixed inset-0 z-40 bg-app">

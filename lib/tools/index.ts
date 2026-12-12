@@ -1,6 +1,7 @@
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import { askUserTool } from './ask-user';
 import { collectTool } from './collect';
+import { deleteFileTool } from './delete-file';
 import { fetchUrlTool } from './fetch-url';
 import { inspectTool } from './inspect';
 import { interactTool } from './interact';
@@ -16,6 +17,7 @@ import { screenshotTool } from './screenshot';
 import { tabTool } from './tab';
 import { webSearchTool } from './web-search';
 import { withResultBudget } from './with-result-budget';
+import { writeFileTool } from './write-file';
 
 export const PAGEHAND_TOOLS: AgentTool[] = [
   readPageTool,
@@ -32,6 +34,8 @@ export const PAGEHAND_TOOLS: AgentTool[] = [
   fetchUrlTool,
   readFileTool,
   listFilesTool,
+  writeFileTool,
+  deleteFileTool,
   askUserTool,
   readArtifactTool,
 ];

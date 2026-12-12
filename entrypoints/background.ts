@@ -7,8 +7,53 @@ import { debugEnvConfig } from '@/lib/config/debug-env';
 import { fetchOpenAIModels } from '@/lib/config/models';
 import { loadConfig, saveConfig } from '@/lib/config/storage';
 import { loadUiSettings, saveUiSettings } from '@/lib/config/ui-settings';
-import { type BgToUi, PORT_NAME, type UiToBg } from '@/lib/ipc/protocol';
+import { type BgToUi, PORT_NAME, type UiToBg, type VfsSessionView } from '@/lib/ipc/protocol';
 import { clearAllSessions, listSessions } from '@/lib/sessions/store';
+import { basename } from '@/lib/vfs/paths';
+import {
+  listFiles,
+  readBinaryFile,
+  readTextFile,
+  readTextRange,
+  removeFile,
+  statFile,
+} from '@/lib/vfs/store';
+
+const PREVIEW_CHARS = 2_000;
+const OTHERS_SESSION_LIMIT = 10;
+const OTHERS_FILE_LIMIT = 20;
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let index = 0; index < bytes.length; index += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize));
+  }
+  return btoa(binary);
+}
+
+/** 其他会话只在用户展开时查；每个会话最多带 20 个文件，避免一次扫全库。 */
+async function collectOtherSessions(currentId: string | null): Promise<VfsSessionView[]> {
+  const summaries = await listSessions();
+  const groups: VfsSessionView[] = [];
+  for (const summary of summaries) {
+    if (summary.id === currentId) continue;
+    if (groups.length >= OTHERS_SESSION_LIMIT) break;
+    const files = await listFiles(summary.id, { limit: OTHERS_FILE_LIMIT });
+    if (files.length === 0) continue;
+    groups.push({
+      sessionId: summary.id,
+      title: summary.title,
+      files: files.map((file) => ({
+        path: file.path,
+        mime: file.mime,
+        bytes: file.bytes,
+        updatedAt: file.updatedAt,
+      })),
+    });
+  }
+  return groups;
+}
 
 export default defineBackground(() => {
   let port: Browser.runtime.Port | null = null;
@@ -123,6 +168,133 @@ export default defineBackground(() => {
           type: 'grants',
           grants: parseGrantKeys(await loadGrants()),
         } satisfies BgToUi);
+        return;
+      }
+      case 'list_vfs': {
+        try {
+          const files = message.sessionId
+            ? (await listFiles(message.sessionId, { limit: 200 })).map((file) => ({
+                path: file.path,
+                mime: file.mime,
+                bytes: file.bytes,
+                updatedAt: file.updatedAt,
+              }))
+            : [];
+          const others = message.withOthers
+            ? await collectOtherSessions(message.sessionId)
+            : undefined;
+          port?.postMessage({
+            type: 'vfs_files',
+            sessionId: message.sessionId,
+            files,
+            ...(others ? { others } : {}),
+          } satisfies BgToUi);
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          port?.postMessage({
+            type: 'error',
+            message: `读取会话文件失败：${detail}`,
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'preview_vfs': {
+        try {
+          const range = await readTextRange(message.sessionId, message.path, 0, PREVIEW_CHARS);
+          if (!range) {
+            port?.postMessage({
+              type: 'vfs_preview_error',
+              sessionId: message.sessionId,
+              path: message.path,
+              message: '这个文件已经不在了，可能刚被删除。',
+            } satisfies BgToUi);
+            return;
+          }
+          port?.postMessage({
+            type: 'vfs_preview',
+            sessionId: message.sessionId,
+            path: message.path,
+            text: range.text,
+            truncated: range.hasMore,
+          } satisfies BgToUi);
+        } catch (error) {
+          port?.postMessage({
+            type: 'vfs_preview_error',
+            sessionId: message.sessionId,
+            path: message.path,
+            message: error instanceof Error ? error.message : String(error),
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'download_vfs': {
+        try {
+          const info = await statFile(message.sessionId, message.path);
+          if (!info) {
+            port?.postMessage({
+              type: 'vfs_download_error',
+              message: '这个文件已经不在了，可能刚被删除。',
+            } satisfies BgToUi);
+            return;
+          }
+          if (info.kind === 'binary') {
+            const binary = await readBinaryFile(message.sessionId, message.path);
+            if (!binary) {
+              port?.postMessage({
+                type: 'vfs_download_error',
+                message: '这个文件已经不在了，可能刚被删除。',
+              } satisfies BgToUi);
+              return;
+            }
+            port?.postMessage({
+              type: 'vfs_download',
+              name: basename(message.path),
+              mime: info.mime,
+              base64: binary.data,
+            } satisfies BgToUi);
+            return;
+          }
+          const text = await readTextFile(message.sessionId, message.path);
+          if (!text) {
+            port?.postMessage({
+              type: 'vfs_download_error',
+              message: '这个文件已经不在了，可能刚被删除。',
+            } satisfies BgToUi);
+            return;
+          }
+          port?.postMessage({
+            type: 'vfs_download',
+            name: basename(message.path),
+            mime: info.mime,
+            base64: bytesToBase64(new TextEncoder().encode(text.text)),
+          } satisfies BgToUi);
+        } catch (error) {
+          port?.postMessage({
+            type: 'vfs_download_error',
+            message: error instanceof Error ? error.message : String(error),
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'delete_vfs': {
+        try {
+          const removed = await removeFile(message.sessionId, message.path);
+          port?.postMessage({
+            type: 'vfs_deleted',
+            sessionId: message.sessionId,
+            path: message.path,
+            ok: removed,
+            ...(removed ? {} : { message: '这个文件已经不在了。' }),
+          } satisfies BgToUi);
+        } catch (error) {
+          port?.postMessage({
+            type: 'vfs_deleted',
+            sessionId: message.sessionId,
+            path: message.path,
+            ok: false,
+            message: error instanceof Error ? error.message : String(error),
+          } satisfies BgToUi);
+        }
         return;
       }
       case 'load_ui_settings': {

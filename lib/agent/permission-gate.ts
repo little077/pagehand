@@ -1,6 +1,8 @@
 import type { BeforeToolCallResult } from '@earendil-works/pi-agent-core';
 import { type Browser, browser } from 'wxt/browser';
 import type { InteractAction } from '@/lib/page/interact';
+import { normalizeVfsPath } from '@/lib/vfs/paths';
+import { statFile } from '@/lib/vfs/store';
 import { isMutatingAction } from './action-safety';
 import { addGrant, type GrantKey, isGranted, loadGrants, originOfUrl } from './grants';
 import type { InteractionBridge } from './interactions';
@@ -24,7 +26,7 @@ export interface GateResolution {
 
 export interface ToolGate {
   toolName: string;
-  resolve(args: unknown): Promise<GateResolution>;
+  resolve(args: unknown, sessionId?: string | null): Promise<GateResolution>;
 }
 
 const EMPTY_RESOLUTION: GateResolution = { requirement: null, target: null };
@@ -155,12 +157,84 @@ const tabGate: ToolGate = {
   },
 };
 
-export const TOOL_GATES: ToolGate[] = [readTabGate, interactGate, pdfGate, tabGate];
+function bytesLabel(bytes: number): string {
+  if (bytes < 1024) return `${bytes} 字节`;
+  const kb = bytes / 1024;
+  return kb < 1024 ? `${kb.toFixed(1)} KB` : `${(kb / 1024).toFixed(1)} MB`;
+}
+
+/**
+ * 写新文件不打扰——它在会话沙箱里，用户随时能在「文件」抽屉里看见并删除。
+ * 只有覆盖已有文件才确认：那会丢掉旧内容，而且不能自动回滚。
+ */
+const vfsWriteGate: ToolGate = {
+  toolName: 'write_file',
+  async resolve(args, sessionId) {
+    const rawPath = (args as { path?: unknown }).path;
+    if (!sessionId || typeof rawPath !== 'string') return EMPTY_RESOLUTION;
+
+    let path: string;
+    try {
+      path = normalizeVfsPath(rawPath);
+    } catch {
+      return EMPTY_RESOLUTION;
+    }
+    const existing = await statFile(sessionId, path);
+    if (!existing) return EMPTY_RESOLUTION;
+
+    return {
+      requirement: {
+        title: `要覆盖「${path}」吗？`,
+        reason: `这个文件已经有内容（${bytesLabel(existing.bytes)}）。写入会整体替换，旧内容不会自动保留；换一个路径就不会覆盖。`,
+        grant: null,
+      },
+      target: null,
+    };
+  },
+};
+
+/** 删除不可撤销，每次都问；文件不存在时不弹，让工具自己返回“没有这个文件”。 */
+const vfsDeleteGate: ToolGate = {
+  toolName: 'delete_file',
+  async resolve(args, sessionId) {
+    const rawPath = (args as { path?: unknown }).path;
+    if (!sessionId || typeof rawPath !== 'string') return EMPTY_RESOLUTION;
+
+    let path: string;
+    try {
+      path = normalizeVfsPath(rawPath);
+    } catch {
+      return EMPTY_RESOLUTION;
+    }
+    const existing = await statFile(sessionId, path);
+    if (!existing) return EMPTY_RESOLUTION;
+
+    return {
+      requirement: {
+        title: `要删除「${path}」吗？`,
+        reason: `删除后这个文件（${bytesLabel(existing.bytes)}）不能恢复，也不能再 read_file。`,
+        grant: null,
+      },
+      target: null,
+    };
+  },
+};
+
+export const TOOL_GATES: ToolGate[] = [
+  readTabGate,
+  interactGate,
+  pdfGate,
+  tabGate,
+  vfsWriteGate,
+  vfsDeleteGate,
+];
 
 export interface GateCheckInput {
   toolName: string;
   toolCallId: string;
   args: unknown;
+  /** 文件类门禁要判断目标是否已存在；页面类门禁用不到。 */
+  sessionId?: string | null;
   signal?: AbortSignal;
 }
 
@@ -171,7 +245,7 @@ export async function evaluateToolGate(
   const gate = TOOL_GATES.find((candidate) => candidate.toolName === input.toolName);
   if (!gate) return undefined;
 
-  const { requirement, target } = await gate.resolve(input.args);
+  const { requirement, target } = await gate.resolve(input.args, input.sessionId ?? null);
   if (target) authorizeToolTarget(input.toolCallId, input.toolName, target);
   if (!requirement) return undefined;
 
