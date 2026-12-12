@@ -1,11 +1,13 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { ChatItem } from '@/lib/ipc/protocol';
 import { cn } from '@/lib/utils';
 import { resolveFileToken } from '@/lib/vfs/link';
 import { parseVfsUri } from '@/lib/vfs/paths';
+import { remarkFileLinks } from '../lib/file-links';
 import { FileLink } from './FileLink';
+import { MessageActions } from './MessageActions';
 
 type AssistantItem = Extract<ChatItem, { kind: 'assistant' }>;
 
@@ -46,8 +48,16 @@ export function TypingDots() {
 
 export function AssistantBubble({ item, files, sessionId }: AssistantBubbleProps) {
   const empty = item.text.trim().length === 0;
+  const bodyRef = useRef<HTMLDivElement>(null);
 
-  // 模型写不写链接都行：正文里的 `files/x.md` 只要对得上会话里真实存在的文件，就渲染成链接。
+  // 普通复制取渲染后的正文：markdown 里的 `**` `#` 不应该跟着粘出去。
+  const getPlainText = useCallback(() => {
+    // biome-ignore lint/performance/useDomNodeTextContent: 复制要保留段落换行，textContent 会把相邻块粘成一行。
+    const rendered = bodyRef.current?.innerText;
+    return rendered?.trim() ? rendered : item.text;
+  }, [item.text]);
+
+  // 链接节点走白名单解析：`[名](vfs://…)`、外部链接各自处理；正文和反引号里的路径由 remarkPlugins 先换成链接。
   const linkOf = useCallback(
     (raw: string): { sessionId: string; path: string } | null => {
       const uri = parseVfsUri(raw);
@@ -56,6 +66,12 @@ export function AssistantBubble({ item, files, sessionId }: AssistantBubbleProps
       const path = resolveFileToken(raw, files ?? []);
       return path ? { sessionId, path } : null;
     },
+    [files, sessionId],
+  );
+
+  // 正文里写成普通文本、加粗或表格的路径，在 AST 层统一换成链接，不用模型配合。
+  const remarkPlugins = useMemo(
+    () => [remarkGfm, remarkFileLinks({ files: files ?? [], sessionId: sessionId ?? null })],
     [files, sessionId],
   );
 
@@ -76,14 +92,6 @@ export function AssistantBubble({ item, files, sessionId }: AssistantBubbleProps
           </a>
         );
       },
-      code: ({ className, children }) => {
-        const text = typeof children === 'string' ? children : null;
-        if (!className && text) {
-          const target = linkOf(text);
-          if (target) return <FileLink sessionId={target.sessionId} path={target.path} />;
-        }
-        return <code className={className}>{children}</code>;
-      },
     }),
     [linkOf],
   );
@@ -91,16 +99,16 @@ export function AssistantBubble({ item, files, sessionId }: AssistantBubbleProps
   return (
     <div
       className={cn(
-        'ph-rise min-w-0',
+        'ph-rise group/msg min-w-0',
         item.status === 'error' && 'rounded-[10px] bg-danger/[0.04] px-3 py-2.5',
       )}
     >
       {empty && item.status === 'streaming' ? (
         <TypingDots />
       ) : (
-        <div className="ph-markdown">
+        <div className="ph-markdown" ref={bodyRef}>
           <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
+            remarkPlugins={remarkPlugins}
             components={components}
             urlTransform={transformUrl}
           >
@@ -110,6 +118,7 @@ export function AssistantBubble({ item, files, sessionId }: AssistantBubbleProps
         </div>
       )}
       {item.error && <p className="mt-2 text-[10px] leading-relaxed text-danger">{item.error}</p>}
+      {!empty && <MessageActions align="start" getPlainText={getPlainText} markdown={item.text} />}
     </div>
   );
 }

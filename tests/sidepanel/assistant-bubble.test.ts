@@ -49,6 +49,40 @@ describe('回答里的文件链接', () => {
     expect(html).toContain('chrome-extension://test/vfs.html#/s/s-2/files/');
   });
 
+  it('加粗的路径也变成链接', () => {
+    const html = render('结果存到 **files/攻略.md**。');
+    expect(html).toContain('ph-file-link');
+    expect(html).toContain('title="打开 files/攻略.md"');
+    expect(html).toContain('<strong>');
+  });
+
+  it('正文里夹在句子中间的路径变成链接', () => {
+    const html = render('先看 files/攻略.md，再看别的。');
+    expect(html).toContain('ph-file-link');
+    expect(html).toContain('，再看别的。');
+  });
+
+  it('表格单元格里的路径变成链接', () => {
+    const html = render('| 交付物 |\n| --- |\n| files/攻略.md |');
+    expect(html).toContain('ph-file-link');
+    expect(html).toContain('<td>');
+  });
+
+  it('代码块里的路径保持原样', () => {
+    expect(render('```\nfiles/攻略.md\n```')).not.toContain('ph-file-link');
+  });
+
+  it('已有链接的文字不重复包装', () => {
+    const html = render('[files/攻略.md](https://example.com/a)');
+    expect(html).toContain('href="https://example.com/a"');
+    expect(html).not.toContain('ph-file-link');
+  });
+
+  it('对不上真实文件的文本不变成链接', () => {
+    expect(render('结果存到 **files/missing.md**。')).not.toContain('ph-file-link');
+    expect(render('正文里的 read_file 是工具名')).not.toContain('ph-file-link');
+  });
+
   it('外部链接仍然是普通外链', () => {
     const html = render('[官网](https://example.com/a)');
     expect(html).toContain('href="https://example.com/a"');
