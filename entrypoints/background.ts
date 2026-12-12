@@ -18,6 +18,7 @@ import {
   removeFile,
   statFile,
 } from '@/lib/vfs/store';
+import { isDeliverableFile } from '@/lib/vfs/types';
 
 const PREVIEW_CHARS = 2_000;
 const OTHERS_SESSION_LIMIT = 10;
@@ -32,14 +33,17 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-/** 其他会话只在用户展开时查；每个会话最多带 20 个文件，避免一次扫全库。 */
+/** 其他会话只在用户展开时查；每个会话最多带 20 个成果，避免一次扫全库。 */
 async function collectOtherSessions(currentId: string | null): Promise<VfsSessionView[]> {
   const summaries = await listSessions();
   const groups: VfsSessionView[] = [];
   for (const summary of summaries) {
     if (summary.id === currentId) continue;
     if (groups.length >= OTHERS_SESSION_LIMIT) break;
-    const files = await listFiles(summary.id, { limit: OTHERS_FILE_LIMIT });
+    // 只看成果：抓取原文属于工作文件，翻别人的会话时更不该出现。
+    const files = (await listFiles(summary.id, { limit: OTHERS_FILE_LIMIT })).filter(
+      isDeliverableFile,
+    );
     if (files.length === 0) continue;
     groups.push({
       sessionId: summary.id,
@@ -49,10 +53,25 @@ async function collectOtherSessions(currentId: string | null): Promise<VfsSessio
         mime: file.mime,
         bytes: file.bytes,
         updatedAt: file.updatedAt,
+        source: file.source,
       })),
     });
   }
   return groups;
+}
+
+/**
+ * 清理工作文件：只删 cache/ 下的东西，files/ 的成果一律保留。
+ * listFiles 单次上限 200 条，按批循环（最多 5 批）直到没有可删的。
+ */
+async function clearWorkFiles(sessionId: string): Promise<void> {
+  for (let round = 0; round < 5; round += 1) {
+    const work = (await listFiles(sessionId, { limit: 200 })).filter(
+      (file) => !isDeliverableFile(file),
+    );
+    if (work.length === 0) return;
+    for (const file of work) await removeFile(sessionId, file.path);
+  }
 }
 
 export default defineBackground(() => {
@@ -178,6 +197,7 @@ export default defineBackground(() => {
                 mime: file.mime,
                 bytes: file.bytes,
                 updatedAt: file.updatedAt,
+                source: file.source,
               }))
             : [];
           const others = message.withOthers
@@ -251,6 +271,21 @@ export default defineBackground(() => {
             sessionId: message.sessionId,
             path: message.path,
             message: error instanceof Error ? error.message : String(error),
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'clear_vfs_work': {
+        try {
+          await clearWorkFiles(message.sessionId);
+          port?.postMessage({
+            type: 'vfs_changed',
+            sessionId: message.sessionId,
+          } satisfies BgToUi);
+        } catch (error) {
+          port?.postMessage({
+            type: 'error',
+            message: `清理工作文件失败：${error instanceof Error ? error.message : String(error)}`,
           } satisfies BgToUi);
         }
         return;

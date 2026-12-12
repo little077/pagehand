@@ -1,3 +1,5 @@
+import { isDeliverablePath } from './paths';
+
 /** 文件从哪来；只用于 UI 展示和排查，不参与权限判断。 */
 export type VfsSource = 'fetch' | 'model' | 'tool' | 'upload';
 
@@ -61,4 +63,13 @@ export function toFileInfo(entry: VfsEntry): VfsFileInfo {
     createdAt: entry.createdAt,
     updatedAt: entry.updatedAt,
   };
+}
+
+/**
+ * 是不是交付物：在 `files/` 下、并且不是抓取来的。
+ * 抓取内容一律算工作材料——这样历史会话里那些当年被存进 `files/` 的网页，
+ * 也会按新规则归到工作文件，不需要搬动数据、也不会让旧句柄失效。
+ */
+export function isDeliverableFile(file: { path: string; source?: VfsSource }): boolean {
+  return file.source !== 'fetch' && isDeliverablePath(file.path);
 }

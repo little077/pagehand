@@ -5,6 +5,7 @@ import { type ExportFormat, exportFormats } from '@/lib/export/plan';
 import type { VfsFileView, VfsSessionView } from '@/lib/ipc/protocol';
 import { formatRelativeTime } from '@/lib/sessions/record';
 import { isTextualMime } from '@/lib/vfs/paths';
+import { isDeliverableFile } from '@/lib/vfs/types';
 
 const EXPORT_ACTIONS: Record<ExportFormat, { label: string; hint: string }> = {
   xlsx: { label: 'Excel', hint: '把文件里的表格导出为 Excel' },
@@ -35,6 +36,7 @@ interface FilesSheetProps {
   onDownload: (sessionId: string, path: string) => void;
   onExport: (sessionId: string, path: string, format: ExportFormat) => void;
   onDelete: (sessionId: string, path: string) => void;
+  onClearWork: (sessionId: string) => void;
 }
 
 export function fileKey(sessionId: string, path: string): string {
@@ -202,16 +204,21 @@ export function FilesSheet({
   onDownload,
   onExport,
   onDelete,
+  onClearWork,
 }: FilesSheetProps) {
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
   const [othersOpen, setOthersOpen] = useState(false);
   const [expandedSession, setExpandedSession] = useState<string | null>(null);
+  const [workOpen, setWorkOpen] = useState(false);
+  const [clearConfirming, setClearConfirming] = useState(false);
 
   useEffect(() => {
     if (!open) {
       setConfirmKey(null);
       setOthersOpen(false);
       setExpandedSession(null);
+      setWorkOpen(false);
+      setClearConfirming(false);
     }
   }, [open]);
 
@@ -228,6 +235,9 @@ export function FilesSheet({
 
   const now = Date.now();
   const otherCount = others?.reduce((sum, group) => sum + group.files.length, 0) ?? 0;
+  // 成果和抓取原文分两层：用户要的东西在 files/，机器自己用的在 cache/。
+  const deliverables = files.filter(isDeliverableFile);
+  const workFiles = files.filter((file) => !isDeliverableFile(file));
 
   function toggleOthers() {
     const next = !othersOpen;
@@ -258,6 +268,9 @@ export function FilesSheet({
             <p className="mt-1 text-[10px] leading-relaxed text-ink-soft">
               这一轮抓取和写下的产物，存在这台电脑的浏览器里；按会话分开，不会混在一起。
             </p>
+            <p className="mt-1 text-[9.5px] leading-relaxed text-ink-faint">
+              「成果」是交付给你的东西；抓回来的原文放在「工作文件」里，默认收起。
+            </p>
           </div>
           <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="关闭文件列表">
             <X size={16} />
@@ -277,25 +290,106 @@ export function FilesSheet({
         ) : (
           <>
             <p className="mb-1.5 px-0.5 text-[9.5px] font-semibold text-ink-soft">
-              当前会话 · {files.length} 个
+              成果 · {deliverables.length} 个
             </p>
-            <ul className="space-y-2">
-              {files.map((file) => (
-                <FileRow
-                  key={file.path}
-                  sessionId={currentId ?? ''}
-                  file={file}
-                  now={now}
-                  preview={preview}
-                  confirming={confirmKey === fileKey(currentId ?? '', file.path)}
-                  onPreview={onPreview}
-                  onDownload={onDownload}
-                  onExport={onExport}
-                  onDelete={onDelete}
-                  onAskDelete={setConfirmKey}
-                />
-              ))}
-            </ul>
+            {deliverables.length === 0 ? (
+              <p className="rounded-xl bg-app px-3 py-4 text-center text-[10px] leading-relaxed text-ink-faint">
+                还没有成果。抓回来的原文在下面的「工作文件」里，整理成结论后才会写到这里。
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {deliverables.map((file) => (
+                  <FileRow
+                    key={file.path}
+                    sessionId={currentId ?? ''}
+                    file={file}
+                    now={now}
+                    preview={preview}
+                    confirming={confirmKey === fileKey(currentId ?? '', file.path)}
+                    onPreview={onPreview}
+                    onDownload={onDownload}
+                    onExport={onExport}
+                    onDelete={onDelete}
+                    onAskDelete={setConfirmKey}
+                  />
+                ))}
+              </ul>
+            )}
+
+            {workFiles.length > 0 && (
+              <div className="mt-2">
+                <Button
+                  variant="ghost"
+                  onClick={() => setWorkOpen(!workOpen)}
+                  className="h-8 w-full justify-start gap-1.5 px-1 text-[10.5px] text-ink-soft"
+                  aria-expanded={workOpen}
+                >
+                  {workOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                  工作文件
+                  <span className="text-ink-faint">
+                    （{workFiles.length} 个 · 抓取原文和中间产物）
+                  </span>
+                </Button>
+
+                {workOpen && (
+                  <>
+                    <ul className="mt-1 space-y-2">
+                      {workFiles.map((file) => (
+                        <FileRow
+                          key={file.path}
+                          sessionId={currentId ?? ''}
+                          file={file}
+                          now={now}
+                          preview={preview}
+                          confirming={confirmKey === fileKey(currentId ?? '', file.path)}
+                          onPreview={onPreview}
+                          onDownload={onDownload}
+                          onExport={onExport}
+                          onDelete={onDelete}
+                          onAskDelete={setConfirmKey}
+                        />
+                      ))}
+                    </ul>
+
+                    {clearConfirming ? (
+                      <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.05] px-2.5 py-1.5">
+                        <span className="text-[10px] text-danger">只删工作文件，成果不受影响</span>
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            className="h-7 rounded-md px-2 text-[10px]"
+                            onClick={() => {
+                              setClearConfirming(false);
+                              onClearWork(currentId ?? '');
+                            }}
+                          >
+                            确认清理
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-[10px]"
+                            onClick={() => setClearConfirming(false)}
+                          >
+                            取消
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="mt-2 h-7 w-full rounded-md text-[10px]"
+                        onClick={() => setClearConfirming(true)}
+                      >
+                        清理工作文件
+                      </Button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </>
         )}
 

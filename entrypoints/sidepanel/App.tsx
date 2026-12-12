@@ -27,6 +27,7 @@ import {
 } from '@/lib/ipc/protocol';
 import type { SessionSummary } from '@/lib/sessions/record';
 import { cn } from '@/lib/utils';
+import { isDeliverableFile } from '@/lib/vfs/types';
 import { Composer } from './components/Composer';
 import { DebugNotch } from './components/DebugNotch';
 import { DebugView } from './components/DebugView';
@@ -719,6 +720,15 @@ export default function App() {
     port.postMessage({ type: 'read_vfs_text', sessionId: id, path } satisfies UiToBg);
   }
 
+  function clearWorkFiles(id: string) {
+    const port = portRef.current;
+    if (!port) {
+      setToast('后台连接已断开，正在自动重连。');
+      return;
+    }
+    port.postMessage({ type: 'clear_vfs_work', sessionId: id } satisfies UiToBg);
+  }
+
   function deleteFile(id: string, path: string) {
     portRef.current?.postMessage({ type: 'delete_vfs', sessionId: id, path } satisfies UiToBg);
   }
@@ -789,6 +799,8 @@ export default function App() {
       .trim() ?? '';
   const threadTitle = firstUserText ? [...firstUserText].slice(0, 20).join('') : '新任务';
   const hasThread = items.length > 0;
+  // 角标只数成果：抓取原文属于工作文件，不该让用户以为产出了那么多东西。
+  const deliverableCount = files.filter(isDeliverableFile).length;
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-app text-ink">
@@ -797,7 +809,7 @@ export default function App() {
         hasThread={hasThread}
         busy={busy}
         title={threadTitle}
-        fileCount={files.length}
+        fileCount={deliverableCount}
         scrolled={!hasThread && homeScrolled}
         onNewThread={newThread}
         onOpenTrace={() => setTraceOpen(true)}
@@ -911,6 +923,7 @@ export default function App() {
         onDownload={downloadFile}
         onExport={exportFile}
         onDelete={deleteFile}
+        onClearWork={clearWorkFiles}
       />
       {settingsOpen && (
         <div className="fixed inset-0 z-40 bg-app">

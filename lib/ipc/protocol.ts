@@ -266,6 +266,8 @@ export interface VfsFileView {
   mime: string;
   bytes: number;
   updatedAt: number;
+  /** 文件来源；UI 据此把抓取内容算作工作文件，而不是成果。 */
+  source?: 'fetch' | 'model' | 'tool' | 'upload';
 }
 
 /** 其他会话的文件分组；展开“其他会话”时才请求。 */
@@ -293,6 +295,7 @@ export type UiToBg =
   | { type: 'list_vfs'; sessionId: string | null; withOthers?: boolean }
   | { type: 'preview_vfs'; sessionId: string; path: string }
   | { type: 'read_vfs_text'; sessionId: string; path: string }
+  | { type: 'clear_vfs_work'; sessionId: string }
   | { type: 'download_vfs'; sessionId: string; path: string }
   | { type: 'delete_vfs'; sessionId: string; path: string }
   | { type: 'load_ui_settings' }

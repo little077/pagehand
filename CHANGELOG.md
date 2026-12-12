@@ -43,6 +43,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### 变更 / Changed
 
+- 文件分成「成果」和「工作文件」两层：`files/` 是交付给你的东西，抽屉默认展示、角标只数它；`fetch_url` 抓来的原文固定落在 `cache/`，在抽屉里折叠，可以一键清理（只删工作文件，成果不受影响）。历史会话里已经混在 `files/` 的抓取文件不会自动搬家。
+- Files now split into deliverables and working files: `files/` holds what the agent delivers and is what the drawer shows and the badge counts; material pulled by `fetch_url` always lands in `cache/`, which stays collapsed in the drawer and can be cleared in one step without touching deliverables. Fetched files that older sessions already put under `files/` are not moved automatically.
+
+- 抓取网页时先转成 Markdown 正文再存（正文抽不出来时退回整页转换），不再把原始 HTML 顶着 `.md` 后缀存下来；转换不可用就老实存 `.html`，正文少于 200 字会提示改用 `tab` + `read_page`。
+- Fetched pages are converted to Markdown before being saved, falling back to whole-page conversion and then to raw `.html`; the result says so when conversion was not available, and pages with under 200 characters of text point the model at `tab` + `read_page` instead.
+
 - 连续 5 次读到逐字相同的只读结果时直接停止本轮，停止原因记为「连续没有进展」，不再一路重试到预算耗尽；写操作不受影响（连续点「加载更多」是正常用法）。
 
 - The run now stops after five identical read-only results in a row, reported as “no progress”, instead of retrying until the budget runs out. Write actions are unaffected, since clicking “load more” repeatedly is legitimate.

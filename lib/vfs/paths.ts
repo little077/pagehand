@@ -10,6 +10,20 @@
 export const VFS_MAX_PATH_LENGTH = 400;
 export const VFS_MAX_SEGMENT_LENGTH = 120;
 
+/**
+ * 两个命名空间按「给谁看」分开，而不是按内容类型：
+ * - `files/` 交付物：用户要的东西，抽屉默认展示，角标只数它；
+ * - `cache/` 工作文件：抓取原文、中间产物，机器自己要用的，抽屉里折叠。
+ * 抓取工具固定写 cache，模型改不了目录，避免工作材料和成果混在一起。
+ */
+export const DELIVERABLE_DIR = 'files';
+export const WORK_DIR = 'cache';
+
+export function isDeliverablePath(path: string): boolean {
+  const normalized = path.replace(/^\/+/, '');
+  return normalized === DELIVERABLE_DIR || normalized.startsWith(`${DELIVERABLE_DIR}/`);
+}
+
 export class VfsPathError extends Error {
   readonly code: 'empty' | 'traversal' | 'invalid' | 'too_long';
 

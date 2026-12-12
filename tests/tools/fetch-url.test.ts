@@ -1,8 +1,18 @@
 import 'fake-indexeddb/auto';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchUrlTool } from '@/lib/tools/fetch-url';
 import { setReadScope } from '@/lib/tools/runtime';
 import { listFiles, readTextFile } from '@/lib/vfs/store';
+
+const converters = vi.hoisted(() => ({
+  article: vi.fn<(html: string, url: string) => Promise<string | null>>(),
+  whole: vi.fn<(html: string, url?: string) => Promise<string | null>>(),
+}));
+
+vi.mock('@/lib/page/offscreen', () => ({
+  articleToMarkdown: converters.article,
+  htmlToMarkdown: converters.whole,
+}));
 
 function mockResponse(
   body: Uint8Array,
@@ -35,6 +45,13 @@ function stubFetch(response: Response | (() => Promise<Response>)) {
   return fn;
 }
 
+beforeEach(() => {
+  converters.article.mockReset();
+  converters.article.mockResolvedValue(null);
+  converters.whole.mockReset();
+  converters.whole.mockResolvedValue(null);
+});
+
 afterEach(() => {
   vi.unstubAllGlobals();
   setReadScope(null);
@@ -54,10 +71,11 @@ describe('fetch_url', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('抓文本时落盘并只回预览', async () => {
-    setReadScope('fetch-session');
+  it('网页转成正文存到工作文件区，不回原始 HTML', async () => {
+    setReadScope('fetch-html');
+    converters.article.mockResolvedValue('# 季度报告\n\n本季度收入增长百分之十二。');
     stubFetch(
-      mockResponse(new TextEncoder().encode('<html><body>季度报告</body></html>'), {
+      mockResponse(new TextEncoder().encode('<html><body><p>季度报告</p></body></html>'), {
         headers: { 'content-type': 'text/html; charset=utf-8' },
       }),
     );
@@ -70,19 +88,61 @@ describe('fetch_url', () => {
 
     expect(result.isError).toBeUndefined();
     expect(result.details).toMatchObject({
-      path: 'files/downloads/report.html',
-      mime: 'text/html',
+      path: 'cache/fetch/report.md',
+      mime: 'text/markdown',
       kind: 'text',
+      converted: true,
       status: 200,
     });
-    const saved = await readTextFile('fetch-session', 'files/downloads/report.html');
-    expect(saved?.text).toContain('季度报告');
-    expect(result.content[0]).toMatchObject({ type: 'text' });
-    expect((result.content[0] as { text: string }).text).toContain('【预览】');
+    const saved = await readTextFile('fetch-html', 'cache/fetch/report.md');
+    expect(saved?.text).toContain('本季度收入增长百分之十二');
+    const text = (result.content[0] as { text: string }).text;
+    expect(text).toContain('已转成 Markdown');
+    expect(text).toContain('工作文件');
+    expect(text).toContain('【预览】');
   });
 
-  it('dest 带扩展名时当成完整文件名，没有扩展名时当目录', async () => {
-    setReadScope('fetch-dest');
+  it('转换不可用时原样存 HTML，扩展名跟着实际内容走', async () => {
+    setReadScope('fetch-raw');
+    stubFetch(
+      mockResponse(new TextEncoder().encode('<html><body>季度报告</body></html>'), {
+        headers: { 'content-type': 'text/html' },
+      }),
+    );
+
+    const result = await fetchUrlTool.execute(
+      'call-3',
+      { url: 'https://example.com/report.html' },
+      undefined,
+    );
+
+    expect(result.details).toMatchObject({
+      path: 'cache/fetch/report.html',
+      mime: 'text/html',
+      converted: false,
+    });
+    expect((result.content[0] as { text: string }).text).toContain('原始 HTML');
+  });
+
+  it('模型指定 files/ 也只会落到工作文件区，成果区不被污染', async () => {
+    setReadScope('fetch-namespace');
+    stubFetch(
+      mockResponse(new TextEncoder().encode('# 摘要'), {
+        headers: { 'content-type': 'text/markdown' },
+      }),
+    );
+
+    const result = await fetchUrlTool.execute(
+      'call-4',
+      { url: 'https://example.com/raw', name: 'files/大兴安岭素材.md' },
+      undefined,
+    );
+
+    expect(result.details).toMatchObject({ path: 'cache/fetch/大兴安岭素材.md' });
+  });
+
+  it('name 没有扩展名时补上内容的扩展名', async () => {
+    setReadScope('fetch-name');
     stubFetch(
       mockResponse(new TextEncoder().encode('# 摘要'), {
         headers: { 'content-type': 'text/markdown' },
@@ -90,49 +150,47 @@ describe('fetch_url', () => {
     );
 
     await fetchUrlTool.execute(
-      'call-3',
-      { url: 'https://example.com/raw', dest: 'files/brief.md' },
-      undefined,
-    );
-    await fetchUrlTool.execute(
-      'call-4',
-      { url: 'https://example.com/raw2', dest: 'files/inbox' },
+      'call-5',
+      { url: 'https://example.com/raw2', name: 'inbox' },
       undefined,
     );
 
-    const paths = (await listFiles('fetch-dest')).map((file) => file.path);
-    expect(paths).toContain('files/brief.md');
-    expect(paths.some((path) => /^files\/inbox\/download-\d+\.md$/.test(path))).toBe(true);
+    const paths = (await listFiles('fetch-name')).map((file) => file.path);
+    expect(paths).toEqual(['cache/fetch/inbox.md']);
   });
 
   it('二进制文件保存成功，但明确说明读不出正文', async () => {
     setReadScope('fetch-binary');
     stubFetch(
-      mockResponse(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+      mockResponse(new Uint8Array([0x89, 0x4e, 0x47]), {
         headers: { 'content-type': 'image/png' },
       }),
     );
 
     const result = await fetchUrlTool.execute(
-      'call-5',
+      'call-6',
       { url: 'https://example.com/logo.png' },
       undefined,
     );
 
-    expect(result.details).toMatchObject({ kind: 'binary', mime: 'image/png' });
+    expect(result.details).toMatchObject({
+      kind: 'binary',
+      mime: 'image/png',
+      path: 'cache/fetch/logo.png',
+    });
     expect((result.content[0] as { text: string }).text).toContain('二进制');
   });
 
   it('非 http(s) 地址、HTTP 错误、体积超限都给出可行动的失败', async () => {
     setReadScope('fetch-errors');
 
-    const invalid = await fetchUrlTool.execute('call-6', { url: 'file:///etc/passwd' }, undefined);
+    const invalid = await fetchUrlTool.execute('call-7', { url: 'file:///etc/passwd' }, undefined);
     expect(invalid.isError).toBe(true);
     expect(invalid.details).toMatchObject({ code: 'invalid_url' });
 
     stubFetch(mockResponse(new Uint8Array(), { status: 404 }));
     const missing = await fetchUrlTool.execute(
-      'call-7',
+      'call-8',
       { url: 'https://example.com/missing' },
       undefined,
     );
@@ -145,7 +203,7 @@ describe('fetch_url', () => {
       }),
     );
     const tooLarge = await fetchUrlTool.execute(
-      'call-8',
+      'call-9',
       { url: 'https://example.com/huge.pdf' },
       undefined,
     );
@@ -161,7 +219,7 @@ describe('fetch_url', () => {
     });
 
     const result = await fetchUrlTool.execute(
-      'call-9',
+      'call-10',
       { url: 'https://example.com/blocked' },
       undefined,
     );
