@@ -5,11 +5,13 @@ import type { Editor } from '@tiptap/core';
 import Placeholder from '@tiptap/extension-placeholder';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { ArrowUp, Camera, Settings2, Square } from 'lucide-react';
+import { ArrowUp, Camera, Loader2, Mic, MicOff, Settings2, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { TopTip } from '@/components/ui/top-tip';
 import type { ContextSnapshot } from '@/lib/context/types';
 import type { CaptureResult, ImageAttachment } from '@/lib/ipc/protocol';
 import { attachmentIdFor } from '@/lib/sessions/attachments';
+import { needsSeparator } from '@/lib/speech/transcript';
 import { cn } from '@/lib/utils';
 import {
   applyResolvedDrafts,
@@ -33,6 +35,7 @@ import {
 } from '../editor/image-drafts';
 import { PagehandImageNode } from '../editor/image-node';
 import { ImagePreviewProvider } from '../editor/image-preview';
+import { type SpeechFailure, useSpeechRecognition } from '../useSpeechRecognition';
 import { ContextMeter } from './ContextMeter';
 
 interface ComposerProps {
@@ -48,6 +51,47 @@ interface ComposerProps {
 }
 
 const EMPTY_STATS: ImageDocStats = { count: 0, preparing: 0, error: 0, bytes: 0 };
+
+// 语音失败 → 简体中文内联提示。区分「可自行补救的授权提示」和「硬错误」，并给出
+// 可操作的去处；tone 决定颜色（warning 不吓人，danger 才是真出错）。
+interface SpeechNotice {
+  text: string;
+  tone: 'warning' | 'danger';
+}
+
+function speechFailureText(failure: SpeechFailure): SpeechNotice {
+  switch (failure) {
+    case 'permission-needed':
+      return {
+        text: '侧边栏里弹不出麦克风授权，已为你打开一个授权页：在那一页点「允许」，再回到这里点一次麦克风即可。',
+        tone: 'warning',
+      };
+    case 'dismissed':
+      return {
+        text: '浏览器把麦克风授权忽略了：再点一次麦克风；一直没反应就点地址栏右侧的麦克风图标选「允许」。',
+        tone: 'warning',
+      };
+    case 'not-allowed':
+    case 'denied':
+      return {
+        text: '麦克风权限被阻止了：点地址栏右侧（或扩展图标）的麦克风图标改成「允许」，再点麦克风。',
+        tone: 'danger',
+      };
+    case 'unsupported':
+      return { text: '当前浏览器不支持语音输入。', tone: 'danger' };
+    case 'device-error':
+    case 'audio-capture':
+      return { text: '没有可用的麦克风，或被其他程序占用。', tone: 'danger' };
+    case 'no-speech':
+      return { text: '没听到声音，再点一次说点什么。', tone: 'warning' };
+    case 'network':
+      return { text: '云端识别失败，检查网络后再试。', tone: 'warning' };
+    case 'language-unavailable':
+      return { text: '当前语言暂不支持本地识别。', tone: 'danger' };
+    case 'unknown':
+      return { text: '语音输入出错了，请重试。', tone: 'danger' };
+  }
+}
 
 export function Composer({
   busy,
@@ -73,6 +117,31 @@ export function Composer({
   const draftsRef = useRef(new Map<string, { file: File; blobUrl: string }>());
   const resolvedRef = useRef(new Map<string, Partial<ImageDraftAttrs>>());
   const restoringRef = useRef(false);
+  const [speechError, setSpeechError] = useState<SpeechNotice | null>(null);
+
+  // 把一段识别文本追加到文档末尾。直接走 view.dispatch 而非 tiptap 命令链：
+  // busy 时编辑器被锁（isEditable=false），命令链会静默拒绝，而我们要保证已落定的
+  // 语音不会因锁被吞掉。按当前文档末尾字符决定是否补分隔空格（CJK 不补）。
+  function insertDictation(text: string) {
+    const current = editorRef.current;
+    if (!current || current.isDestroyed || !text) return;
+    const size = current.state.doc.content.size;
+    const tail =
+      size > 0 ? current.state.doc.textBetween(Math.max(0, size - 1), size, '\n', ' ') : '';
+    const tr = current.state.tr.insertText((needsSeparator(tail, text) ? ' ' : '') + text, size);
+    current.view.dispatch(tr.scrollIntoView());
+  }
+
+  const speech = useSpeechRecognition({
+    onCommit: insertDictation,
+    onError: (failure) => setSpeechError(speechFailureText(failure)),
+  });
+  const speechActive = speech.active;
+
+  // 生成中或截图时编辑器被锁、且不该并发听写，主动结束录音，按钮同步禁用。
+  useEffect(() => {
+    if (busy || capturing) speech.stop();
+  }, [busy, capturing, speech.stop]);
 
   placeholderRef.current = busy
     ? '正在生成，可点击右侧停止…'
@@ -406,6 +475,16 @@ export function Composer({
               当前模型是纯文本，图片不会发给模型。请先移除图片，或在设置里切换支持图片的模型。
             </p>
           )}
+          {speechError && (
+            <p
+              className={cn(
+                'pb-1 text-[9.5px] leading-relaxed',
+                speechError.tone === 'warning' ? 'text-warning' : 'text-danger',
+              )}
+            >
+              {speechError.text}
+            </p>
+          )}
 
           <ImagePreviewProvider>
             <EditorContent
@@ -413,10 +492,26 @@ export function Composer({
               className="composer-editor flex min-h-0 flex-1 flex-col"
             />
           </ImagePreviewProvider>
+
+          {/* 未定稿：实时中间结果，灰色不可选；说完定稿会并入上面的正文，这里随即清空。 */}
+          {speech.state === 'listening' && speech.partial && (
+            <p className="pointer-events-none max-h-[3.5em] select-none overflow-hidden text-[12px] leading-relaxed text-ink-faint">
+              {speech.partial}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-none items-center gap-2 px-3.5 pb-2.5 pt-1">
-          {!configured ? (
+          {speechActive ? (
+            <span className="mr-auto inline-flex min-w-0 items-center gap-1.5 text-[9.5px] text-brand">
+              <span className="size-1.5 flex-shrink-0 animate-pulse rounded-full bg-brand" />
+              <span className="truncate">
+                {speech.state === 'preparing'
+                  ? '首次使用，正在准备离线识别（稍候自动开始）…'
+                  : '聆听中，说完自动上屏…'}
+              </span>
+            </span>
+          ) : !configured ? (
             <button
               type="button"
               onClick={onOpenSettings}
@@ -430,6 +525,36 @@ export function Composer({
               Enter 发送 · Shift + Enter 换行
               {stats.count > 0 ? ` · ${stats.count}/${MAX_ATTACHMENTS} 张图片` : ''}
             </span>
+          )}
+
+          {speech.supported && !busy && !capturing && (
+            <button
+              type="button"
+              onClick={() => {
+                setSpeechError(null);
+                speech.toggle();
+              }}
+              aria-label={speechActive ? '停止语音输入' : '语音输入'}
+              className={cn(
+                'group relative flex size-[26px] flex-shrink-0 items-center justify-center rounded-full transition',
+                speechActive
+                  ? 'bg-danger/10 text-danger hover:bg-danger/15'
+                  : 'text-ink-soft hover:bg-ink/[0.045] hover:text-ink',
+              )}
+            >
+              {speech.state === 'preparing' ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : speech.state === 'listening' ? (
+                <MicOff size={13} />
+              ) : (
+                <Mic size={13} />
+              )}
+              <TopTip
+                label={speechActive ? '停止语音输入' : '语音输入'}
+                desc={speechActive ? '识别结果会直接写进输入框' : '说话转文字，说完点一下停止'}
+                side="top"
+              />
+            </button>
           )}
 
           <ContextMeter context={context} busy={busy} onCompact={onCompact} />
