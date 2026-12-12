@@ -120,7 +120,7 @@ describe('运行块头部文案', () => {
     ]);
 
     expect(run.status).toBe('done');
-    expect(describeRun(run)).toBe('已执行 2 个工具 · 2.4 万 token · 7 秒');
+    expect(describeRun(run)).toBe('已执行 2 个工具 · 24K token · 7 秒');
   });
 
   it('纯问答完成也带 token 和耗时', () => {
@@ -136,7 +136,7 @@ describe('运行块头部文案', () => {
     ]);
 
     expect(run.status).toBe('done');
-    expect(describeRun(run)).toBe('已完成 · 1.2 万 token · 3 秒');
+    expect(describeRun(run)).toBe('已完成 · 12K token · 3 秒');
   });
 
   it('卡住停下时说明停在第几步', () => {
