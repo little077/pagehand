@@ -15,6 +15,7 @@ import { readSelectionTool } from './read-selection';
 import { readTabTool } from './read-tab';
 import { screenshotTool } from './screenshot';
 import { tabTool } from './tab';
+import { todoTool } from './todo';
 import { webSearchTool } from './web-search';
 import { withResultBudget } from './with-result-budget';
 import { writeFileTool } from './write-file';
@@ -36,6 +37,7 @@ export const PAGEHAND_TOOLS: AgentTool[] = [
   listFilesTool,
   writeFileTool,
   deleteFileTool,
+  todoTool,
   askUserTool,
   readArtifactTool,
 ];

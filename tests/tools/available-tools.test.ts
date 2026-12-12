@@ -15,6 +15,7 @@ describe('工具能力门控', () => {
     expect(names).toContain('fetch_url');
     expect(names).toContain('read_file');
     expect(names).toContain('list_files');
+    expect(names).toContain('todo');
   });
 
   it('视觉模型能看到 screenshot', () => {

@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### 新增 / Added
 
+- 新增 `todo` 工具与会话级任务清单：用户一次交代多件事、或步骤可拆（三步以上）时，模型先建一份最多 8 条的扁平清单，每完成一步就更新；清单独立于上下文压缩，跟着会话落盘，侧边栏重连也不丢。输入框上方有一条可折叠的进度条（`任务 2/5 · 当前项`），点开能看全部条目的完成状态。清单只在还有未完成项时注入下一轮，全部完成就不再占上下文。
+- Added the `todo` tool and a session-level task list: when the user hands over several things at once, or the work splits into three or more steps, the model first writes a flat list of at most eight items and updates it as each step finishes. The list lives outside context compaction, is saved with the session, and survives a side panel reconnect. A collapsible progress row above the composer (`2/5 · current item`) expands into every item with its state. The list is only injected into the next turn while something is still open, so a finished list stops costing tokens.
+
 - `pdf` 工具多一种来源：除了标签页，也能读会话文件里的 PDF（`path` 参数，如 `files/uploads/合同.pdf`）。离屏文档直接解析文件字节，不再走网络下载；`info` 先给页数和目录，`read` 用 `page_range` 只取需要的页。文件不是 PDF、是文本、或不存在时会明确说下一步该用哪个工具，而不是一句「读不了」。
 - Added a second source to the `pdf` tool: besides tabs it can read PDFs stored in session files through the new `path` argument (e.g. `files/uploads/contract.pdf`). The offscreen document parses the stored bytes directly, without a network fetch; `info` returns the page count and outline and `read` takes only the requested `page_range`. A missing file, a text file or a non-PDF now names the tool to use next instead of a bare failure.
 

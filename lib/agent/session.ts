@@ -30,6 +30,7 @@ import type {
   InteractionItem,
   ProviderConfig,
   SessionSnapshot,
+  TaskItem,
   TraceEntry,
   TraceKind,
   UserFileRef,
@@ -54,6 +55,7 @@ import {
 import { ALLOWED_TOOL_NAMES, availableTools, isReadOnlyTool } from '@/lib/tools';
 import { bindInteractionBridge } from '@/lib/tools/bridge';
 import { setImageSupport, setReadScope } from '@/lib/tools/runtime';
+import { getTasks, normalizeTasks, renderTasksForPrompt, setTasks } from '@/lib/tools/task-board';
 import { extractToolImages } from '@/lib/tools/tool-images';
 import { joinPath, sanitizeFilename } from '@/lib/vfs/paths';
 import { putBinaryFile, putTextFile, removeSessionFiles } from '@/lib/vfs/store';
@@ -118,6 +120,8 @@ export class AgentSession {
   private sessionId: string | null = null;
   private sessionCreatedAt = 0;
   private title: SessionTitle = createSessionTitle();
+  /** 会话级任务清单；跟着会话落盘，压缩也不会动它。 */
+  private tasks: TaskItem[] = [];
   /** 从 IndexedDB 恢复、但还没回填给 Agent 的上下文。 */
   private restoredMessages: unknown[] | null = null;
   /** 落盘串行执行，避免一次长任务里并发写同一条记录。 */
@@ -166,6 +170,7 @@ export class AgentSession {
       title: this.title,
       budget: this.budgetRunner ? this.budgetRunner.snapshot() : null,
       context: this.contextSnapshot,
+      tasks: this.tasks,
     };
   }
 
@@ -238,6 +243,8 @@ export class AgentSession {
     this.seq = 0;
     this.streamingId = null;
     this.restoredMessages = null;
+    this.tasks = [];
+    setTasks([]);
     this.syncKeepAlive();
     await saveCurrentSessionId(null);
     this.emitSessionSwitched();
@@ -357,6 +364,8 @@ export class AgentSession {
       promptParts.push(`[用户附上了 ${images.length} 张截图，请结合图片回答。]`);
     }
     if (storedFiles.length > 0) promptParts.push(this.describeUserFiles(storedFiles));
+    const taskHint = renderTasksForPrompt(this.tasks);
+    if (taskHint) promptParts.push(taskHint);
     const promptText = promptParts.filter(Boolean).join('\n\n');
     if (userArtifact) {
       this.pushTrace('run', '用户消息过长，已外置原文', `${text.length} 字`);
@@ -691,6 +700,8 @@ export class AgentSession {
     this.items = repaired.items;
     this.restoredMessages = repaired.messages;
     this.checkpoints = Array.isArray(record.checkpoints) ? record.checkpoints : [];
+    this.tasks = normalizeTasks(record.tasks);
+    setTasks(this.tasks);
     this.contextRunner = null;
     this.contextSnapshot = null;
     this.repeatGuard = null;
@@ -727,6 +738,7 @@ export class AgentSession {
       trace: this.trace,
       debugTrace: this.debugTrace,
       context: this.contextRunner?.snapshot() ?? null,
+      tasks: this.tasks,
     });
   }
 
@@ -734,6 +746,17 @@ export class AgentSession {
   private notifyVfsIfChanged(toolName: string): void {
     if (toolName !== 'write_file' && toolName !== 'delete_file' && toolName !== 'fetch_url') return;
     this.emit({ type: 'vfs_changed', sessionId: this.sessionId });
+  }
+
+  /**
+   * todo 只在工具里改内存清单；UI 的进度和落盘必须在这里跟上，
+   * 否则刷新侧边栏就退回上一次的清单。
+   */
+  private syncTasksIfChanged(toolName: string): void {
+    if (toolName !== 'todo') return;
+    this.tasks = getTasks();
+    this.emit({ type: 'tasks', tasks: this.tasks });
+    this.schedulePersist();
   }
 
   private resetDebugTrace(): void {
@@ -883,6 +906,7 @@ export class AgentSession {
       trace: structuredClone(this.trace),
       debugTrace: this.debugTrace ? structuredClone(this.debugTrace) : null,
       checkpoints: structuredClone(this.checkpoints),
+      tasks: structuredClone(this.tasks),
     };
   }
 
@@ -938,6 +962,7 @@ export class AgentSession {
       afterToolCall: async (context) => {
         releaseToolTarget(context.toolCall.id);
         this.notifyVfsIfChanged(context.toolCall.name);
+        this.syncTasksIfChanged(context.toolCall.name);
         const repeated = this.applyRepeatGuard(context.toolCall.name, context.args, context.result);
         const note = this.budgetRunner?.takeSoftNote();
         if (note) {

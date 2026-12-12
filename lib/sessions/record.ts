@@ -1,5 +1,5 @@
 import type { ContextCheckpoint } from '@/lib/context/types';
-import type { ChatItem, DebugTrace, TraceEntry } from '@/lib/ipc/protocol';
+import type { ChatItem, DebugTrace, TaskItem, TraceEntry } from '@/lib/ipc/protocol';
 
 /** 默认标题取首条用户消息的前多少个字符（按码点切，emoji 不会被切坏）。 */
 export const PROMPT_TITLE_MAX_CHARS = 20;
@@ -39,6 +39,8 @@ export interface SessionRecord {
   debugTrace?: DebugTrace | null;
   /** 上下文压缩检查点；旧记录没有这个字段时按空数组处理。 */
   checkpoints?: ContextCheckpoint[];
+  /** 会话级任务清单；旧记录没有这个字段时按空清单处理。 */
+  tasks?: TaskItem[];
 }
 
 export interface SessionSummary {

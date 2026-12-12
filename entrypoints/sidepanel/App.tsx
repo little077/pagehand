@@ -22,6 +22,7 @@ import {
   type InteractionItem,
   PORT_NAME,
   type ProviderConfig,
+  type TaskItem,
   type TraceEntry,
   type UiToBg,
   type VfsFileView,
@@ -42,6 +43,7 @@ import { PendingDeck } from './components/PendingDeck';
 import { ScrollToLatestButton } from './components/ScrollToLatestButton';
 import { SessionsSheet } from './components/SessionsSheet';
 import { SettingsPage } from './components/SettingsPage';
+import { TaskBoard } from './components/TaskBoard';
 import { Toast } from './components/Toast';
 import { TraceSheet } from './components/TraceSheet';
 import type { ExportInput } from './lib/export';
@@ -95,6 +97,7 @@ export default function App() {
   const [uiSettings, setUiSettings] = useState<UiSettings | null>(null);
   const [budget, setBudget] = useState<BudgetSnapshot | null>(null);
   const [context, setContext] = useState<ContextSnapshot | null>(null);
+  const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [homeScrolled, setHomeScrolled] = useState(false);
 
   const portRef = useRef<Browser.runtime.Port | null>(null);
@@ -271,6 +274,7 @@ export default function App() {
           setBudget(message.budget ?? null);
           setContext(message.context ?? null);
           setSessionId(message.sessionId);
+          setTasks(message.tasks ?? []);
           setConnection('ready');
           reconnectAttemptRef.current = 0;
           cancelReconnect();
@@ -292,6 +296,7 @@ export default function App() {
               id: message.id,
               text: message.text,
               ...(message.attachments ? { attachments: message.attachments } : {}),
+              ...(message.files ? { files: message.files } : {}),
             },
           ]);
           return;
@@ -387,6 +392,9 @@ export default function App() {
         case 'context':
           setContext(message.snapshot);
           return;
+        case 'tasks':
+          setTasks(message.tasks);
+          return;
         case 'context_checkpoint':
           setItems((previous) => [...previous, message.item]);
           return;
@@ -411,6 +419,7 @@ export default function App() {
           setBudget(null);
           setContext(message.context ?? null);
           setSessionId(message.sessionId);
+          setTasks(message.tasks ?? []);
           setPreview(null);
           setOtherFiles(null);
           setFiles([]);
@@ -892,6 +901,7 @@ export default function App() {
         )}
       >
         <PendingDeck items={pendingInteractions} onRespond={respondInteraction} />
+        <TaskBoard tasks={tasks} />
         <Composer
           busy={busy && pendingInteractions.length === 0}
           configured={Boolean(config)}

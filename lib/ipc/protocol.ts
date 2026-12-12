@@ -72,6 +72,14 @@ export interface UserFileRef {
   pages?: number;
 }
 
+export type TaskStatus = 'pending' | 'in_progress' | 'completed';
+
+/** 会话级任务清单的一项；扁平结构，不做层级和优先级。 */
+export interface TaskItem {
+  text: string;
+  status: TaskStatus;
+}
+
 export type ChatItem =
   | {
       kind: 'user';
@@ -280,6 +288,8 @@ export interface SessionSnapshot {
   budget?: BudgetSnapshot | null;
   /** 本轮实际发给模型的上下文占比与分段。 */
   context?: ContextSnapshot | null;
+  /** 会话级任务清单；侧边栏重连时用它恢复进度条。 */
+  tasks?: TaskItem[];
 }
 
 /** 产物抽屉里的单个文件；只给 UI 展示，不含内容。 */
@@ -371,6 +381,7 @@ export type BgToUi =
   | { type: 'debug_trace'; trace: DebugTrace }
   | { type: 'budget'; snapshot: BudgetSnapshot }
   | { type: 'context'; snapshot: ContextSnapshot | null }
+  | { type: 'tasks'; tasks: TaskItem[] }
   | { type: 'context_checkpoint'; item: ContextDividerItem }
   | { type: 'run_end'; userId: string; info: RunStopInfo }
   | { type: 'busy'; value: boolean }
@@ -389,6 +400,7 @@ export type BgToUi =
       trace: TraceEntry[];
       debugTrace: DebugTrace | null;
       context: ContextSnapshot | null;
+      tasks?: TaskItem[];
     }
   /** 首条任务才创建会话 ID；创建后立即同步，否则 UI 会用 null 去查文件。 */
   | { type: 'session_id'; sessionId: string | null }
