@@ -1,5 +1,6 @@
 import { Activity, History, RotateCcw, Settings2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { TopTip } from '@/components/ui/top-tip';
 import { cn } from '@/lib/utils';
 
 interface HeaderProps {
@@ -106,33 +107,33 @@ export function Header({
             variant="ghost"
             size="icon-sm"
             onClick={onOpenSessions}
-            title="历史会话"
             aria-label="历史会话"
-            className={iconClass}
+            className={cn('group relative', iconClass)}
           >
             <History size={14} strokeWidth={1.7} />
+            <TopTip label="历史会话" desc="存在这台电脑，接着上次的活" />
           </Button>
           <Button
             type="button"
             variant="ghost"
             size="icon-sm"
             onClick={onOpenTrace}
-            title="运行记录"
             aria-label="运行记录"
-            className={iconClass}
+            className={cn('group relative', iconClass)}
           >
             <Activity size={14} strokeWidth={1.8} />
+            <TopTip label="运行记录" desc="每一步调了什么，可导出" />
           </Button>
           <Button
             type="button"
             variant="ghost"
             size="icon-sm"
             onClick={onOpenSettings}
-            title="模型设置"
             aria-label="模型设置"
-            className={iconClass}
+            className={cn('group relative', iconClass)}
           >
             <Settings2 size={14} strokeWidth={1.7} />
+            <TopTip label="模型设置" desc="模型、授权与隐私边界" />
           </Button>
         </div>
       </header>
@@ -159,40 +160,44 @@ export function Header({
           variant="ghost"
           size="icon-sm"
           onClick={onNewThread}
-          title="开始新会话"
           aria-label="开始新会话"
+          className="group relative"
         >
           <RotateCcw size={14} strokeWidth={1.8} />
+          <TopTip label="新会话" desc="结束这一轮，重新开始" />
         </Button>
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
           onClick={onOpenSessions}
-          title="历史会话"
           aria-label="历史会话"
+          className="group relative"
         >
           <History size={14} strokeWidth={1.7} />
+          <TopTip label="历史会话" desc="存在这台电脑，接着上次的活" />
         </Button>
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
           onClick={onOpenTrace}
-          title="运行记录"
           aria-label="运行记录"
+          className="group relative"
         >
           <Activity size={14} strokeWidth={1.8} />
+          <TopTip label="运行记录" desc="每一步调了什么，可导出" />
         </Button>
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
           onClick={onOpenSettings}
-          title="模型设置"
           aria-label="模型设置"
+          className="group relative"
         >
           <Settings2 size={14} strokeWidth={1.7} />
+          <TopTip label="模型设置" desc="模型、授权与隐私边界" />
         </Button>
       </div>
     </header>
