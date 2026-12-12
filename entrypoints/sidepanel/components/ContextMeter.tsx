@@ -4,15 +4,19 @@ import { formatTokenCount } from '@/lib/agent/budget';
 import type { ContextSegmentKind, ContextSnapshot } from '@/lib/context/types';
 import { cn } from '@/lib/utils';
 
+/**
+ * 进度条本身只有一种颜色（用掉多少就多长），这些颜色只在悬停图例时标出「这一段」，
+ * 所以必须和底色（brand 橙）拉得开；任何接近橙红的色都留不得，否则等于没标。
+ */
 const SEGMENT_COLORS: Record<ContextSegmentKind, string> = {
-  system: '#8a7f70',
+  system: '#6f6a61',
   user: '#1b1f26',
-  assistant: '#4a7666',
-  tool: '#e4572e',
-  tools: '#b45309',
+  assistant: '#3f7a63',
   thinking: '#a29889',
-  summary: '#8a6634',
-  image: '#6f8fa8',
+  tools: '#4a5b8c',
+  tool: '#2f7d9a',
+  summary: '#7a5f8a',
+  image: '#5b8fa8',
 };
 
 const STATE_TEXT: Record<ContextSnapshot['state'], string> = {
@@ -69,6 +73,25 @@ export function ContextMeter({
   if (!context) return null;
   const level = context.ratio >= 0.9 ? 'high' : context.ratio >= 0.7 ? 'near' : 'ok';
   const disabled = busy || context.state === 'compacting' || context.ratio < 0.3;
+  const usedPercent = Math.min(100, context.ratio * 100);
+  // 进度条只有一种颜色：用掉多少就是多长。悬停某一段时才把那一小截单独染色，
+  // 其余部分保持底色，所以「总占用」和「这块钱花在哪」不会互相打架。
+  const fillClass = level === 'high' ? 'bg-danger' : 'bg-brand';
+  const spotlight = (() => {
+    if (!active) return null;
+    let offset = 0;
+    for (const segment of context.segments) {
+      if (segment.kind === active) {
+        return {
+          color: SEGMENT_COLORS[segment.kind],
+          left: offset * usedPercent,
+          width: Math.max(1, segment.ratio * usedPercent),
+        };
+      }
+      offset += segment.ratio;
+    }
+    return null;
+  })();
 
   return (
     <fieldset
@@ -97,17 +120,10 @@ export function ContextMeter({
           )}
           aria-hidden="true"
         >
-          {context.segments.map((segment) => (
-            <i
-              key={segment.kind}
-              className="h-full first:rounded-l-full last:rounded-r-full"
-              style={{
-                width: `${Math.max(1, segment.ratio * 100)}%`,
-                backgroundColor: SEGMENT_COLORS[segment.kind],
-                opacity: active && active !== segment.kind ? 0.25 : 1,
-              }}
-            />
-          ))}
+          <i
+            className={cn('h-full rounded-full transition-[width]', fillClass)}
+            style={{ width: `${Math.max(2, usedPercent)}%` }}
+          />
         </span>
         <span className="font-mono text-[10px] font-semibold tabular-nums text-ink-faint">
           {Math.round(context.ratio * 100)}
@@ -139,18 +155,21 @@ export function ContextMeter({
           </p>
 
           <div className="relative mt-2.5">
-            <div className="flex h-[7px] overflow-hidden rounded-full bg-ink/[0.08]">
-              {context.segments.map((segment) => (
+            <div className="relative h-[7px] overflow-hidden rounded-full bg-ink/[0.08]">
+              <div
+                className={cn('h-full rounded-full transition-[width]', fillClass)}
+                style={{ width: `${Math.max(1, usedPercent)}%` }}
+              />
+              {spotlight && (
                 <i
-                  key={segment.kind}
-                  className="h-full first:rounded-l-full last:rounded-r-full"
+                  className="absolute inset-y-0 rounded-[2px] ring-1 ring-surface/70"
                   style={{
-                    width: `${Math.max(1, segment.ratio * 100)}%`,
-                    backgroundColor: SEGMENT_COLORS[segment.kind],
-                    opacity: active && active !== segment.kind ? 0.25 : 1,
+                    left: `${spotlight.left}%`,
+                    width: `${spotlight.width}%`,
+                    backgroundColor: spotlight.color,
                   }}
                 />
-              ))}
+              )}
             </div>
             <span
               className="absolute bottom-[-2px] left-0 h-[11px] w-px bg-ink/25"
@@ -202,6 +221,10 @@ export function ContextMeter({
               </button>
             ))}
           </div>
+
+          <p className="m-0 mt-1.5 text-[8.5px] leading-relaxed text-ink-faint">
+            进度条只表示用了多少；把指针移到下面某一行，会标出它占的那一截。
+          </p>
 
           {context.checkpoint ? (
             <p className="m-0 mt-2 text-[8.5px] text-ink-faint">
