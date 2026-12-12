@@ -17,6 +17,7 @@ import {
   type CaptureResult,
   type ChatItem,
   type DebugTrace,
+  type FileAttachment,
   type ImageAttachment,
   type InteractionItem,
   PORT_NAME,
@@ -607,7 +608,7 @@ export default function App() {
     setDebugRoute(DEBUG_DEFAULT_ROUTE);
   }
 
-  function send(text: string, attachments: ImageAttachment[]) {
+  function send(text: string, attachments: ImageAttachment[], files: FileAttachment[]) {
     if (!config) {
       openSettings();
       return;
@@ -621,6 +622,7 @@ export default function App() {
       type: 'send',
       text,
       ...(attachments.length > 0 ? { images: attachments } : {}),
+      ...(files.length > 0 ? { files } : {}),
     } satisfies UiToBg);
     forceFollow();
   }
@@ -860,7 +862,7 @@ export default function App() {
           >
             <Home
               configured={Boolean(config)}
-              onPick={(text) => send(text, [])}
+              onPick={(text) => send(text, [], [])}
               onOpenSettings={openSettings}
             />
           </div>

@@ -52,12 +52,34 @@ export type CaptureResult =
       reason?: 'escape' | 'cancel' | 'timeout' | 'too_small';
     };
 
+/**
+ * 用户随消息附上的文件（目前只收 PDF）。
+ * data 是 base64，只走内存和 Port；后台落进会话文件后就不再传字节。
+ */
+export interface FileAttachment {
+  name: string;
+  mimeType: string;
+  size: number;
+  data: string;
+}
+
+/** 文件在会话里的落点：只记路径和元信息，模型按路径用工具读。 */
+export interface UserFileRef {
+  name: string;
+  path: string;
+  mime: string;
+  bytes: number;
+  pages?: number;
+}
+
 export type ChatItem =
   | {
       kind: 'user';
       id: string;
       text: string;
       attachments?: ImageAttachment[];
+      /** 用户随消息附上的文件，只留会话路径，不存字节。 */
+      files?: UserFileRef[];
       /** 这一轮怎么结束的、花了多少；运行中为空。 */
       run?: RunStopInfo;
     }
@@ -279,7 +301,7 @@ export interface VfsSessionView {
 
 export type UiToBg =
   | { type: 'hello' }
-  | { type: 'send'; text: string; images?: ImageAttachment[] }
+  | { type: 'send'; text: string; images?: ImageAttachment[]; files?: FileAttachment[] }
   | { type: 'capture_screenshot'; requestId: string }
   | { type: 'abort' }
   | { type: 'compact_context' }
@@ -317,6 +339,7 @@ export type BgToUi =
       id: string;
       text: string;
       attachments?: ImageAttachment[];
+      files?: UserFileRef[];
     }
   | {
       type: 'screenshot_captured';

@@ -1,9 +1,16 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { Model } from '@earendil-works/pi-ai';
+import { renderArchiveText } from './archive';
 import { contextTokens } from './estimate';
 import { buildRequestMessages } from './plan';
 import { summarizeWithModel } from './summary';
-import type { CompactionPolicy, ContextCheckpoint, ContextPlan, WorkingMemory } from './types';
+import type {
+  CompactionPolicy,
+  ContextBlock,
+  ContextCheckpoint,
+  ContextPlan,
+  WorkingMemory,
+} from './types';
 import {
   deterministicWorkingMemory,
   emptyWorkingMemory,
@@ -43,6 +50,32 @@ function finish(input: {
   return checkpoint;
 }
 
+/** 归档引用和事实共用一张短名单；多到看不清就等于没有。 */
+const MAX_ARCHIVE_REFS = 8;
+
+/**
+ * 先把原文存到能回读的位置，再让模型写摘要。
+ * 归档失败不影响压缩：摘要仍然可用，只是这段原文找不回来。
+ */
+async function archiveBlocks(
+  archive: ((text: string) => Promise<string[]>) | undefined,
+  blocks: readonly ContextBlock[],
+): Promise<string[]> {
+  if (!archive || blocks.length === 0) return [];
+  const text = renderArchiveText(blocks);
+  if (!text.trim()) return [];
+  try {
+    return (await archive(text)).slice(0, MAX_ARCHIVE_REFS);
+  } catch {
+    return [];
+  }
+}
+
+function withArchiveRefs(memory: WorkingMemory, refs: string[]): WorkingMemory {
+  if (refs.length === 0) return memory;
+  return { ...memory, refs: [...memory.refs, ...refs].slice(-MAX_ARCHIVE_REFS) };
+}
+
 /**
  * 先试 L0 模型摘要；失败就 L1 规则摘要。
  * 这里不负责重试冷却和单飞，那些在 ContextRunner 里，避免一个函数同时管三件事。
@@ -57,6 +90,8 @@ export async function compact(input: {
   policy: CompactionPolicy;
   /** 连续失败后跳过模型摘要，直接走 L1。 */
   skipLlm?: boolean;
+  /** 把这次压掉的原文存到可回读的位置，返回给模型的引用（通常是会话文件路径）。 */
+  archive?: (text: string) => Promise<string[]>;
   signal?: AbortSignal;
 }): Promise<CompactionResult> {
   // 用户消息不写进摘要，但必须作为“上下文”喂给摘要器，否则它不知道目标和约束。
@@ -66,6 +101,7 @@ export async function compact(input: {
   );
   const previous = input.previous ?? emptyWorkingMemory();
   const evidenceIds = new Set(blocks.map((block) => block.id));
+  const archiveRefs = await archiveBlocks(input.archive, blocks);
 
   if (blocks.length > 0 && !input.skipLlm && input.apiKey) {
     try {
@@ -78,7 +114,7 @@ export async function compact(input: {
         ...(input.signal ? { signal: input.signal } : {}),
       });
       const parsed = parseWorkingMemory(summary.text, evidenceIds);
-      const memory = mergeWorkingMemory(previous, parsed);
+      const memory = withArchiveRefs(mergeWorkingMemory(previous, parsed), archiveRefs);
       return {
         checkpoint: finish({
           messages: input.messages,
@@ -93,22 +129,22 @@ export async function compact(input: {
       if (input.signal?.aborted) throw error;
       // 第一次失败后缩小输入再试一次；仍然失败就走规则摘要。
       try {
+        const retryBlocks = blocks.slice(-2);
         const summary = await summarizeWithModel({
           model: input.model,
           apiKey: input.apiKey,
-          blocks: blocks.slice(-2),
+          blocks: retryBlocks,
           previous: input.previous,
           maxInputTokens: Math.min(input.policy.maxSummaryInputTokens, 32_000),
           ...(input.signal ? { signal: input.signal } : {}),
         });
-        const retryBlocks = blocks.slice(-2);
         const retryIds = new Set(retryBlocks.map((block) => block.id));
         const parsed = parseWorkingMemory(summary.text, retryIds);
         return {
           checkpoint: finish({
             messages: input.messages,
             plan: input.plan,
-            memory: mergeWorkingMemory(previous, parsed),
+            memory: withArchiveRefs(mergeWorkingMemory(previous, parsed), archiveRefs),
             degraded: false,
             modelId: input.model.id,
           }),
@@ -120,11 +156,14 @@ export async function compact(input: {
     }
   }
 
-  const memory = deterministicWorkingMemory({
-    blocks,
-    previous,
-    ...(input.page ? { page: input.page } : {}),
-  });
+  const memory = withArchiveRefs(
+    deterministicWorkingMemory({
+      blocks,
+      previous,
+      ...(input.page ? { page: input.page } : {}),
+    }),
+    archiveRefs,
+  );
   const checkpoint = finish({
     messages: input.messages,
     plan: input.plan,

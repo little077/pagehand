@@ -31,7 +31,7 @@ describe('PDF 下载授权边界', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(handlePdfInfo('https://a.example/guide.pdf')).rejects.toThrow('其他网站');
+    await expect(handlePdfInfo({ url: 'https://a.example/guide.pdf' })).rejects.toThrow('其他网站');
 
     expect(fetchMock).toHaveBeenCalledWith('https://a.example/guide.pdf', {
       credentials: 'include',
@@ -44,7 +44,7 @@ describe('PDF 下载授权边界', () => {
   it('网络失败给出可行动提示', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
 
-    await expect(handlePdfInfo('https://a.example/redirect.pdf')).rejects.toThrow(
+    await expect(handlePdfInfo({ url: 'https://a.example/redirect.pdf' })).rejects.toThrow(
       '网络不可达或地址无法访问',
     );
     expect(getDocument).not.toHaveBeenCalled();
@@ -58,7 +58,9 @@ describe('PDF 下载授权边界', () => {
     Object.defineProperty(response, 'url', { value: 'https://a.example/final.pdf' });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
 
-    await expect(handlePdfInfo('https://a.example/redirect-ok.pdf')).resolves.toMatchObject({
+    await expect(
+      handlePdfInfo({ url: 'https://a.example/redirect-ok.pdf' }),
+    ).resolves.toMatchObject({
       pageCount: 1,
     });
   });
@@ -72,9 +74,35 @@ describe('PDF 下载授权边界', () => {
         .mockResolvedValue(new Response(bytes, { headers: { 'Content-Type': 'application/pdf' } })),
     );
 
-    await expect(handlePdfInfo('https://a.example/direct.pdf')).resolves.toMatchObject({
+    await expect(handlePdfInfo({ url: 'https://a.example/direct.pdf' })).resolves.toMatchObject({
       pageCount: 1,
       outline: [],
     });
+  });
+});
+
+describe('会话文件来源', () => {
+  it('有字节就不发网络请求，直接交给 pdf.js', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      handlePdfInfo({ data: 'JVBERi0=', key: 'vfs:s:files/a.pdf' }),
+    ).resolves.toMatchObject({ pageCount: 1 });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(getDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.any(Uint8Array) }),
+    );
+  });
+
+  it('字节不是 PDF 时明确拒绝，不进入解析', async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    getDocument.mockClear();
+
+    await expect(handlePdfInfo({ data: 'aGVsbG8=', key: 'vfs:s:files/b.pdf' })).rejects.toThrow(
+      '不是有效的 PDF',
+    );
+    expect(getDocument).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,8 @@
+import { FileText } from 'lucide-react';
 import { type RefObject, useMemo } from 'react';
 import type { BudgetSnapshot } from '@/lib/agent/budget';
 import type { ChatItem } from '@/lib/ipc/protocol';
+import { openVfsPage } from '../lib/open-vfs';
 import { groupConversation, type UserItem } from '../lib/runs';
 import { AgentRun } from './AgentRun';
 import { AssistantBubble } from './AssistantBubble';
@@ -16,10 +18,30 @@ interface MessageListProps {
   sessionId?: string | null;
 }
 
-function UserBubble({ item }: { item: UserItem }) {
+function UserBubble({ item, sessionId }: { item: UserItem; sessionId?: string | null }) {
   const images = item.attachments ?? [];
+  const files = item.files ?? [];
   return (
     <div className="ph-rise flex flex-col items-end gap-2.5">
+      {files.length > 0 ? (
+        <div className="flex max-w-[86%] flex-wrap justify-end gap-1.5">
+          {files.map((file) => (
+            <button
+              key={file.path}
+              type="button"
+              onClick={() => openVfsPage(sessionId ?? null, file.path)}
+              title={file.path}
+              className="inline-flex max-w-full items-center gap-1 rounded-[7px] border border-line bg-surface px-2 py-1 text-[9.5px] text-ink-soft transition hover:border-line-strong hover:text-ink"
+            >
+              <FileText size={11} className="flex-none text-brand" />
+              <span className="truncate">{file.name}</span>
+              {file.pages ? (
+                <span className="flex-none text-ink-faint">{file.pages} 页</span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {images.length > 0 ? (
         <div className="flex max-w-[86%] flex-wrap justify-end gap-1.5">
           {images.map((image) => (
@@ -62,7 +84,7 @@ export function MessageList({
     <div ref={contentRef} className="space-y-4 px-3.5 py-3.5 pb-6">
       {blocks.map((block) => {
         if (block.kind === 'user') {
-          return <UserBubble key={block.item.id} item={block.item} />;
+          return <UserBubble key={block.item.id} item={block.item} sessionId={sessionId} />;
         }
         if (block.kind === 'divider') {
           return <ContextDivider key={block.item.id} item={block.item} />;

@@ -75,21 +75,21 @@ browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (isPdfInfoRequest(message)) {
-    handlePdfInfo(message.url)
+    handlePdfInfo(message)
       .then((info) => sendResponse({ ok: true, info }))
       .catch((error: unknown) => sendResponse({ ok: false, error: pdfErrorMessage(error) }));
     return true;
   }
 
   if (isPdfReadRequest(message)) {
-    handlePdfRead(message.url, message.pageRange, message.maxChars)
+    handlePdfRead(message, message.pageRange, message.maxChars)
       .then((result) => sendResponse({ ok: true, result }))
       .catch((error: unknown) => sendResponse({ ok: false, error: pdfErrorMessage(error) }));
     return true;
   }
 
   if (isPdfSearchRequest(message)) {
-    handlePdfSearch(message.url, message.query, message.pageRange, {
+    handlePdfSearch(message, message.query, message.pageRange, {
       regex: message.regex,
       caseInsensitive: message.caseInsensitive,
       maxHits: message.maxHits,

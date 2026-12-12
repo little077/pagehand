@@ -116,7 +116,7 @@ export default defineBackground(() => {
         return;
       }
       case 'send': {
-        await session.send(message.text, message.images ?? []);
+        await session.send(message.text, message.images ?? [], message.files ?? []);
         return;
       }
       case 'capture_screenshot': {

@@ -36,6 +36,11 @@ export interface ContextRunnerOptions {
   recordEvent: (event: ContextTraceEvent) => void;
   recordUsage?: (tokens: number) => void;
   noteContextTokens?: (tokens: number) => void;
+  /**
+   * 把“这次要压掉”的原文存到可回读的位置，返回写进工作记忆的引用。
+   * 不接这条就是“摘要留下、原文丢弃”；接了之后摘要里会多一行路径。
+   */
+  archiveCovered?: (text: string) => Promise<string[]>;
   /** 压到硬顶仍放不下时调用；由 session 真正 abort，避免发出超窗请求。 */
   onExhausted?: () => void;
   policy?: CompactionPolicy;
@@ -228,6 +233,7 @@ export class ContextRunner {
         apiKey,
         policy: this.policy,
         skipLlm: this.failCount >= 2,
+        ...(this.options.archiveCovered ? { archive: this.options.archiveCovered } : {}),
         ...(signal ? { signal } : {}),
       });
       if (result.usageTokens > 0) this.options.recordUsage?.(result.usageTokens);

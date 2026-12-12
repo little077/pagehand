@@ -5,11 +5,21 @@ import type { Editor } from '@tiptap/core';
 import Placeholder from '@tiptap/extension-placeholder';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { ArrowUp, Camera, Loader2, Mic, MicOff, Settings2, Square } from 'lucide-react';
+import {
+  ArrowUp,
+  Camera,
+  FileText,
+  Loader2,
+  Mic,
+  MicOff,
+  Settings2,
+  Square,
+  X,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { TopTip } from '@/components/ui/top-tip';
 import type { ContextSnapshot } from '@/lib/context/types';
-import type { CaptureResult, ImageAttachment } from '@/lib/ipc/protocol';
+import type { CaptureResult, FileAttachment, ImageAttachment } from '@/lib/ipc/protocol';
 import { attachmentIdFor } from '@/lib/sessions/attachments';
 import { needsSeparator } from '@/lib/speech/transcript';
 import { cn } from '@/lib/utils';
@@ -35,6 +45,13 @@ import {
 } from '../editor/image-drafts';
 import { PagehandImageNode } from '../editor/image-node';
 import { ImagePreviewProvider } from '../editor/image-preview';
+import {
+  type DraftFileMeta,
+  pdfFilesFromClipboard,
+  pdfFilesFromDataTransfer,
+  readFileBase64,
+  selectPdfFiles,
+} from '../lib/file-drafts';
 import { type SpeechFailure, useSpeechRecognition } from '../useSpeechRecognition';
 import { ContextMeter } from './ContextMeter';
 
@@ -42,7 +59,7 @@ interface ComposerProps {
   busy: boolean;
   configured: boolean;
   supportsImages: boolean;
-  onSend: (text: string, attachments: ImageAttachment[]) => void;
+  onSend: (text: string, attachments: ImageAttachment[], files: FileAttachment[]) => void;
   onCapture: () => Promise<CaptureResult>;
   onStop: () => void;
   onOpenSettings: () => void;
@@ -107,11 +124,15 @@ export function Composer({
   const [empty, setEmpty] = useState(true);
   const [stats, setStats] = useState<ImageDocStats>(EMPTY_STATS);
   const [capturing, setCapturing] = useState(false);
-  const [imageError, setImageError] = useState<string | null>(null);
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const [docs, setDocs] = useState<DraftFileMeta[]>([]);
+  const docsRef = useRef(new Map<string, File>());
+  const submittingRef = useRef(false);
   // editor 只创建一次，最新状态经 ref 提供给键盘/粘贴/拖拽回调与占位符函数。
   const submitRef = useRef<() => void>(() => {});
   const pasteRef = useRef<(files: File[], text: string) => void>(() => {});
   const dropRef = useRef<(files: File[], pos?: number) => void>(() => {});
+  const pdfDropRef = useRef<(files: File[]) => void>(() => {});
   const placeholderRef = useRef('');
   const editorRef = useRef<Editor | null>(null);
   const draftsRef = useRef(new Map<string, { file: File; blobUrl: string }>());
@@ -163,6 +184,33 @@ export function Composer({
     draftsRef.current.clear();
     resolvedRef.current.clear();
   }
+
+  /** PDF 只暂存 File；字节在发送时才读，避免大文件常驻 React 状态。 */
+  function addPdfFiles(files: File[]) {
+    if (busy || capturing) return;
+    const selection = selectPdfFiles(docs.length, files);
+    setAttachError(selection.error);
+    if (selection.accepted.length === 0) return;
+
+    const added: DraftFileMeta[] = selection.accepted.map((file) => {
+      const id = crypto.randomUUID();
+      docsRef.current.set(id, file);
+      return { id, name: file.name || '未命名.pdf', size: file.size };
+    });
+    setDocs((current) => [...current, ...added]);
+  }
+
+  function removePdfFile(id: string) {
+    docsRef.current.delete(id);
+    setDocs((current) => current.filter((doc) => doc.id !== id));
+  }
+
+  function clearPdfFiles() {
+    docsRef.current.clear();
+    setDocs([]);
+  }
+
+  pdfDropRef.current = addPdfFiles;
 
   function pruneDrafts(instance: Editor) {
     const alive = new Set(readImageNodes(instance.state.doc).map((node) => node.attrs.draftId));
@@ -227,19 +275,27 @@ export function Composer({
         return false;
       },
       handlePaste: (_view, event) => {
-        const files = imageFilesFromClipboard(event);
-        if (files.length === 0) return false;
+        const images = imageFilesFromClipboard(event);
+        const pdfs = pdfFilesFromClipboard(event);
+        if (images.length === 0 && pdfs.length === 0) return false;
         event.preventDefault();
-        pasteRef.current(files, event.clipboardData?.getData('text/plain') ?? '');
+        if (images.length > 0) {
+          pasteRef.current(images, event.clipboardData?.getData('text/plain') ?? '');
+        }
+        if (pdfs.length > 0) pdfDropRef.current(pdfs);
         return true;
       },
       handleDrop: (view, event, _slice, moved) => {
         if (moved) return false;
-        const files = imageFilesFromDataTransfer(event.dataTransfer);
-        if (files.length === 0) return false;
+        const images = imageFilesFromDataTransfer(event.dataTransfer);
+        const pdfs = pdfFilesFromDataTransfer(event.dataTransfer);
+        if (images.length === 0 && pdfs.length === 0) return false;
         event.preventDefault();
-        const coords = view.posAtCoords({ left: event.clientX, top: event.clientY });
-        dropRef.current(files, coords?.pos);
+        if (images.length > 0) {
+          const coords = view.posAtCoords({ left: event.clientX, top: event.clientY });
+          dropRef.current(images, coords?.pos);
+        }
+        if (pdfs.length > 0) pdfDropRef.current(pdfs);
         return true;
       },
     },
@@ -261,12 +317,12 @@ export function Composer({
     const current = editorRef.current;
     if (!current || current.isDestroyed || busy || capturing) return;
     if (!supportsImages) {
-      setImageError('当前模型不支持图片输入，请先在设置里切换到视觉模型。');
+      setAttachError('当前模型不支持图片输入，请先在设置里切换到视觉模型。');
       return;
     }
 
     const selection = selectImageFiles(collectImageStats(current.state.doc).count, files);
-    setImageError(selection.error);
+    setAttachError(selection.error);
     if (selection.accepted.length === 0) return;
 
     const drafts = selection.accepted.map((file) => {
@@ -324,37 +380,67 @@ export function Composer({
   };
 
   submitRef.current = () => {
-    const current = editorRef.current;
-    if (!current || current.isDestroyed || busy || capturing) return;
-
-    const currentStats = collectImageStats(current.state.doc);
-    if (currentStats.count > 0 && !supportsImages) {
-      setImageError('当前模型是纯文本，图片不会发给模型。请先移除图片，或切换支持图片的模型。');
-      return;
-    }
-    if (currentStats.preparing > 0) {
-      setImageError('图片还在处理中，稍等一下再发送。');
-      return;
-    }
-    if (currentStats.error > 0) {
-      setImageError('有图片处理失败，先移除再发送。');
-      return;
-    }
-
-    // Shift+Enter 产生的是 hardBreak，默认 getText 会把它序列化成空串，这里补回换行。
-    const text = current
-      .getText({ blockSeparator: '\n', textSerializers: { hardBreak: () => '\n' } })
-      .trim();
-    const images = collectImageAttachments(current.state.doc);
-    if (!text && images.length === 0) return;
-
-    onSend(text, images);
-    current.commands.clearContent(true);
-    setEmpty(true);
-    setStats(EMPTY_STATS);
-    setImageError(null);
-    releaseAllDrafts();
+    void submit();
   };
+
+  async function submit() {
+    const current = editorRef.current;
+    if (!current || current.isDestroyed || busy || capturing || submittingRef.current) return;
+    submittingRef.current = true;
+    try {
+      const currentStats = collectImageStats(current.state.doc);
+      if (currentStats.count > 0 && !supportsImages) {
+        setAttachError('当前模型是纯文本，图片不会发给模型。请先移除图片，或切换支持图片的模型。');
+        return;
+      }
+      if (currentStats.preparing > 0) {
+        setAttachError('图片还在处理中，稍等一下再发送。');
+        return;
+      }
+      if (currentStats.error > 0) {
+        setAttachError('有图片处理失败，先移除再发送。');
+        return;
+      }
+
+      // Shift+Enter 产生的是 hardBreak，默认 getText 会把它序列化成空串，这里补回换行。
+      const text = current
+        .getText({ blockSeparator: '\n', textSerializers: { hardBreak: () => '\n' } })
+        .trim();
+      const images = collectImageAttachments(current.state.doc);
+      if (!text && images.length === 0 && docs.length === 0) return;
+
+      let files: FileAttachment[] = [];
+      if (docs.length > 0) {
+        try {
+          files = await Promise.all(
+            docs.map(async (doc) => {
+              const file = docsRef.current.get(doc.id);
+              if (!file) throw new Error('附件已丢失');
+              return {
+                name: doc.name,
+                mimeType: file.type || 'application/pdf',
+                size: file.size,
+                data: await readFileBase64(file),
+              };
+            }),
+          );
+        } catch {
+          setAttachError('附件读取失败，请重新拖入再发送。');
+          return;
+        }
+      }
+
+      onSend(text, images, files);
+      current.commands.clearContent(true);
+      setEmpty(true);
+      setStats(EMPTY_STATS);
+      setAttachError(null);
+      releaseAllDrafts();
+      clearPdfFiles();
+    } finally {
+      submittingRef.current = false;
+    }
+  }
 
   // 生成中或截图时锁编辑，草稿保留，结束后恢复。
   useEffect(() => {
@@ -362,7 +448,7 @@ export function Composer({
   }, [busy, capturing, editor]);
 
   const canSend =
-    (!empty || stats.count > 0) &&
+    (!empty || stats.count > 0 || docs.length > 0) &&
     !busy &&
     !capturing &&
     stats.preparing === 0 &&
@@ -375,32 +461,32 @@ export function Composer({
     if (!supportsImages || busy || capturing || !current || current.isDestroyed) return;
     const currentStats = collectImageStats(current.state.doc);
     if (currentStats.count >= MAX_ATTACHMENTS) {
-      setImageError(`每条消息最多 ${MAX_ATTACHMENTS} 张图片。`);
+      setAttachError(`每条消息最多 ${MAX_ATTACHMENTS} 张图片。`);
       return;
     }
-    setImageError(null);
+    setAttachError(null);
     setCapturing(true);
     try {
       const result = await onCapture();
       if (!result.ok) {
         if (!result.cancelled || result.reason === 'too_small' || result.reason === 'timeout') {
-          setImageError(result.error);
+          setAttachError(result.error);
         }
         return;
       }
       const image = result.image;
       const latest = collectImageStats(current.state.doc);
       if (image.size > MAX_IMAGE_BYTES) {
-        setImageError('单张截图不能超过 2 MB。');
+        setAttachError('单张截图不能超过 2 MB。');
         return;
       }
       if (latest.bytes + image.size > MAX_TOTAL_BYTES) {
-        setImageError('附件总大小不能超过 4 MB。');
+        setAttachError('附件总大小不能超过 4 MB。');
         return;
       }
       insertReadyImage(current, image);
     } catch (error) {
-      setImageError(error instanceof Error ? error.message : String(error));
+      setAttachError(error instanceof Error ? error.message : String(error));
     } finally {
       setCapturing(false);
     }
@@ -414,12 +500,14 @@ export function Composer({
         if (Array.from(event.dataTransfer?.types ?? []).includes('Files')) event.preventDefault();
       }}
       onDrop={(event) => {
-        // 编辑器内的 drop 由 ProseMirror 处理并 preventDefault；这里兜住工具栏等非编辑区。
+        // 编辑器内部的 drop 由 ProseMirror 处理并 preventDefault；这里兜住工具栏等非编辑区。
         if (event.defaultPrevented) return;
-        const files = imageFilesFromDataTransfer(event.dataTransfer);
-        if (files.length === 0) return;
+        const images = imageFilesFromDataTransfer(event.dataTransfer);
+        const pdfs = pdfFilesFromDataTransfer(event.dataTransfer);
+        if (images.length === 0 && pdfs.length === 0) return;
         event.preventDefault();
-        dropRef.current(files);
+        if (images.length > 0) dropRef.current(images);
+        if (pdfs.length > 0) pdfDropRef.current(pdfs);
       }}
     >
       <div
@@ -464,8 +552,32 @@ export function Composer({
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col px-3.5 pt-2">
-          {imageError && (
-            <p className="pb-1 text-[9.5px] leading-relaxed text-danger">{imageError}</p>
+          {docs.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pb-1.5">
+              {docs.map((doc) => (
+                <span
+                  key={doc.id}
+                  className="inline-flex max-w-full items-center gap-1 rounded-[7px] border border-line bg-surface px-1.5 py-1 text-[9.5px] text-ink-soft"
+                >
+                  <FileText size={11} className="flex-none text-brand" />
+                  <span className="truncate">{doc.name}</span>
+                  <span className="flex-none text-ink-faint">
+                    {(doc.size / 1024 / 1024).toFixed(1)} MB
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => removePdfFile(doc.id)}
+                    aria-label={`移除 ${doc.name}`}
+                    className="flex-none text-ink-faint transition hover:text-danger"
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          {attachError && (
+            <p className="pb-1 text-[9.5px] leading-relaxed text-danger">{attachError}</p>
           )}
           {stats.preparing > 0 && (
             <p className="pb-1 text-[9.5px] text-ink-faint">图片处理中，完成后可发送。</p>
@@ -524,6 +636,7 @@ export function Composer({
             <span className="mr-auto min-w-0 truncate text-[9.5px] text-ink-faint">
               Enter 发送 · Shift + Enter 换行
               {stats.count > 0 ? ` · ${stats.count}/${MAX_ATTACHMENTS} 张图片` : ''}
+              {docs.length > 0 ? ` · ${docs.length} 个文件` : ''}
             </span>
           )}
 

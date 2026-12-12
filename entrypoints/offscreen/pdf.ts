@@ -4,6 +4,7 @@ import type {
   PdfOutlineItem,
   PdfReadData,
   PdfSearchData,
+  PdfSource,
 } from '@/lib/page/offscreen-protocol';
 import { hasPdfMagic, isPdfContentType } from '@/lib/page/pdf-detect';
 import {
@@ -26,9 +27,9 @@ const TITLE_MAX_CHARS = 200;
 
 const documentCache = new Map<string, Promise<PDFDocumentProxy>>();
 
-function touchCache(url: string, promise: Promise<PDFDocumentProxy>): void {
-  documentCache.delete(url);
-  documentCache.set(url, promise);
+function touchCache(key: string, promise: Promise<PDFDocumentProxy>): void {
+  documentCache.delete(key);
+  documentCache.set(key, promise);
   while (documentCache.size > CACHE_LIMIT) {
     const oldest = documentCache.keys().next().value;
     if (oldest === undefined) break;
@@ -89,16 +90,17 @@ function tooLargeMessage(bytes: number): string {
   return `PDF 太大（${size} MB），当前上限是 ${cap} MB。`;
 }
 
-async function getDocument(url: string): Promise<PDFDocumentProxy> {
-  const cached = documentCache.get(url);
+async function getDocument(source: PdfSource): Promise<PDFDocumentProxy> {
+  const key = sourceKey(source);
+  const cached = documentCache.get(key);
   if (cached) {
-    touchCache(url, cached);
+    touchCache(key, cached);
     return cached;
   }
 
   const loading = (async () => {
     const pdfjs = await loadPdfJs();
-    const bytes = await fetchPdfBytes(url);
+    const bytes = await readSourceBytes(source);
     const task = pdfjs.getDocument({
       data: bytes,
       disableFontFace: true,
@@ -107,11 +109,40 @@ async function getDocument(url: string): Promise<PDFDocumentProxy> {
     return task.promise;
   })();
 
-  touchCache(url, loading);
+  touchCache(key, loading);
   loading.catch(() => {
-    if (documentCache.get(url) === loading) documentCache.delete(url);
+    if (documentCache.get(key) === loading) documentCache.delete(key);
   });
   return loading;
+}
+
+/** 会话文件以 base64 传进来；这里解成字节，后面和网络下载走同一条解析路径。 */
+function base64ToBytes(data: string): Uint8Array {
+  let binary: string;
+  try {
+    binary = atob(data);
+  } catch {
+    throw new Error('PDF 内容不是有效的 base64，文件可能已损坏。');
+  }
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
+
+/** 缓存键：有字节时用调用方给的 key（会话 + 路径），否则用地址。 */
+function sourceKey(source: PdfSource): string {
+  if (source.data) return source.key || `data:${source.data.length}`;
+  return source.url ?? '';
+}
+
+async function readSourceBytes(source: PdfSource): Promise<Uint8Array> {
+  if (!source.data) return fetchPdfBytes(source.url ?? '');
+  const bytes = base64ToBytes(source.data);
+  if (bytes.byteLength > PDF_MAX_BYTES) throw new Error(tooLargeMessage(bytes.byteLength));
+  if (!hasPdfMagic(bytes)) throw new Error('这个文件不是有效的 PDF，或已经损坏。');
+  return bytes;
 }
 
 export function pdfErrorMessage(error: unknown): string {
@@ -216,8 +247,8 @@ function textValue(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
 
-export async function handlePdfInfo(url: string): Promise<PdfInfoData> {
-  const doc = await getDocument(url);
+export async function handlePdfInfo(source: PdfSource): Promise<PdfInfoData> {
+  const doc = await getDocument(source);
   const metadata = await doc.getMetadata().catch(() => null);
   const info = (metadata?.info ?? {}) as Record<string, unknown>;
   const { outline, truncated } = await readOutline(doc);
@@ -235,11 +266,11 @@ export async function handlePdfInfo(url: string): Promise<PdfInfoData> {
 }
 
 export async function handlePdfRead(
-  url: string,
+  source: PdfSource,
   pageRange: string | undefined,
   maxChars: number | undefined,
 ): Promise<PdfReadData> {
-  const doc = await getDocument(url);
+  const doc = await getDocument(source);
   const pages = parsePageRange(pageRange, doc.numPages);
   if (pages.length === 0) {
     throw new Error(`页码范围「${pageRange ?? ''}」没有匹配到任何页（共 ${doc.numPages} 页）。`);
@@ -285,13 +316,13 @@ export async function handlePdfRead(
 }
 
 export async function handlePdfSearch(
-  url: string,
+  source: PdfSource,
   query: string,
   pageRange: string | undefined,
   options: { regex?: boolean; caseInsensitive?: boolean; maxHits?: number } = {},
 ): Promise<PdfSearchData> {
   if (!query.trim()) throw new Error('搜索词不能为空。');
-  const doc = await getDocument(url);
+  const doc = await getDocument(source);
   const pages = parsePageRange(pageRange, doc.numPages);
   if (pages.length === 0) {
     throw new Error(`页码范围「${pageRange ?? ''}」没有匹配到任何页（共 ${doc.numPages} 页）。`);

@@ -78,4 +78,81 @@ describe('压缩器', () => {
     expect(result.checkpoint.workingMemory.goal).toContain('评论');
     expect(result.checkpoint.afterTokens).toBeLessThan(result.checkpoint.beforeTokens);
   });
+
+  it('接了归档就把引用写进摘要，并带上这次要压掉的原文', async () => {
+    const big = '评论内容'.repeat(5_000);
+    const messages = [
+      user('把评论看完，只统计含退款的'),
+      assistant(big, 'c1'),
+      toolResult('c1', big),
+      assistant(big, 'c2'),
+      toolResult('c2', big),
+      assistant(big, 'c3'),
+      toolResult('c3', big),
+    ];
+    const window = Math.max(1, Math.round(contextTokens(messages) / 0.8));
+    const plan = buildPlan({
+      messages,
+      checkpoints: [],
+      window,
+      budgetLeft: window,
+      policy: { ...DEFAULT_COMPACTION_POLICY, ...TINY_KEEP, minSavingsRatio: 0, cooldownMs: 0 },
+    });
+
+    const archived: string[] = [];
+    const result = await compact({
+      messages,
+      plan,
+      previous: null,
+      model: { id: 'fake' } as Model<'openai-completions'>,
+      apiKey: '',
+      policy: { ...DEFAULT_COMPACTION_POLICY, ...TINY_KEEP },
+      skipLlm: true,
+      archive: async (text) => {
+        archived.push(text);
+        return ['cache/archive/turn-1.md（压缩前原文）'];
+      },
+    });
+
+    expect(archived).toHaveLength(1);
+    expect(archived[0]).toContain('评论内容');
+    expect(result.checkpoint.workingMemory.refs).toContain('cache/archive/turn-1.md（压缩前原文）');
+  });
+
+  it('归档失败不影响压缩结果', async () => {
+    const big = '评论内容'.repeat(5_000);
+    const messages = [
+      user('把评论看完，只统计含退款的'),
+      assistant(big, 'c1'),
+      toolResult('c1', big),
+      assistant(big, 'c2'),
+      toolResult('c2', big),
+      assistant(big, 'c3'),
+      toolResult('c3', big),
+    ];
+    const window = Math.max(1, Math.round(contextTokens(messages) / 0.8));
+    const plan = buildPlan({
+      messages,
+      checkpoints: [],
+      window,
+      budgetLeft: window,
+      policy: { ...DEFAULT_COMPACTION_POLICY, ...TINY_KEEP, minSavingsRatio: 0, cooldownMs: 0 },
+    });
+
+    const result = await compact({
+      messages,
+      plan,
+      previous: null,
+      model: { id: 'fake' } as Model<'openai-completions'>,
+      apiKey: '',
+      policy: { ...DEFAULT_COMPACTION_POLICY, ...TINY_KEEP },
+      skipLlm: true,
+      archive: async () => {
+        throw new Error('磁盘写满');
+      },
+    });
+
+    expect(result.checkpoint.workingMemory.refs).toEqual([]);
+    expect(result.checkpoint.degraded).toBe(true);
+  });
 });

@@ -85,7 +85,7 @@ export function renderWorkingMemory(memory: WorkingMemory): string {
   lines.push(`下一步：${memory.nextStep || '（未记录）'}`);
   list('不要重复', memory.doNotRepeat);
   if (memory.refs.length > 0) {
-    lines.push('原文句柄：');
+    lines.push('原文句柄（压缩前原文；如无必要不要回读）：');
     for (const ref of memory.refs.slice(0, MAX_REFS)) lines.push(`- ${ref}`);
   }
   if (memory.facts.length > 0) {

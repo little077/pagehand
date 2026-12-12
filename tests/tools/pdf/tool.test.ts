@@ -50,7 +50,7 @@ describe('pdf 目标绑定', () => {
 
     expect(bridge.request).not.toHaveBeenCalled();
     expect(result.isError).not.toBe(true);
-    expect(getPdfInfo).toHaveBeenCalledWith('https://a.example/guide.pdf');
+    expect(getPdfInfo).toHaveBeenCalledWith({ url: 'https://a.example/guide.pdf' });
   });
 
   it('后台 PDF 绑定目标后变了站点会阻止读取', async () => {

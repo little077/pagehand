@@ -18,6 +18,7 @@ import {
   type PdfInfoData,
   type PdfReadData,
   type PdfSearchData,
+  type PdfSource,
 } from './offscreen-protocol';
 
 const OFFSCREEN_PAGE = 'offscreen.html';
@@ -205,23 +206,32 @@ async function sendPdfRequest<T>(request: PdfRequest): Promise<T> {
   }
 }
 
-export async function getPdfInfo(url: string): Promise<PdfInfoData> {
+/** 来源字段：地址和字节只会有一个存在，别把空值也送进消息里。 */
+function sourceFields(source: PdfSource): PdfSource {
+  return {
+    ...(source.url ? { url: source.url } : {}),
+    ...(source.data ? { data: source.data } : {}),
+    ...(source.key ? { key: source.key } : {}),
+  };
+}
+
+export async function getPdfInfo(source: PdfSource): Promise<PdfInfoData> {
   const response = await sendPdfRequest<OffscreenPdfInfoResponse>({
     type: OFFSCREEN_PDF_INFO_MESSAGE,
-    url,
+    ...sourceFields(source),
   });
   if (!response.ok) throw new Error(response.error);
   return response.info;
 }
 
 export async function getPdfText(
-  url: string,
+  source: PdfSource,
   pageRange?: string,
   maxChars?: number,
 ): Promise<PdfReadData> {
   const response = await sendPdfRequest<OffscreenPdfReadResponse>({
     type: OFFSCREEN_PDF_READ_MESSAGE,
-    url,
+    ...sourceFields(source),
     ...(pageRange ? { pageRange } : {}),
     ...(maxChars !== undefined ? { maxChars } : {}),
   });
@@ -230,7 +240,7 @@ export async function getPdfText(
 }
 
 export async function searchPdf(options: {
-  url: string;
+  source: PdfSource;
   query: string;
   pageRange?: string;
   regex?: boolean;
@@ -239,7 +249,7 @@ export async function searchPdf(options: {
 }): Promise<PdfSearchData> {
   const response = await sendPdfRequest<OffscreenPdfSearchResponse>({
     type: OFFSCREEN_PDF_SEARCH_MESSAGE,
-    url: options.url,
+    ...sourceFields(options.source),
     query: options.query,
     ...(options.pageRange ? { pageRange: options.pageRange } : {}),
     ...(options.regex !== undefined ? { regex: options.regex } : {}),

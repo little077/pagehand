@@ -70,21 +70,30 @@ export interface PdfSearchData {
   pagesScanned: number;
 }
 
-export interface OffscreenPdfInfoRequest {
-  type: typeof OFFSCREEN_PDF_INFO_MESSAGE;
-  url: string;
+/**
+ * PDF 来源：远程地址，或会话文件（VFS）里的字节，二选一。
+ * - `url`：http(s) / file 地址，由离屏文档自己下载；
+ * - `data`：会话文件的 base64 字节，调用方已经拿到内容，不该再发一次网络请求；
+ * - `key`：文档缓存键。地址用 URL，会话文件用「会话 + 路径」，避免同一份文档被反复解析。
+ */
+export interface PdfSource {
+  url?: string;
+  data?: string;
+  key?: string;
 }
 
-export interface OffscreenPdfReadRequest {
+export interface OffscreenPdfInfoRequest extends PdfSource {
+  type: typeof OFFSCREEN_PDF_INFO_MESSAGE;
+}
+
+export interface OffscreenPdfReadRequest extends PdfSource {
   type: typeof OFFSCREEN_PDF_READ_MESSAGE;
-  url: string;
   pageRange?: string;
   maxChars?: number;
 }
 
-export interface OffscreenPdfSearchRequest {
+export interface OffscreenPdfSearchRequest extends PdfSource {
   type: typeof OFFSCREEN_PDF_SEARCH_MESSAGE;
-  url: string;
   query: string;
   pageRange?: string;
   regex?: boolean;
@@ -104,23 +113,29 @@ export type OffscreenPdfSearchResponse =
   | { ok: true; result: PdfSearchData }
   | { ok: false; error: string };
 
+/** 有字节用字节，没有字节才认地址；两者都空视为非法请求。 */
+function isPdfSource(value: unknown): value is PdfSource {
+  if (!value || typeof value !== 'object') return false;
+  const source = value as { url?: unknown; data?: unknown; key?: unknown };
+  if (source.key !== undefined && typeof source.key !== 'string') return false;
+  if (typeof source.data === 'string' && source.data.length > 0) return true;
+  return typeof source.url === 'string' && source.url.length > 0;
+}
+
 export function isPdfInfoRequest(value: unknown): value is OffscreenPdfInfoRequest {
   if (!value || typeof value !== 'object') return false;
-  const message = value as { type?: unknown; url?: unknown };
-  return message.type === OFFSCREEN_PDF_INFO_MESSAGE && typeof message.url === 'string';
+  const message = value as { type?: unknown };
+  return message.type === OFFSCREEN_PDF_INFO_MESSAGE && isPdfSource(value);
 }
 
 export function isPdfReadRequest(value: unknown): value is OffscreenPdfReadRequest {
   if (!value || typeof value !== 'object') return false;
   const message = value as {
     type?: unknown;
-    url?: unknown;
     pageRange?: unknown;
     maxChars?: unknown;
   };
-  if (message.type !== OFFSCREEN_PDF_READ_MESSAGE || typeof message.url !== 'string') {
-    return false;
-  }
+  if (message.type !== OFFSCREEN_PDF_READ_MESSAGE || !isPdfSource(value)) return false;
   if (message.pageRange !== undefined && typeof message.pageRange !== 'string') return false;
   if (message.maxChars !== undefined && !Number.isFinite(message.maxChars)) return false;
   return true;
@@ -130,7 +145,6 @@ export function isPdfSearchRequest(value: unknown): value is OffscreenPdfSearchR
   if (!value || typeof value !== 'object') return false;
   const message = value as {
     type?: unknown;
-    url?: unknown;
     query?: unknown;
     pageRange?: unknown;
     regex?: unknown;
@@ -139,7 +153,7 @@ export function isPdfSearchRequest(value: unknown): value is OffscreenPdfSearchR
   };
   if (
     message.type !== OFFSCREEN_PDF_SEARCH_MESSAGE ||
-    typeof message.url !== 'string' ||
+    !isPdfSource(value) ||
     typeof message.query !== 'string'
   ) {
     return false;

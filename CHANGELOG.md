@@ -10,6 +10,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### 新增 / Added
 
+- `pdf` 工具多一种来源：除了标签页，也能读会话文件里的 PDF（`path` 参数，如 `files/uploads/合同.pdf`）。离屏文档直接解析文件字节，不再走网络下载；`info` 先给页数和目录，`read` 用 `page_range` 只取需要的页。文件不是 PDF、是文本、或不存在时会明确说下一步该用哪个工具，而不是一句「读不了」。
+- Added a second source to the `pdf` tool: besides tabs it can read PDFs stored in session files through the new `path` argument (e.g. `files/uploads/contract.pdf`). The offscreen document parses the stored bytes directly, without a network fetch; `info` returns the page count and outline and `read` takes only the requested `page_range`. A missing file, a text file or a non-PDF now names the tool to use next instead of a bare failure.
+
+- 用户可以把 PDF 直接拖进输入框：文件存进 `files/uploads/`，消息里只带路径、大小和页数，模型用 `pdf` 的 `path` 参数按页读。气泡里显示文件标签，点开就是会话文件页；单条消息最多 3 个文件、单个不超过 20 MB。页数预读失败也照常保存，只是提示里写「页数未读到」。
+- PDFs can now be dragged straight into the composer: the file lands in `files/uploads/`, while the message carries only the path, size and page count, and the model reads pages through the `pdf` tool's `path` argument. The bubble shows a file chip that opens the session file page; up to three files per message, 20 MB each. If the page count cannot be read in advance the file is still stored, with the hint saying the count is unknown.
+
+- 上下文压缩不再只留摘要：被压掉的原文会先归档到 `cache/archive/turn-N.md`，摘要的「原文句柄」里多一行路径，需要细节时可以 `read_file` 分段回读；摘要同时写明「如无必要不要回读」，避免把刚省下的 token 又花回去。归档失败不拦压缩，只是这段原文找不回来。
+- Compaction no longer keeps only the summary: the raw text being dropped is archived to `cache/archive/turn-N.md` first, the summary's reference list gains that path, and details can be read back with `read_file` in ranges. The summary also says not to re-read unless necessary, so the tokens just saved are not spent again. A failed archive does not block compaction; only that raw text becomes unrecoverable.
+
 - 联网搜索的引擎不再写死两个：内置扩到 Bing、百度、Google、DuckDuckGo 四个，设置里可以任选一个当默认；还能填「结果页地址模板」添加自定义引擎——把查询词的位置写成 `{query}`（也兼容 `%s`、`{searchTerms}`、`{search_term}`、`{q}`），输入时实时预览拼好的地址、确认词落在哪，校验不通过不让存；加进来的引擎出现在默认引擎列表里，可以直接选。自定义引擎用一套通用链接抽取兜底，不给某个网站单独写规则；主引擎被拦截或空结果时只在内置引擎之间降级。`web_search` 的 `engine` 参数也放开，用户点名某个引擎（含自定义的）时模型可以按名匹配。
 
 - Search engines are no longer hardcoded to two. Built-ins now cover Bing, Baidu, Google and DuckDuckGo, and you can pick any of them as the default in settings. You can also add a custom engine by supplying a results-page URL template — write the query position as `{query}` (also accepting `%s`, `{searchTerms}`, `{search_term}`, `{q}`), with a live preview of the assembled URL and validation that blocks a save until it is well-formed; added engines show up in the default list so you can select them. Custom engines fall back to a single generic link extractor rather than per-site rules, and the blocked/empty fallback only runs across built-in engines. The `web_search` `engine` argument is now open, so when the user names an engine (including a custom one) the model can match it by name.

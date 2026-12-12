@@ -2,6 +2,7 @@ import { Agent, type AgentEvent, type AgentMessage } from '@earendil-works/pi-ag
 import type { AssistantMessage, ImageContent, TextContent } from '@earendil-works/pi-ai';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { resolveContextWindow } from '@/lib/config/model-capabilities';
+import { archiveChunks } from '@/lib/context/archive';
 import { artifactStore } from '@/lib/context/artifact-store';
 import { estimateToolTokens, type ToolTokenEstimate } from '@/lib/context/estimate';
 import type { ContextCheckpoint, ContextSnapshot } from '@/lib/context/types';
@@ -24,13 +25,16 @@ import type {
   ContextDividerItem,
   DebugTrace,
   DebugTraceRun,
+  FileAttachment,
   ImageAttachment,
   InteractionItem,
   ProviderConfig,
   SessionSnapshot,
   TraceEntry,
   TraceKind,
+  UserFileRef,
 } from '@/lib/ipc/protocol';
+import { getPdfInfo } from '@/lib/page/offscreen';
 import {
   createSessionTitle,
   renameTitle,
@@ -51,7 +55,8 @@ import { ALLOWED_TOOL_NAMES, availableTools, isReadOnlyTool } from '@/lib/tools'
 import { bindInteractionBridge } from '@/lib/tools/bridge';
 import { setImageSupport, setReadScope } from '@/lib/tools/runtime';
 import { extractToolImages } from '@/lib/tools/tool-images';
-import { removeSessionFiles } from '@/lib/vfs/store';
+import { joinPath, sanitizeFilename } from '@/lib/vfs/paths';
+import { putBinaryFile, putTextFile, removeSessionFiles } from '@/lib/vfs/store';
 import type { BudgetStopDetail, RunStopInfo } from './budget';
 import { DEFAULT_BUDGET_PRESET, isBudgetPreset, resolveBudgetLimits } from './budget';
 import { RunBudgetRunner } from './budget-runner';
@@ -107,6 +112,8 @@ export class AgentSession {
 
   private agent: Agent | null = null;
   private seq = 0;
+  /** 压缩归档的序号：同一会话里按 turn-1、turn-2 递增，便于按时间回读。 */
+  private archiveSeq = 0;
   private streamingId: string | null = null;
   private sessionId: string | null = null;
   private sessionCreatedAt = 0;
@@ -254,9 +261,13 @@ export class AgentSession {
     await this.emitSessions();
   }
 
-  async send(input: string, images: ImageAttachment[] = []): Promise<void> {
+  async send(
+    input: string,
+    images: ImageAttachment[] = [],
+    files: FileAttachment[] = [],
+  ): Promise<void> {
     const text = input.trim();
-    if (!text && images.length === 0) return;
+    if (!text && images.length === 0 && files.length === 0) return;
 
     // 卡片还挂着就发新消息 = 用户选择跳过回答：卡片作废，那一轮先收尾。
     if (this.bridge.pendingCount > 0) await this.stopRunningTurn('dismissed');
@@ -278,7 +289,8 @@ export class AgentSession {
       return;
     }
 
-    const titleSeed = text || `${images.length} 张截图`;
+    const titleSeed =
+      text || (images.length > 0 ? `${images.length} 张截图` : `${files.length} 个文件`);
     if (!this.sessionId) {
       const sessionId = crypto.randomUUID();
       this.sessionId = sessionId;
@@ -291,21 +303,30 @@ export class AgentSession {
       this.title = { ...this.title, fromPrompt: createSessionTitle(titleSeed).fromPrompt };
     }
 
+    // 附件在“这一轮”开始前就落进会话文件：模型只拿路径，不拿字节。
+    const storedFiles = files.length > 0 ? await this.storeUserFiles(files) : [];
+    if (files.length > 0 && storedFiles.length === 0) {
+      this.emit({ type: 'error', message: '附件保存失败，请重新拖入文件再试一次。' });
+      return;
+    }
+
     const userId = `u-${++this.seq}`;
     this.items.push({
       kind: 'user',
       id: userId,
       text,
       ...(images.length > 0 ? { attachments: images } : {}),
+      ...(storedFiles.length > 0 ? { files: storedFiles } : {}),
     });
     this.emit({
       type: 'user_message',
       id: userId,
       text,
       ...(images.length > 0 ? { attachments: images } : {}),
+      ...(storedFiles.length > 0 ? { files: storedFiles } : {}),
     });
-    this.pushTrace('run', '收到任务', (text || `[${images.length} 张截图]`).slice(0, 160));
-    this.beginDebugRun(text || `[${images.length} 张截图]`);
+    this.pushTrace('run', '收到任务', (text || titleSeed).slice(0, 160));
+    this.beginDebugRun(text || titleSeed);
 
     // 用户消息不摘要；超长粘贴只外置，模型看预览 + 句柄。
     // 这样既不丢原文，也不会让一条粘贴把整轮窗口吃掉。
@@ -331,10 +352,12 @@ export class AgentSession {
           text.slice(0, 4_000),
         ].join('\n')
       : text;
-    const promptText =
-      images.length > 0
-        ? `${basePrompt ? `${basePrompt}\n\n` : ''}[用户附上了 ${images.length} 张截图，请结合图片回答。]`
-        : basePrompt;
+    const promptParts = [basePrompt];
+    if (images.length > 0) {
+      promptParts.push(`[用户附上了 ${images.length} 张截图，请结合图片回答。]`);
+    }
+    if (storedFiles.length > 0) promptParts.push(this.describeUserFiles(storedFiles));
+    const promptText = promptParts.filter(Boolean).join('\n\n');
     if (userArtifact) {
       this.pushTrace('run', '用户消息过长，已外置原文', `${text.length} 字`);
     }
@@ -346,6 +369,111 @@ export class AgentSession {
     const turn = this.runTurn(promptText, images);
     this.running = turn;
     await turn;
+  }
+
+  /**
+   * 附件落进会话文件：字节只进 IndexedDB，模型和其他工具拿到的是路径。
+   * 顺带读一次页数，让它不必为了“这文件多大”先跑一次 info。
+   */
+  private async storeUserFiles(files: FileAttachment[]): Promise<UserFileRef[]> {
+    const sessionId = this.sessionId;
+    if (!sessionId) return [];
+
+    const stored: UserFileRef[] = [];
+    for (const file of files) {
+      const safeName = sanitizeFilename(file.name) || 'upload';
+      const path = joinPath('files/uploads', safeName);
+      try {
+        const info = await putBinaryFile({
+          sessionId,
+          path,
+          data: file.data,
+          mime: file.mimeType || 'application/pdf',
+          source: 'upload',
+        });
+        const pages = await this.pdfPageCount(info.path, file.data);
+        stored.push({
+          name: file.name || safeName,
+          path: info.path,
+          mime: info.mime,
+          bytes: info.bytes,
+          ...(pages ? { pages } : {}),
+        });
+      } catch (error) {
+        this.pushTrace(
+          'error',
+          `附件「${safeName}」没有存下来`,
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+    }
+
+    if (stored.length > 0) this.emit({ type: 'vfs_changed', sessionId });
+    return stored;
+  }
+
+  /** 预读页数：失败不影响上传，模型可以自己用 pdf info 确认。 */
+  private async pdfPageCount(path: string, data: string): Promise<number | undefined> {
+    try {
+      const info = await getPdfInfo({ data, key: `vfs:${this.sessionId}:${path}` });
+      return info.pageCount;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** 让模型知道文件在哪、有多大、该怎么读；不给读法它就只会整份读进来。 */
+  private describeUserFiles(files: UserFileRef[]): string {
+    const lines = ['【用户上传的文件】'];
+    for (const file of files) {
+      const kind = file.mime === 'application/pdf' ? 'PDF' : file.mime;
+      const pages = file.pages ? `，共 ${file.pages} 页` : '，页数未读到';
+      lines.push(`- ${file.path}（${kind}${pages}）`);
+    }
+    lines.push(
+      '先 pdf({ action: "info", path }) 看目录，再用 page_range 只读需要的页；不要一次要求读完全文。',
+    );
+    return lines.join('\n');
+  }
+
+  /**
+   * 压缩前把原文落成会话文件：摘要负责“记得”，归档负责“查得到”。
+   * 写盘失败不拦压缩——摘要照样能继续，只是这段原文找不回来。
+   */
+  private async archiveCovered(text: string): Promise<string[]> {
+    const sessionId = this.sessionId;
+    if (!sessionId || !text.trim()) return [];
+
+    this.archiveSeq += 1;
+    const chunks = archiveChunks(text);
+    const refs: string[] = [];
+    try {
+      for (const [index, chunk] of chunks.entries()) {
+        const suffix = chunks.length > 1 ? `-${index + 1}` : '';
+        const path = joinPath('cache/archive', `turn-${this.archiveSeq}${suffix}.md`);
+        const info = await putTextFile({
+          sessionId,
+          path,
+          text: chunk,
+          mime: 'text/markdown',
+          source: 'tool',
+        });
+        refs.push(`${info.path}（压缩前原文）`);
+      }
+    } catch (error) {
+      this.pushTrace(
+        'error',
+        '压缩原文归档失败',
+        error instanceof Error ? error.message : String(error),
+      );
+      return refs;
+    }
+
+    if (refs.length > 0) {
+      this.emit({ type: 'vfs_changed', sessionId });
+      this.pushTrace('run', '已归档压缩前原文', refs.join('、'));
+    }
+    return refs;
   }
 
   /** 用户对卡片做决定：仅本次 / 始终允许 / 拒绝，或提交提问的答案。 */
@@ -882,6 +1010,7 @@ export class AgentSession {
       },
       recordUsage: (tokens) => this.budgetRunner?.recordAuxUsage(tokens),
       noteContextTokens: (tokens) => this.budgetRunner?.setContextInputTokens(tokens),
+      archiveCovered: (text) => this.archiveCovered(text),
       onExhausted: () => {
         this.pushTrace('run', '上下文无法继续压缩，停止本轮');
         this.budgetRunner?.markAborted();
