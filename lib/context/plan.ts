@@ -76,6 +76,8 @@ export interface BuildPlanInput {
   contextMessages?: readonly AgentMessage[];
   checkpoints: readonly ContextCheckpoint[];
   window: number;
+  /** 请求里工具 schema 的体积；它不参与压缩，但占窗口，判断水位时要算进去。 */
+  toolTokens?: number;
   budgetLeft: number;
   lastCompactAt?: number | null;
   failCount?: number;
@@ -138,7 +140,8 @@ export function buildPlan(input: BuildPlanInput): ContextPlan {
   const { body, blocks } = splitMessages(input.messages);
   // 注意：占比要用“这次真正发给模型的消息”算。压缩后 transcript 仍是全量，
   // 拿全量算会让每一轮都显示 90%，从而误判成还需要压缩。
-  const beforeTokens = contextTokens(input.contextMessages ?? input.messages, latest);
+  const beforeTokens =
+    contextTokens(input.contextMessages ?? input.messages, latest) + (input.toolTokens ?? 0);
   const ratio = input.window > 0 ? beforeTokens / input.window : 0;
 
   const keptFrom = blocks[firstKeptIndex(blocks, keepRecentBudget(policy, input.window))];

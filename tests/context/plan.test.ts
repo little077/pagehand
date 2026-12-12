@@ -239,4 +239,28 @@ describe('保留区', () => {
     // 空壳块必须跟着上一对调用一起留下，切点落在 call-2 那一块的开头。
     expect(plan.coveredCount).toBe(3);
   });
+  it('工具定义计入水位：同样消息，带工具更容易压', () => {
+    const messages = [
+      user('看看这个榜单'),
+      assistant('我先读一下', 'c1'),
+      toolResult('c1', '正文'.repeat(200)),
+    ];
+    const base = buildPlan({
+      messages,
+      checkpoints: [],
+      window: 4_000,
+      budgetLeft: 1_000_000,
+    });
+    const withTools = buildPlan({
+      messages,
+      checkpoints: [],
+      window: 4_000,
+      budgetLeft: 1_000_000,
+      toolTokens: 2_000,
+    });
+
+    // 工具 schema 每次请求都要带，占窗口但不可压缩；漏算会让压缩触发得偏晚。
+    expect(withTools.beforeTokens - base.beforeTokens).toBe(2_000);
+    expect(withTools.beforeTokens / 4_000).toBeGreaterThan(base.beforeTokens / 4_000);
+  });
 });

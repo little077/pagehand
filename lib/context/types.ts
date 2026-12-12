@@ -5,6 +5,7 @@ export type ContextSegmentKind =
   | 'user'
   | 'assistant'
   | 'tool'
+  | 'tools'
   | 'thinking'
   | 'summary'
   | 'image';

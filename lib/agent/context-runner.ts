@@ -1,7 +1,11 @@
 import type { AgentContext, AgentMessage } from '@earendil-works/pi-agent-core';
 import type { Model } from '@earendil-works/pi-ai';
 import { compact } from '@/lib/context/compactor';
-import { buildContextSnapshot, contextTokens } from '@/lib/context/estimate';
+import {
+  buildContextSnapshot,
+  contextTokens,
+  type ToolTokenEstimate,
+} from '@/lib/context/estimate';
 import { buildPlan, buildRequestMessages } from '@/lib/context/plan';
 import {
   type CompactionPolicy,
@@ -24,6 +28,8 @@ export interface ContextRunnerOptions {
   getWindow: () => number;
   getBudgetLeft: () => number;
   getPendingToolCalls: () => number;
+  /** 请求里工具 schema 的体积；固定成本，不随对话变化。 */
+  getTools?: () => ToolTokenEstimate | null;
   getPage?: () => { url: string; title: string } | null;
   emitSnapshot: (snapshot: ContextSnapshot) => void;
   emitCheckpoint: (checkpoint: ContextCheckpoint) => void;
@@ -185,6 +191,7 @@ export class ContextRunner {
       contextMessages,
       checkpoints: this.options.getCheckpoints(),
       window: this.options.getWindow(),
+      toolTokens: this.options.getTools?.()?.tokens ?? 0,
       budgetLeft: this.options.getBudgetLeft(),
       lastCompactAt: this.lastCompactAt,
       failCount: this.failCount,
@@ -246,6 +253,7 @@ export class ContextRunner {
     const snapshot = buildContextSnapshot({
       messages,
       window: this.options.getWindow(),
+      tools: this.options.getTools?.() ?? null,
       thresholds: { compact: this.policy.compactRatio, stop: this.policy.stopRatio },
       ...(latest ? { checkpoint: latest } : {}),
       compactionCount: this.compactionCount,

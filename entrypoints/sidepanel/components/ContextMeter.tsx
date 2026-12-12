@@ -9,6 +9,7 @@ const SEGMENT_COLORS: Record<ContextSegmentKind, string> = {
   user: '#1b1f26',
   assistant: '#4a7666',
   tool: '#e4572e',
+  tools: '#b45309',
   thinking: '#a29889',
   summary: '#8a6634',
   image: '#6f8fa8',

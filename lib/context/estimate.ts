@@ -31,6 +31,7 @@ const LABELS: Record<ContextSegmentKind, string> = {
   assistant: '助手正文',
   tool: '工具输出',
   thinking: 'Thinking',
+  tools: '工具定义',
   summary: '压缩摘要',
   image: '图片',
 };
@@ -149,6 +150,28 @@ function messageSegments(message: AgentMessage): RawSegment[] {
   return [];
 }
 
+/** 工具 schema 的体积：请求里每次都要带，但它是固定成本，不属于任何一条消息。 */
+export interface ToolTokenEstimate {
+  tokens: number;
+  items: number;
+}
+
+interface ToolSchemaLike {
+  name: string;
+  description?: string;
+  parameters?: unknown;
+}
+
+export function estimateToolTokens(tools: readonly ToolSchemaLike[]): ToolTokenEstimate {
+  let tokens = 0;
+  for (const tool of tools) {
+    tokens += estimateTextTokens(tool.name);
+    tokens += estimateTextTokens(tool.description);
+    tokens += estimateTextTokens(JSON.stringify(tool.parameters));
+  }
+  return { tokens, items: tools.length };
+}
+
 function estimateByMessages(messages: readonly AgentMessage[]): number {
   return estimateTokens(messages);
 }
@@ -156,6 +179,7 @@ function estimateByMessages(messages: readonly AgentMessage[]): number {
 function safeContextEstimate(
   messages: readonly AgentMessage[],
   checkpoint?: ContextCheckpoint,
+  toolTokens = 0,
 ): { tokens: number; usageTokens: number } {
   // 压缩后，最后一条 assistant 的 usage 是“压缩前那次请求”的真实用量；
   // 拿它当锚点会把新的小上下文算回旧的大上下文。只有它发生在 checkpoint
@@ -166,20 +190,26 @@ function safeContextEstimate(
   const usageIsFresh =
     !checkpoint || (lastAssistant !== undefined && lastAssistant.timestamp > checkpoint.createdAt);
   if (!usageIsFresh) {
-    return { tokens: estimateByMessages(messages), usageTokens: 0 };
+    // 没有可信锚点时按消息估算；工具定义是固定成本，要一起算进去。
+    return { tokens: estimateByMessages(messages) + toolTokens, usageTokens: 0 };
   }
 
   try {
     const estimate = estimateContextTokens(messages);
-    return { tokens: estimate.tokens, usageTokens: estimate.usageTokens };
+    // 有锚点时工具定义已经在 usage 里；没有锚点（首轮、压缩后）才需要补上。
+    const tokens = estimate.usageTokens > 0 ? estimate.tokens : estimate.tokens + toolTokens;
+    return { tokens, usageTokens: estimate.usageTokens };
   } catch {
     // 旧记录/测试夹具可能缺 usage；退回逐条估算，别让整个快照挂掉。
     return { tokens: estimateByMessages(messages), usageTokens: 0 };
   }
 }
 
-/** 按消息拆成 UI 需要的分段；同一 kind 会合并。 */
-export function buildRawSegments(messages: readonly AgentMessage[]): ContextSegment[] {
+/** 按消息拆成 UI 需要的分段；同一 kind 会合并。工具定义单独成段。 */
+export function buildRawSegments(
+  messages: readonly AgentMessage[],
+  tools?: ToolTokenEstimate | null,
+): ContextSegment[] {
   const merged = new Map<ContextSegmentKind, ContextSegment>();
   for (const message of messages) {
     for (const segment of messageSegments(message)) {
@@ -197,6 +227,15 @@ export function buildRawSegments(messages: readonly AgentMessage[]): ContextSegm
         });
       }
     }
+  }
+  if (tools && tools.tokens > 0) {
+    merged.set('tools', {
+      kind: 'tools',
+      label: LABELS.tools,
+      tokens: tools.tokens,
+      ratio: 0,
+      items: tools.items,
+    });
   }
   return [...merged.values()].sort((a, b) => b.tokens - a.tokens);
 }
@@ -234,6 +273,8 @@ export interface SnapshotInput {
   window: number;
   checkpoint?: ContextCheckpoint;
   compactionCount: number;
+  /** 请求里工具 schema 的体积；它不在消息里，但每次都发给模型。 */
+  tools?: ToolTokenEstimate | null;
   /** 判定阈值；不传就用默认策略，避免 UI 与运行时各写一套百分比。 */
   thresholds?: { compact: number; stop: number };
   state?: ContextSnapshotState;
@@ -251,10 +292,11 @@ function defaultState(
 }
 
 export function buildContextSnapshot(input: SnapshotInput): ContextSnapshot {
-  const estimate = safeContextEstimate(input.messages, input.checkpoint);
+  const toolTokens = Math.max(0, input.tools?.tokens ?? 0);
+  const estimate = safeContextEstimate(input.messages, input.checkpoint, toolTokens);
   const used = Math.max(1, estimate.tokens);
   const ratio = Math.min(1, used / Math.max(1, input.window));
-  const segments = normalizeSegments(buildRawSegments(input.messages), used);
+  const segments = normalizeSegments(buildRawSegments(input.messages, input.tools), used);
   const thresholds = input.thresholds ?? {
     compact: DEFAULT_COMPACTION_POLICY.compactRatio,
     stop: DEFAULT_COMPACTION_POLICY.stopRatio,

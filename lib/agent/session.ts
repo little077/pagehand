@@ -3,6 +3,7 @@ import type { AssistantMessage, ImageContent, TextContent } from '@earendil-work
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { resolveContextWindow } from '@/lib/config/model-capabilities';
 import { artifactStore } from '@/lib/context/artifact-store';
+import { estimateToolTokens, type ToolTokenEstimate } from '@/lib/context/estimate';
 import type { ContextCheckpoint, ContextSnapshot } from '@/lib/context/types';
 import { debugModeEnabled } from '@/lib/debug/mode';
 import {
@@ -130,6 +131,8 @@ export class AgentSession {
   private checkpoints: ContextCheckpoint[] = [];
   /** 每次请求前重建上下文、到水位时压缩。 */
   private contextRunner: ContextRunner | null = null;
+  /** 工具 schema 的体积，建 Agent 时算一次；请求里每次都要带，属于固定成本。 */
+  private toolEstimate: ToolTokenEstimate | null = null;
   private contextSnapshot: ContextSnapshot | null = null;
   /** 同一轮里重复调用同一工具时的提示与结果省略；每轮清零。 */
   private repeatGuard: RepeatGuard | null = null;
@@ -771,11 +774,13 @@ export class AgentSession {
 
     const config = this.config;
     setImageSupport(config.supportsImages === true);
+    const tools = availableTools(config.supportsImages === true);
+    this.toolEstimate = estimateToolTokens(tools);
     const agent = new Agent({
       initialState: {
         systemPrompt: SYSTEM_PROMPT,
         model: toPiModel(config),
-        tools: availableTools(config.supportsImages === true),
+        tools,
         thinkingLevel: 'off',
       },
       streamFn: (model, context, options) =>
@@ -863,6 +868,7 @@ export class AgentSession {
         return budget ? Math.max(0, budget.maxTokens - budget.tokens) : 0;
       },
       getPendingToolCalls: () => this.agent?.state.pendingToolCalls.size ?? 0,
+      getTools: () => this.toolEstimate,
       getPage: () => this.currentPage(),
       emitSnapshot: (snapshot) => {
         this.contextSnapshot = snapshot;
