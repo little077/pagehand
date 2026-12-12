@@ -7,8 +7,24 @@ import { debugEnvConfig } from '@/lib/config/debug-env';
 import { fetchOpenAIModels } from '@/lib/config/models';
 import { loadConfig, saveConfig } from '@/lib/config/storage';
 import { loadUiSettings, saveUiSettings } from '@/lib/config/ui-settings';
-import { type BgToUi, PORT_NAME, type UiToBg, type VfsSessionView } from '@/lib/ipc/protocol';
+import {
+  type BgToUi,
+  PORT_NAME,
+  type SkillView,
+  type UiToBg,
+  type VfsSessionView,
+} from '@/lib/ipc/protocol';
 import { clearAllSessions, listSessions } from '@/lib/sessions/store';
+import { invalidateSkillCatalog } from '@/lib/skills/catalog';
+import {
+  listSkills,
+  readSkill,
+  removeSkill,
+  setSkillEnabled,
+  writeSkill,
+} from '@/lib/skills/store';
+import type { SkillMeta } from '@/lib/skills/types';
+import { SkillError } from '@/lib/skills/types';
 import { basename } from '@/lib/vfs/paths';
 import {
   listFiles,
@@ -74,6 +90,27 @@ async function clearWorkFiles(sessionId: string): Promise<void> {
   }
 }
 
+function skillView(skill: SkillMeta): SkillView {
+  return {
+    name: skill.name,
+    title: skill.title,
+    description: skill.description,
+    enabled: skill.enabled,
+    origin: skill.origin,
+    updatedAt: skill.updatedAt,
+  };
+}
+
+async function skillViews(): Promise<SkillView[]> {
+  return (await listSkills()).map(skillView);
+}
+
+/** 技能写入的校验错误本身就是给用户看的文案，直接透传。 */
+function skillFailure(error: unknown): string {
+  if (error instanceof SkillError) return error.message;
+  return error instanceof Error ? error.message : String(error);
+}
+
 export default defineBackground(() => {
   let port: Browser.runtime.Port | null = null;
 
@@ -116,7 +153,12 @@ export default defineBackground(() => {
         return;
       }
       case 'send': {
-        await session.send(message.text, message.images ?? [], message.files ?? []);
+        await session.send(
+          message.text,
+          message.images ?? [],
+          message.files ?? [],
+          message.skills ?? [],
+        );
         return;
       }
       case 'capture_screenshot': {
@@ -356,6 +398,113 @@ export default defineBackground(() => {
             path: message.path,
             ok: false,
             message: error instanceof Error ? error.message : String(error),
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'list_skills': {
+        try {
+          port?.postMessage({ type: 'skills', skills: await skillViews() } satisfies BgToUi);
+        } catch (error) {
+          port?.postMessage({
+            type: 'skill_error',
+            action: 'list',
+            message: `读取技能失败：${skillFailure(error)}`,
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'read_skill': {
+        try {
+          const skill = await readSkill(message.name);
+          if (!skill) {
+            port?.postMessage({
+              type: 'skill_error',
+              action: 'read',
+              message: '这个技能已经不在了，可能刚被删除。',
+            } satisfies BgToUi);
+            return;
+          }
+          port?.postMessage({
+            type: 'skill_text',
+            skill: { ...skillView(skill), body: skill.body },
+          } satisfies BgToUi);
+        } catch (error) {
+          port?.postMessage({
+            type: 'skill_error',
+            action: 'read',
+            message: `读取技能失败：${skillFailure(error)}`,
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'save_skill': {
+        try {
+          const existing = await readSkill(message.name);
+          if (existing && message.overwrite !== true) {
+            port?.postMessage({
+              type: 'skill_error',
+              action: 'save',
+              message: `已经有同名技能「${existing.title}」。要覆盖请在编辑里确认，或换一个名字。`,
+            } satisfies BgToUi);
+            return;
+          }
+          const result = await writeSkill({
+            name: message.name,
+            title: message.title,
+            description: message.description,
+            body: message.body,
+            origin: 'user',
+            session: '',
+          });
+          invalidateSkillCatalog();
+          port?.postMessage({
+            type: 'skill_saved',
+            name: message.name,
+            created: result.created,
+          } satisfies BgToUi);
+          port?.postMessage({ type: 'skills', skills: await skillViews() } satisfies BgToUi);
+        } catch (error) {
+          port?.postMessage({
+            type: 'skill_error',
+            action: 'save',
+            message: skillFailure(error),
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'toggle_skill': {
+        try {
+          await setSkillEnabled(message.name, message.enabled);
+          invalidateSkillCatalog();
+          port?.postMessage({ type: 'skills', skills: await skillViews() } satisfies BgToUi);
+        } catch (error) {
+          port?.postMessage({
+            type: 'skill_error',
+            action: 'toggle',
+            message: skillFailure(error),
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'delete_skill': {
+        try {
+          const removed = await removeSkill(message.name);
+          if (!removed) {
+            port?.postMessage({
+              type: 'skill_error',
+              action: 'delete',
+              message: '这个技能已经不在了，可能刚被删除。',
+            } satisfies BgToUi);
+            return;
+          }
+          invalidateSkillCatalog();
+          port?.postMessage({ type: 'skills', skills: await skillViews() } satisfies BgToUi);
+        } catch (error) {
+          port?.postMessage({
+            type: 'skill_error',
+            action: 'delete',
+            message: skillFailure(error),
           } satisfies BgToUi);
         }
         return;

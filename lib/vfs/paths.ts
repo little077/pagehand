@@ -19,6 +19,21 @@ export const VFS_MAX_SEGMENT_LENGTH = 120;
 export const DELIVERABLE_DIR = 'files';
 export const WORK_DIR = 'cache';
 
+/**
+ * 库作用域：跨会话长期保存的内容，目前只有技能。
+ * 会话 id 是 `crypto.randomUUID()`，不会与它同名；写入方还要额外限定前缀，
+ * 见 `isSkillLibraryPath`。它不是第三个命名空间——只是同一个 VFS 的另一个作用域。
+ */
+export const LIBRARY_SCOPE = 'library';
+/** 技能固定放在库作用域的 `skills/` 下，路径形如 `skills/<slug>/SKILL.md`。 */
+export const SKILLS_DIR = 'skills';
+
+/** 会话文件工具（read_file / write_file）不得读写技能库，避免两套作用域混在一条路径上。 */
+export function isSkillLibraryPath(path: string): boolean {
+  const normalized = path.replace(/^\/+/, '');
+  return normalized === SKILLS_DIR || normalized.startsWith(`${SKILLS_DIR}/`);
+}
+
 export function isDeliverablePath(path: string): boolean {
   const normalized = path.replace(/^\/+/, '');
   return normalized === DELIVERABLE_DIR || normalized.startsWith(`${DELIVERABLE_DIR}/`);

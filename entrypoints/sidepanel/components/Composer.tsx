@@ -13,13 +13,15 @@ import {
   Mic,
   MicOff,
   Settings2,
+  Sparkles,
   Square,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { TopTip } from '@/components/ui/top-tip';
 import type { ContextSnapshot } from '@/lib/context/types';
-import type { CaptureResult, FileAttachment, ImageAttachment } from '@/lib/ipc/protocol';
+import type { CaptureResult, FileAttachment, ImageAttachment, SkillRef } from '@/lib/ipc/protocol';
 import { attachmentIdFor } from '@/lib/sessions/attachments';
 import { needsSeparator } from '@/lib/speech/transcript';
 import { cn } from '@/lib/utils';
@@ -45,6 +47,7 @@ import {
 } from '../editor/image-drafts';
 import { PagehandImageNode } from '../editor/image-node';
 import { ImagePreviewProvider } from '../editor/image-preview';
+import { PAGEHAND_SKILL_TYPE, PagehandSkillNode, type SkillRefAttrs } from '../editor/skill-node';
 import {
   type DraftFileMeta,
   pdfFilesFromClipboard,
@@ -55,11 +58,26 @@ import {
 import { type SpeechFailure, useSpeechRecognition } from '../useSpeechRecognition';
 import { ContextMeter } from './ContextMeter';
 
+/** 斜杠引用技能时用得到的最少字段；停用的技能仍可手动引用。 */
+export interface SkillOption {
+  name: string;
+  title: string;
+  description: string;
+  enabled: boolean;
+}
+
 interface ComposerProps {
   busy: boolean;
   configured: boolean;
   supportsImages: boolean;
-  onSend: (text: string, attachments: ImageAttachment[], files: FileAttachment[]) => void;
+  /** 可用于 `/` 引用的技能；顺序按「启用在前」。 */
+  skills: SkillOption[];
+  onSend: (
+    text: string,
+    attachments: ImageAttachment[],
+    files: FileAttachment[],
+    skills: SkillRef[],
+  ) => void;
   onCapture: () => Promise<CaptureResult>;
   onStop: () => void;
   onOpenSettings: () => void;
@@ -68,6 +86,51 @@ interface ComposerProps {
 }
 
 const EMPTY_STATS: ImageDocStats = { count: 0, preparing: 0, error: 0, bytes: 0 };
+
+/** `/` 唤起技能列表时的浮层状态；位置在唤起那一刻算好，避免渲染期读布局。 */
+interface SlashState {
+  /** `/` 在文档里的位置，选中技能后从这里删到光标。 */
+  from: number;
+  query: string;
+  index: number;
+  top: number;
+  left: number;
+}
+
+const SLASH_MENU_WIDTH = 248;
+const SLASH_MENU_MAX = 6;
+
+/** 按插入顺序收集技能块，同名只留第一次；text 里不再重复这段文案。 */
+export function collectSkillRefs(doc: Editor['state']['doc']): SkillRef[] {
+  const refs: SkillRef[] = [];
+  const seen = new Set<string>();
+  doc.descendants((node) => {
+    if (node.type.name !== PAGEHAND_SKILL_TYPE) return true;
+    const attrs = node.attrs as SkillRefAttrs;
+    if (!attrs.name || seen.has(attrs.name)) return false;
+    seen.add(attrs.name);
+    refs.push({
+      name: attrs.name,
+      title: attrs.title || attrs.name,
+      ...(attrs.description ? { description: attrs.description } : {}),
+    });
+    return false;
+  });
+  return refs;
+}
+
+export function filterSkills(skills: SkillOption[], query: string): SkillOption[] {
+  const keyword = query.trim().toLowerCase();
+  const matched = keyword
+    ? skills.filter(
+        (skill) =>
+          skill.name.toLowerCase().includes(keyword) || skill.title.toLowerCase().includes(keyword),
+      )
+    : skills;
+  return [...matched]
+    .sort((left, right) => Number(right.enabled) - Number(left.enabled))
+    .slice(0, SLASH_MENU_MAX);
+}
 
 // 语音失败 → 简体中文内联提示。区分「可自行补救的授权提示」和「硬错误」，并给出
 // 可操作的去处；tone 决定颜色（warning 不吓人，danger 才是真出错）。
@@ -114,6 +177,7 @@ export function Composer({
   busy,
   configured,
   supportsImages,
+  skills,
   onSend,
   onCapture,
   onStop,
@@ -126,8 +190,16 @@ export function Composer({
   const [capturing, setCapturing] = useState(false);
   const [attachError, setAttachError] = useState<string | null>(null);
   const [docs, setDocs] = useState<DraftFileMeta[]>([]);
+  const [slash, setSlash] = useState<SlashState | null>(null);
   const docsRef = useRef(new Map<string, File>());
   const submittingRef = useRef(false);
+  const skillsRef = useRef(skills);
+  const busyRef = useRef(busy);
+  const slashRef = useRef<SlashState | null>(null);
+  const slashOptionsRef = useRef<SkillOption[]>([]);
+  skillsRef.current = skills;
+  busyRef.current = busy;
+  slashRef.current = slash;
   // editor 只创建一次，最新状态经 ref 提供给键盘/粘贴/拖拽回调与占位符函数。
   const submitRef = useRef<() => void>(() => {});
   const pasteRef = useRef<(files: File[], text: string) => void>(() => {});
@@ -169,7 +241,7 @@ export function Composer({
     : capturing
       ? '正在等你在页面上完成截图…'
       : configured
-        ? '问问这一页，或让它整理成表…'
+        ? '直接说要做什么；输入 / 引用技能…'
         : '先在设置里填入模型 API Key…';
 
   function releaseDraft(draftId: string) {
@@ -259,6 +331,7 @@ export function Composer({
         showOnlyWhenEditable: false,
       }),
       PagehandImageNode,
+      PagehandSkillNode,
     ],
     editorProps: {
       attributes: {
@@ -266,6 +339,32 @@ export function Composer({
         'aria-multiline': 'true',
       },
       handleKeyDown: (_view, event) => {
+        // 斜杠浮层打开时，方向键和回车先归它用，不能穿透成发送。
+        const slashState = slashRef.current;
+        if (slashState) {
+          const total = slashOptionsRef.current.length;
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            if (total > 0) {
+              const step = event.key === 'ArrowDown' ? 1 : -1;
+              setSlash((prev) =>
+                prev ? { ...prev, index: (prev.index + step + total) % total } : prev,
+              );
+            }
+            return true;
+          }
+          if ((event.key === 'Enter' || event.key === 'Tab') && !event.isComposing) {
+            event.preventDefault();
+            if (total > 0) applySlash(slashState.index);
+            else setSlash(null);
+            return true;
+          }
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            setSlash(null);
+            return true;
+          }
+        }
         if (event.key === 'Enter' && !event.shiftKey) {
           // 中文输入法候选确认的回车不触发发送。
           if (event.isComposing || event.keyCode === 229) return false;
@@ -304,7 +403,9 @@ export function Composer({
       setStats(collectImageStats(instance.state.doc));
       pruneDrafts(instance);
       restoreResolved(instance);
+      detectSlash(instance);
     },
+    onSelectionUpdate: ({ editor: instance }) => detectSlash(instance),
     onCreate: ({ editor: instance }) => {
       setEmpty(instance.isEmpty);
       setStats(collectImageStats(instance.state.doc));
@@ -312,6 +413,69 @@ export function Composer({
   });
 
   editorRef.current = editor;
+
+  /**
+   * 光标前是否是「段首或空格 + / + 非空白关键词」。只看当前段落，
+   * 所以网址里的斜杠、换行后的斜杠都不会误触发。
+   */
+  function detectSlash(instance: Editor) {
+    if (busyRef.current || instance.isDestroyed) {
+      setSlash(null);
+      return;
+    }
+    const { selection } = instance.state;
+    if (!selection.empty) {
+      setSlash(null);
+      return;
+    }
+    const { $from } = selection;
+    // 用 leafText 给原子节点（图片、技能块）占一个字符，让下标和 parentOffset 对齐；
+    // 直接读 textContent 会在节点后面错位，把节点后面的 `/` 误判成刚输入。
+    const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc');
+    const match = /(?:^|\s)\/([^\s/]*)$/.exec(before);
+    if (!match) {
+      setSlash(null);
+      return;
+    }
+    const query = match[1] ?? '';
+    const from = $from.pos - query.length - 1;
+    const previous = slashRef.current;
+    if (previous && previous.from === from && previous.query === query) return;
+
+    let top = 0;
+    let left = 0;
+    try {
+      const coords = instance.view.coordsAtPos(from);
+      top = coords.top;
+      left = coords.left;
+    } catch {
+      // 编辑器还没上屏时没有坐标；下一帧输入会重新算。
+      return;
+    }
+    setSlash({ from, query, index: 0, top, left });
+  }
+
+  function applySlash(index: number) {
+    const current = editorRef.current;
+    const state = slashRef.current;
+    const picked = slashOptionsRef.current[index];
+    if (!current || current.isDestroyed || !state || !picked) return;
+    const to = current.state.selection.from;
+    current
+      .chain()
+      .focus()
+      .deleteRange({ from: state.from, to })
+      .insertContent({
+        type: PAGEHAND_SKILL_TYPE,
+        attrs: {
+          name: picked.name,
+          title: picked.title,
+          description: picked.description,
+        },
+      })
+      .run();
+    setSlash(null);
+  }
 
   async function addImageFiles(files: File[], text = '', pos?: number) {
     const current = editorRef.current;
@@ -403,11 +567,19 @@ export function Composer({
       }
 
       // Shift+Enter 产生的是 hardBreak，默认 getText 会把它序列化成空串，这里补回换行。
+      // 技能块单独收集成 skills，不在 text 里留文案：气泡要还原成块，不能再变成一行字。
       const text = current
-        .getText({ blockSeparator: '\n', textSerializers: { hardBreak: () => '\n' } })
+        .getText({
+          blockSeparator: '\n',
+          textSerializers: {
+            hardBreak: () => '\n',
+            [PAGEHAND_SKILL_TYPE]: () => '',
+          },
+        })
         .trim();
+      const skills = collectSkillRefs(current.state.doc);
       const images = collectImageAttachments(current.state.doc);
-      if (!text && images.length === 0 && docs.length === 0) return;
+      if (!text && skills.length === 0 && images.length === 0 && docs.length === 0) return;
 
       let files: FileAttachment[] = [];
       if (docs.length > 0) {
@@ -430,7 +602,7 @@ export function Composer({
         }
       }
 
-      onSend(text, images, files);
+      onSend(text, images, files, skills);
       current.commands.clearContent(true);
       setEmpty(true);
       setStats(EMPTY_STATS);
@@ -491,6 +663,11 @@ export function Composer({
       setCapturing(false);
     }
   };
+
+  const slashOptions = slash ? filterSkills(skillsRef.current, slash.query) : [];
+  slashOptionsRef.current = slashOptions;
+  const activeSlashIndex =
+    slash && slashOptions.length > 0 ? Math.min(slash.index, slashOptions.length - 1) : 0;
 
   return (
     <fieldset
@@ -696,6 +873,49 @@ export function Composer({
           )}
         </div>
       </div>
+
+      {slash &&
+        createPortal(
+          <div
+            role="listbox"
+            aria-label="引用技能"
+            className="fixed z-50 overflow-hidden rounded-xl border border-line bg-surface shadow-[0_16px_40px_rgb(27_31_38_/_18%)]"
+            style={{
+              width: SLASH_MENU_WIDTH,
+              left: Math.max(8, Math.min(slash.left, window.innerWidth - SLASH_MENU_WIDTH - 8)),
+              bottom: window.innerHeight - slash.top + 8,
+            }}
+          >
+            <p className="border-b border-line px-2.5 py-1.5 text-[9px] text-ink-faint">
+              {slashOptions.length > 0 ? '↑↓ 选择 · Enter 插入' : '没有匹配的技能'}
+            </p>
+            {slashOptions.map((skill, index) => (
+              <button
+                key={skill.name}
+                type="button"
+                role="option"
+                aria-selected={index === activeSlashIndex}
+                onMouseDown={(event) => {
+                  // 阻止默认行为，避免编辑器先失焦再重新聚焦导致光标位置丢失。
+                  event.preventDefault();
+                  applySlash(index);
+                }}
+                className={cn(
+                  'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[10.5px] transition',
+                  index === activeSlashIndex ? 'bg-brand/[0.08] text-ink' : 'text-ink-soft',
+                )}
+              >
+                <Sparkles size={11} className="flex-none text-brand" />
+                <span className="min-w-0 flex-1 truncate">{skill.title}</span>
+                {!skill.enabled && (
+                  <span className="flex-none text-[8.5px] text-ink-faint">已停用</span>
+                )}
+                <span className="flex-none text-[8.5px] text-ink-faint">{skill.name}</span>
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
     </fieldset>
   );
 }

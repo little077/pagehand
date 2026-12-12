@@ -33,6 +33,7 @@ import type {
   InteractionItem,
   ProviderConfig,
   SessionSnapshot,
+  SkillRef,
   TaskItem,
   TraceEntry,
   TraceKind,
@@ -55,6 +56,8 @@ import {
   saveCurrentSessionId,
   writeSession,
 } from '@/lib/sessions/store';
+import { currentSkillSection, ensureSkillCatalog, skillCatalogStale } from '@/lib/skills/catalog';
+import { renderSkillRef } from '@/lib/skills/prompt';
 import { ALLOWED_TOOL_NAMES, availableTools, isReadOnlyTool } from '@/lib/tools';
 import { bindInteractionBridge } from '@/lib/tools/bridge';
 import { setImageSupport, setReadScope } from '@/lib/tools/runtime';
@@ -68,7 +71,7 @@ import { RuntimeKeepAlive } from './keepalive';
 import { judgeLlmCall, LLM_IDLE_TIMEOUT_MS } from './llm-watchdog';
 import { toPiModel } from './model';
 import { evaluateToolGate } from './permission-gate';
-import { SYSTEM_PROMPT } from './prompt';
+import { buildSystemPrompt } from './prompt';
 import { RepeatGuard } from './repeat-guard';
 import type { RunStopInfo, StopReason } from './run-stop';
 import { clearToolTargets, releaseToolTarget } from './tool-targets';
@@ -301,9 +304,10 @@ export class AgentSession {
     input: string,
     images: ImageAttachment[] = [],
     files: FileAttachment[] = [],
+    skills: SkillRef[] = [],
   ): Promise<void> {
     const text = input.trim();
-    if (!text && images.length === 0 && files.length === 0) return;
+    if (!text && skills.length === 0 && images.length === 0 && files.length === 0) return;
 
     // 卡片还挂着就发新消息 = 用户选择跳过回答：卡片作废，那一轮先收尾。
     if (this.bridge.pendingCount > 0) await this.stopRunningTurn('dismissed');
@@ -326,7 +330,12 @@ export class AgentSession {
     }
 
     const titleSeed =
-      text || (images.length > 0 ? `${images.length} 张截图` : `${files.length} 个文件`);
+      text ||
+      (skills.length > 0
+        ? `使用技能：${skills.map((skill) => skill.title).join('、')}`
+        : images.length > 0
+          ? `${images.length} 张截图`
+          : `${files.length} 个文件`);
     if (!this.sessionId) {
       const sessionId = crypto.randomUUID();
       this.sessionId = sessionId;
@@ -351,6 +360,7 @@ export class AgentSession {
       kind: 'user',
       id: userId,
       text,
+      ...(skills.length > 0 ? { skills } : {}),
       ...(images.length > 0 ? { attachments: images } : {}),
       ...(storedFiles.length > 0 ? { files: storedFiles } : {}),
     });
@@ -358,11 +368,16 @@ export class AgentSession {
       type: 'user_message',
       id: userId,
       text,
+      ...(skills.length > 0 ? { skills } : {}),
       ...(images.length > 0 ? { attachments: images } : {}),
       ...(storedFiles.length > 0 ? { files: storedFiles } : {}),
     });
-    this.pushTrace('run', '收到任务', (text || titleSeed).slice(0, 160));
-    this.beginDebugRun(text || titleSeed);
+    // trace 和运行标题都带上技能，评测时能一眼看出这一轮用了哪条技能。
+    const taskLabel =
+      [skills.map((skill) => `技能：${skill.title}`).join(' '), text].filter(Boolean).join(' · ') ||
+      titleSeed;
+    this.pushTrace('run', '收到任务', taskLabel.slice(0, 160));
+    this.beginDebugRun(taskLabel);
 
     // 用户消息不摘要；超长粘贴只外置，模型看预览 + 句柄。
     // 这样既不丢原文，也不会让一条粘贴把整轮窗口吃掉。
@@ -388,7 +403,9 @@ export class AgentSession {
           text.slice(0, 4_000),
         ].join('\n')
       : text;
-    const promptParts = [basePrompt];
+    // 技能引用单独存，发给模型时还原成固定句式；块在气泡里是块，模型看到的是这句话。
+    const skillPrefix = skills.map((skill) => renderSkillRef(skill)).join('');
+    const promptParts = [skillPrefix ? `${skillPrefix}${basePrompt}` : basePrompt];
     if (images.length > 0) {
       promptParts.push(`[用户附上了 ${images.length} 张截图，请结合图片回答。]`);
     }
@@ -530,9 +547,23 @@ export class AgentSession {
     });
   }
 
+  /**
+   * 系统提示只在建 Agent 时生效，所以技能索引变了就必须换一个 Agent。
+   * 换之前把对话消息搬过去，用户不会看到上下文被清空。
+   */
+  private async agentForTurn(): Promise<Agent> {
+    if (this.agent && skillCatalogStale()) {
+      const messages = this.agent.state.messages.filter((message) => message.role !== 'system');
+      this.agent = null;
+      this.restoredMessages = messages;
+    }
+    await ensureSkillCatalog();
+    return this.ensureAgent();
+  }
+
   private async runTurn(text: string, images: ImageAttachment[] = []): Promise<void> {
     try {
-      const agent = this.ensureAgent();
+      const agent = await this.agentForTurn();
       await agent.prompt(
         text,
         images.map((image) => ({
@@ -1050,7 +1081,7 @@ export class AgentSession {
     this.toolEstimate = estimateToolTokens(tools);
     const agent = new Agent({
       initialState: {
-        systemPrompt: SYSTEM_PROMPT,
+        systemPrompt: buildSystemPrompt(currentSkillSection()),
         model: toPiModel(config),
         tools,
         thinkingLevel: 'off',

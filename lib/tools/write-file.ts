@@ -1,6 +1,7 @@
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core';
 import { Type } from 'typebox';
 import {
+  isSkillLibraryPath,
   mimeForPath,
   normalizeVfsPath,
   VFS_MAX_PATH_LENGTH,
@@ -38,7 +39,7 @@ interface WriteFileDetails {
   overwritten?: boolean;
   previousBytes?: number;
   error?: string;
-  code?: 'no_session' | 'invalid_path' | 'too_large' | 'io';
+  code?: 'no_session' | 'invalid_path' | 'too_large' | 'io' | 'wrong_scope';
 }
 
 function errorResult(
@@ -80,6 +81,13 @@ export const writeFileTool: AgentTool<typeof parameters, WriteFileDetails> = {
     } catch (error) {
       const detail = error instanceof VfsPathError ? error.message : String(error);
       return errorResult(`路径不可用：${detail}`, { code: 'invalid_path' });
+    }
+
+    if (isSkillLibraryPath(path)) {
+      return errorResult(
+        `${path} 会写进技能库，不是会话文件。要存技能请用 skill 工具 action="write"（name + description + body），它会先向用户确认。`,
+        { path, code: 'wrong_scope' },
+      );
     }
 
     const previous = await statFile(sessionId, path);

@@ -10,6 +10,7 @@ import {
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Trash,
   Wrench,
 } from 'lucide-react';
@@ -26,15 +27,30 @@ import {
   saveSearchSettings,
 } from '@/lib/config/search';
 import { DEFAULT_UI_SETTINGS, type StartupView, type UiSettings } from '@/lib/config/ui-settings';
-import type { ProviderConfig } from '@/lib/ipc/protocol';
+import type { ProviderConfig, SkillView } from '@/lib/ipc/protocol';
 import { cn } from '@/lib/utils';
 import { openAllVfsPage } from '../lib/open-vfs';
 import { ModelSettingsPanel } from './ModelSettingsPanel';
 import { SearchSettingsPanel } from './SearchSettingsPanel';
+import { type SkillDraftInput, SkillSettingsPanel } from './SkillSettingsPanel';
 
-type SectionId = 'general' | 'model' | 'files' | 'privacy' | 'advanced' | 'about';
+type SectionId = 'general' | 'model' | 'skills' | 'files' | 'privacy' | 'advanced' | 'about';
 
-interface SettingsPageProps {
+interface SkillPanelProps {
+  skills: SkillView[];
+  skillsLoading: boolean;
+  skillDetail: (SkillView & { body: string }) | null;
+  skillDetailLoading: boolean;
+  skillSavedTick: number;
+  skillError: string | null;
+  onRefreshSkills: () => void;
+  onReadSkill: (name: string) => void;
+  onSaveSkill: (input: SkillDraftInput) => void;
+  onToggleSkill: (name: string, enabled: boolean) => void;
+  onDeleteSkill: (name: string) => void;
+}
+
+interface SettingsPageProps extends SkillPanelProps {
   config: ProviderConfig | null;
   grants: GrantKey[];
   uiSettings: UiSettings | null;
@@ -49,6 +65,7 @@ interface SettingsPageProps {
 const SECTIONS: { id: SectionId; label: string; icon: typeof SlidersHorizontal }[] = [
   { id: 'general', label: '通用', icon: SlidersHorizontal },
   { id: 'model', label: '模型', icon: KeyRound },
+  { id: 'skills', label: '技能', icon: Sparkles },
   { id: 'files', label: '文件', icon: FolderOpen },
   { id: 'privacy', label: '隐私与安全', icon: ShieldCheck },
   { id: 'advanced', label: '高级', icon: Wrench },
@@ -162,6 +179,17 @@ export function SettingsPage({
   config,
   grants,
   uiSettings,
+  skills,
+  skillsLoading,
+  skillDetail,
+  skillDetailLoading,
+  skillSavedTick,
+  skillError,
+  onRefreshSkills,
+  onReadSkill,
+  onSaveSkill,
+  onToggleSkill,
+  onDeleteSkill,
   onClose,
   onSaveConfig,
   onListModels,
@@ -365,6 +393,29 @@ export function SettingsPage({
               description="请求由扩展后台直接发往你填写的端点，Pagehand 不设代理服务器。"
             />
             <ModelSettingsPanel config={config} onSave={onSaveConfig} onListModels={onListModels} />
+          </>
+        )}
+
+        {section === 'skills' && (
+          <>
+            <PageHead
+              kicker="沉淀下来，下次直接用"
+              title="技能"
+              description="把跑通的流程存成技能；匹配到同类任务时它会先读正文再做，也可以在输入框里用 / 手动引用。"
+            />
+            <SkillSettingsPanel
+              skills={skills}
+              loading={skillsLoading}
+              detail={skillDetail}
+              detailLoading={skillDetailLoading}
+              savedTick={skillSavedTick}
+              error={skillError}
+              onRefresh={onRefreshSkills}
+              onRead={onReadSkill}
+              onSave={onSaveSkill}
+              onToggle={onToggleSkill}
+              onDelete={onDeleteSkill}
+            />
           </>
         )}
 

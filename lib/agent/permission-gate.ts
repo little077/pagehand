@@ -1,6 +1,7 @@
 import type { BeforeToolCallResult } from '@earendil-works/pi-agent-core';
 import { type Browser, browser } from 'wxt/browser';
 import type { InteractAction } from '@/lib/page/interact';
+import { readSkill } from '@/lib/skills/store';
 import { normalizeVfsPath } from '@/lib/vfs/paths';
 import { statFile } from '@/lib/vfs/store';
 import { isMutatingAction } from './action-safety';
@@ -226,6 +227,74 @@ const vfsDeleteGate: ToolGate = {
 };
 
 /**
+ * 技能是「持久化的提示词」：一次写入会影响以后每个会话，所以不提供「始终允许」，
+ * 每次都问。只读 action（list / read）不弹——那不改变任何东西。
+ */
+const skillGate: ToolGate = {
+  toolName: 'skill',
+  async resolve(args) {
+    const record = args as {
+      action?: unknown;
+      name?: unknown;
+      title?: unknown;
+      description?: unknown;
+      body?: unknown;
+      overwrite?: unknown;
+    };
+    if (record.action !== 'write' && record.action !== 'delete') return EMPTY_RESOLUTION;
+
+    const name = typeof record.name === 'string' ? record.name.trim() : '';
+    // 名字不合法时工具自己会报错，不必先弹一次没意义的确认。
+    if (!name) return EMPTY_RESOLUTION;
+
+    // 这两种情况工具会直接拒绝（不存在 / 需要先问用户是否覆盖），先弹卡片等于确认一件没发生的事。
+    if (record.action === 'delete' && !(await readSkill(name))) return EMPTY_RESOLUTION;
+    if (record.action === 'write' && record.overwrite !== true && (await readSkill(name))) {
+      return EMPTY_RESOLUTION;
+    }
+
+    const title =
+      typeof record.title === 'string' && record.title.trim()
+        ? record.title.trim().slice(0, 32)
+        : name.slice(0, 32);
+
+    if (record.action === 'delete') {
+      return {
+        requirement: {
+          title: `要删除技能「${title}」吗？`,
+          reason:
+            '删除后它不会再出现在以后的会话里，也不能恢复；如果只是想让它别自动命中，可以改成停用。',
+          grant: null,
+        },
+        target: null,
+      };
+    }
+
+    const overwrite = record.overwrite === true;
+    const description =
+      typeof record.description === 'string' ? record.description.replace(/\s+/g, ' ').trim() : '';
+    const body = typeof record.body === 'string' ? record.body.replace(/\s+/g, ' ').trim() : '';
+    const preview = body.length > 120 ? `${body.slice(0, 120)}…` : body;
+    const reason = [
+      description ? `用途：${description.slice(0, 120)}。` : '',
+      preview ? `正文开头：${preview}。` : '',
+      '保存后它会在以后每个会话的系统提示里出现一行简介，匹配到同类任务时被读取；正文不会自动加载，可以随时在技能页停用或删除。',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    return {
+      requirement: {
+        title: overwrite ? `要覆盖技能「${title}」吗？` : `要把这段做法存成技能「${title}」吗？`,
+        reason,
+        grant: null,
+      },
+      target: null,
+    };
+  },
+};
+
+/**
  * 页面脚本不做执行前确认：模型可以在任意站点直接跑代码。
  * 这一条 gate 只做目标绑定（记录实际执行的 tab），不再弹卡片。
  */
@@ -258,6 +327,7 @@ export const TOOL_GATES: ToolGate[] = [
   tabGate,
   vfsWriteGate,
   vfsDeleteGate,
+  skillGate,
   executeJsGate,
 ];
 

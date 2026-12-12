@@ -131,21 +131,6 @@ textarea {
   }
 }
 
-/* 运行进度条没有上限，所以用往返扫光表示“还在跑”，不要用填满比例暗示完成度。 */
-@keyframes ph-run-sweep {
-  from {
-    transform: translateX(-100%);
-  }
-
-  to {
-    transform: translateX(400%);
-  }
-}
-
-.ph-run-sweep {
-  animation: ph-run-sweep 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
 @keyframes ph-latest-in {
   from {
     opacity: 0;
@@ -365,6 +350,14 @@ textarea {
 .ph-composer-image-selected .ph-composer-image-card {
   outline: 2px solid var(--color-brand);
   outline-offset: 1px;
+}
+
+/* 输入框内的技能引用：整块只读、可删，和图片一样是原子节点。 */
+.composer-editor .ProseMirror .ph-composer-skill {
+  display: inline-flex;
+  vertical-align: middle;
+  margin: 0 2px;
+  max-width: 100%;
 }
 
 /* 悬停放大浮层：两层叠放，旧图淡出、新图淡入，在多张缩略图之间移动时不闪断。 */

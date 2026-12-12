@@ -1,6 +1,6 @@
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core';
 import { Type } from 'typebox';
-import { parseVfsUri } from '@/lib/vfs/paths';
+import { isSkillLibraryPath, parseVfsUri } from '@/lib/vfs/paths';
 import {
   listFiles,
   readTextFile,
@@ -47,7 +47,7 @@ interface ReadFileDetails {
   hasMore?: boolean;
   matches?: { line: number; text: string }[];
   error?: string;
-  code?: 'not_found' | 'not_text' | 'no_session' | 'invalid_query';
+  code?: 'not_found' | 'not_text' | 'no_session' | 'invalid_query' | 'wrong_scope';
 }
 
 function errorResult(message: string, details: ReadFileDetails): AgentToolResult<ReadFileDetails> {
@@ -105,6 +105,12 @@ export const readFileTool: AgentTool<typeof parameters, ReadFileDetails> = {
     }
 
     const mode = params.mode ?? 'head';
+    if (isSkillLibraryPath(resolved)) {
+      return errorResult(
+        `${resolved} 属于技能库，不是会话文件。读技能正文请用 skill 工具 action="read"（name 传技能名）。`,
+        { path: resolved, mode, code: 'wrong_scope' },
+      );
+    }
     const info = await statFile(sessionId, resolved);
     if (!info) {
       return errorResult(await notFoundMessage(sessionId, resolved), {

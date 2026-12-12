@@ -74,11 +74,21 @@ export interface TaskItem {
   status: TaskStatus;
 }
 
+/** 用户在本轮里显式引用的技能；和 text 分开存，气泡才能还原成块而不是一行文案。 */
+export interface SkillRef {
+  name: string;
+  title: string;
+  /** 引用时的用途说明，只用于悬停提示；不参与模型请求。 */
+  description?: string;
+}
+
 export type ChatItem =
   | {
       kind: 'user';
       id: string;
       text: string;
+      /** 本轮附加的技能引用，按插入顺序；不算进 text。 */
+      skills?: SkillRef[];
       attachments?: ImageAttachment[];
       /** 用户随消息附上的文件，只留会话路径，不存字节。 */
       files?: UserFileRef[];
@@ -305,9 +315,25 @@ export interface VfsSessionView {
   files: VfsFileView[];
 }
 
+/** 技能列表项；正文不在列表里，打开详情时才取。 */
+export interface SkillView {
+  name: string;
+  title: string;
+  description: string;
+  enabled: boolean;
+  origin: 'user' | 'model' | 'import';
+  updatedAt: number;
+}
+
 export type UiToBg =
   | { type: 'hello' }
-  | { type: 'send'; text: string; images?: ImageAttachment[]; files?: FileAttachment[] }
+  | {
+      type: 'send';
+      text: string;
+      skills?: SkillRef[];
+      images?: ImageAttachment[];
+      files?: FileAttachment[];
+    }
   | { type: 'capture_screenshot'; requestId: string }
   | { type: 'abort' }
   | { type: 'compact_context' }
@@ -321,6 +347,19 @@ export type UiToBg =
   | { type: 'list_grants' }
   | { type: 'revoke_grant'; origin: string; toolName: string }
   | { type: 'list_vfs'; sessionId: string | null; withOthers?: boolean }
+  | { type: 'list_skills' }
+  | { type: 'read_skill'; name: string }
+  | {
+      type: 'save_skill';
+      name: string;
+      title: string;
+      description: string;
+      body: string;
+      /** 覆盖已有同名技能时才传 true；不传时同名会被拒绝。 */
+      overwrite?: boolean;
+    }
+  | { type: 'toggle_skill'; name: string; enabled: boolean }
+  | { type: 'delete_skill'; name: string }
   | { type: 'preview_vfs'; sessionId: string; path: string }
   | { type: 'read_vfs_text'; sessionId: string; path: string }
   | { type: 'clear_vfs_work'; sessionId: string }
@@ -344,6 +383,7 @@ export type BgToUi =
       type: 'user_message';
       id: string;
       text: string;
+      skills?: SkillRef[];
       attachments?: ImageAttachment[];
       files?: UserFileRef[];
     }
@@ -413,6 +453,15 @@ export type BgToUi =
   | { type: 'vfs_download'; name: string; mime: string; base64: string }
   | { type: 'vfs_download_error'; message: string }
   | { type: 'vfs_deleted'; sessionId: string; path: string; ok: boolean; message?: string }
+  /** 技能列表；写入、删除、启停后都会重发一份。 */
+  | { type: 'skills'; skills: SkillView[] }
+  | { type: 'skill_text'; skill: SkillView & { body: string } }
+  | { type: 'skill_saved'; name: string; created: boolean }
+  | {
+      type: 'skill_error';
+      action: 'list' | 'read' | 'save' | 'toggle' | 'delete';
+      message: string;
+    }
   | { type: 'grants'; grants: GrantKey[] }
   | { type: 'ui_settings'; settings: UiSettings }
   | { type: 'local_data_cleared' }

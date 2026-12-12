@@ -21,6 +21,8 @@ import {
   type InteractionItem,
   PORT_NAME,
   type ProviderConfig,
+  type SkillRef,
+  type SkillView,
   type TaskItem,
   type TraceEntry,
   type UiToBg,
@@ -42,6 +44,7 @@ import { PendingDeck } from './components/PendingDeck';
 import { ScrollToLatestButton } from './components/ScrollToLatestButton';
 import { SessionsSheet } from './components/SessionsSheet';
 import { SettingsPage } from './components/SettingsPage';
+import type { SkillDraftInput } from './components/SkillSettingsPanel';
 import { TaskBoard } from './components/TaskBoard';
 import { Toast } from './components/Toast';
 import { TraceSheet } from './components/TraceSheet';
@@ -80,6 +83,12 @@ export default function App() {
   const [traceOpen, setTraceOpen] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
+  const [skills, setSkills] = useState<SkillView[]>([]);
+  const [skillsLoading, setSkillsLoading] = useState(false);
+  const [skillDetail, setSkillDetail] = useState<(SkillView & { body: string }) | null>(null);
+  const [skillDetailLoading, setSkillDetailLoading] = useState(false);
+  const [skillSavedTick, setSkillSavedTick] = useState(0);
+  const [skillError, setSkillError] = useState<string | null>(null);
   const [files, setFiles] = useState<VfsFileView[]>([]);
   const [otherFiles, setOtherFiles] = useState<VfsSessionView[] | null>(null);
   const [filesLoading, setFilesLoading] = useState(false);
@@ -297,6 +306,7 @@ export default function App() {
               kind: 'user',
               id: message.id,
               text: message.text,
+              ...(message.skills ? { skills: message.skills } : {}),
               ...(message.attachments ? { attachments: message.attachments } : {}),
               ...(message.files ? { files: message.files } : {}),
             },
@@ -512,6 +522,25 @@ export default function App() {
           setToast(message.ok ? '文件已删除' : (message.message ?? '删除失败'));
           return;
         }
+        case 'skills':
+          setSkills(message.skills);
+          setSkillsLoading(false);
+          return;
+        case 'skill_text':
+          setSkillDetail(message.skill);
+          setSkillDetailLoading(false);
+          return;
+        case 'skill_saved':
+          setSkillSavedTick((tick) => tick + 1);
+          setSkillError(null);
+          setToast(message.created ? '技能已保存' : '技能已更新');
+          return;
+        case 'skill_error':
+          setSkillsLoading(false);
+          setSkillDetailLoading(false);
+          setSkillError(message.message);
+          if (message.action !== 'save') setToast(message.message);
+          return;
         case 'grants':
           setGrants(message.grants);
           return;
@@ -600,6 +629,13 @@ export default function App() {
     if (uiSettings.startupView === 'new' && !busy && items.length > 0) newThread();
   }, [connection, uiSettings, busy, items.length]);
 
+  // 输入框的 `/` 引用要随时有列表，所以连接建立后先拉一次；后续由设置页的刷新兜住。
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refreshSkills 是组件内函数声明，只在连接建立时拉一次
+  useEffect(() => {
+    if (connection !== 'ready') return;
+    refreshSkills();
+  }, [connection]);
+
   useEffect(() => {
     if (!debugModeEnabled()) return;
     const sync = () => {
@@ -619,7 +655,12 @@ export default function App() {
     setDebugRoute(DEBUG_DEFAULT_ROUTE);
   }
 
-  function send(text: string, attachments: ImageAttachment[], files: FileAttachment[]) {
+  function send(
+    text: string,
+    attachments: ImageAttachment[],
+    files: FileAttachment[],
+    skills: SkillRef[],
+  ) {
     if (!config) {
       openSettings();
       return;
@@ -632,6 +673,7 @@ export default function App() {
     port.postMessage({
       type: 'send',
       text,
+      ...(skills.length > 0 ? { skills } : {}),
       ...(attachments.length > 0 ? { images: attachments } : {}),
       ...(files.length > 0 ? { files } : {}),
     } satisfies UiToBg);
@@ -749,6 +791,37 @@ export default function App() {
 
   function deleteFile(id: string, path: string) {
     portRef.current?.postMessage({ type: 'delete_vfs', sessionId: id, path } satisfies UiToBg);
+  }
+
+  function refreshSkills() {
+    const port = portRef.current;
+    if (!port) {
+      setSkillsLoading(false);
+      setToast('后台连接已断开，正在自动重连。');
+      return;
+    }
+    setSkillsLoading(true);
+    port.postMessage({ type: 'list_skills' } satisfies UiToBg);
+  }
+
+  function readSkill(name: string) {
+    setSkillDetail(null);
+    setSkillError(null);
+    setSkillDetailLoading(true);
+    portRef.current?.postMessage({ type: 'read_skill', name } satisfies UiToBg);
+  }
+
+  function saveSkill(input: SkillDraftInput) {
+    setSkillError(null);
+    portRef.current?.postMessage({ type: 'save_skill', ...input } satisfies UiToBg);
+  }
+
+  function toggleSkill(name: string, enabled: boolean) {
+    portRef.current?.postMessage({ type: 'toggle_skill', name, enabled } satisfies UiToBg);
+  }
+
+  function deleteSkill(name: string) {
+    portRef.current?.postMessage({ type: 'delete_skill', name } satisfies UiToBg);
   }
 
   function openSession(id: string) {
@@ -873,7 +946,7 @@ export default function App() {
           >
             <Home
               configured={Boolean(config)}
-              onPick={(text) => send(text, [], [])}
+              onPick={(text) => send(text, [], [], [])}
               onOpenSettings={openSettings}
             />
           </div>
@@ -884,6 +957,7 @@ export default function App() {
                 busy={busy}
                 contentRef={contentRef}
                 progress={runProgress}
+                contextRatio={context?.ratio ?? null}
                 files={files}
                 sessionId={sessionId}
               />
@@ -908,6 +982,7 @@ export default function App() {
           busy={busy && pendingInteractions.length === 0}
           configured={Boolean(config)}
           supportsImages={config?.supportsImages === true}
+          skills={skills}
           onSend={send}
           onCapture={captureScreenshot}
           onStop={stop}
@@ -959,6 +1034,17 @@ export default function App() {
             config={config}
             grants={grants}
             uiSettings={uiSettings}
+            skills={skills}
+            skillsLoading={skillsLoading}
+            skillDetail={skillDetail}
+            skillDetailLoading={skillDetailLoading}
+            skillSavedTick={skillSavedTick}
+            skillError={skillError}
+            onRefreshSkills={refreshSkills}
+            onReadSkill={readSkill}
+            onSaveSkill={saveSkill}
+            onToggleSkill={toggleSkill}
+            onDeleteSkill={deleteSkill}
             onClose={() => setSettingsOpen(false)}
             onSaveConfig={saveConfig}
             onListModels={requestModels}

@@ -20,21 +20,37 @@ function pretty(value: unknown): string {
 function RunMeter({
   run,
   progress,
+  contextRatio,
   now,
 }: {
   run: RunView;
   progress?: { calls: number; tokens: number } | null;
+  contextRatio?: number | null;
   now: number;
 }) {
   const elapsedMs = run.startedAt === null ? 0 : Math.max(0, now - run.startedAt);
+  // 没有单轮预算之后，「本轮上下文占用」是唯一有明确上限、且随干活单调增长的量，
+  // 所以进度就按它推进；和底部上下文指示器共用同一个 ratio，两处百分比不会打架。
+  const ratio = Math.min(1, Math.max(0, contextRatio ?? 0));
+  const percent = Math.round(ratio * 100);
+  const level = ratio >= 0.9 ? 'danger' : ratio >= 0.7 ? 'warning' : 'brand';
   return (
     <div className="pb-1 pl-[20px] pr-1">
       <div
         className="relative h-1 overflow-hidden rounded-full bg-line"
         role="progressbar"
-        aria-label="正在执行"
+        aria-label="本轮上下文占用"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
       >
-        <div className="ph-run-sweep absolute inset-y-0 left-0 w-1/4 rounded-full bg-brand/70" />
+        <div
+          className={cn(
+            'h-full rounded-full transition-[width] duration-300 ease-out',
+            level === 'danger' ? 'bg-danger' : level === 'warning' ? 'bg-warning' : 'bg-brand',
+          )}
+          style={{ width: `${Math.max(2, percent)}%` }}
+        />
       </div>
       <div className="mt-1 flex items-center gap-1 text-[8.5px] tabular-nums text-ink-faint">
         <span>{run.stepCount} 步</span>
@@ -42,6 +58,15 @@ function RunMeter({
           <span>· {formatTokenCount(progress.tokens)} token</span>
         ) : null}
         <span>· {formatElapsed(elapsedMs)}</span>
+        <span
+          className={cn(
+            'ml-auto',
+            level === 'danger' && 'text-danger',
+            level === 'warning' && 'text-warning',
+          )}
+        >
+          窗口 {percent}%
+        </span>
       </div>
     </div>
   );
@@ -185,9 +210,11 @@ function StepRow({
 export function AgentRun({
   run,
   progress,
+  contextRatio,
 }: {
   run: RunView;
   progress?: { calls: number; tokens: number } | null;
+  contextRatio?: number | null;
 }) {
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -244,7 +271,7 @@ export function AgentRun({
       </Button>
 
       {run.status === 'running' && run.startedAt !== null ? (
-        <RunMeter run={run} progress={progress} now={now} />
+        <RunMeter run={run} progress={progress} contextRatio={contextRatio} now={now} />
       ) : null}
 
       {open && (

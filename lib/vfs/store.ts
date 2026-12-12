@@ -1,5 +1,5 @@
 import { idbDone, idbRequest, openSessionDb } from '@/lib/sessions/store';
-import { isUnderPath, normalizeVfsPath, vfsKey } from './paths';
+import { isUnderPath, LIBRARY_SCOPE, normalizeVfsPath, vfsKey } from './paths';
 import {
   toFileInfo,
   VFS_DIR_MIME,
@@ -513,6 +513,7 @@ export interface VfsSessionFiles {
 /**
  * 所有会话的文件，按会话分组：组内按更新时间倒序，组间按最新文件时间倒序。
  * 这里的量级是「用户手上有多少产物」，一次读全表比逐会话查几十次更省事务。
+ * 库作用域（技能）不在这里出现——它不是任何一次会话的产物。
  */
 export async function listAllFiles(): Promise<VfsSessionFiles[]> {
   const db = await openSessionDb();
@@ -522,6 +523,7 @@ export async function listAllFiles(): Promise<VfsSessionFiles[]> {
   const groups = new Map<string, VfsFileInfo[]>();
   for (const value of values) {
     if (!isVfsEntry(value) || value.kind === 'dir') continue;
+    if (value.sessionId === LIBRARY_SCOPE) continue;
     const files = groups.get(value.sessionId) ?? [];
     files.push(toFileInfo(value));
     groups.set(value.sessionId, files);

@@ -19,6 +19,7 @@ import { readSelectionTool } from './read-selection';
 import { readTabTool } from './read-tab';
 import { screenshotTool } from './screenshot';
 import { searchFilesTool } from './search-files';
+import { skillTool } from './skill';
 import { tabTool } from './tab';
 import { todoTool } from './todo';
 import { webSearchTool } from './web-search';
@@ -47,6 +48,7 @@ export const PAGEHAND_TOOLS: AgentTool[] = [
   moveFileTool,
   deleteFileTool,
   todoTool,
+  skillTool,
   executeJsTool,
   askUserTool,
   readArtifactTool,
