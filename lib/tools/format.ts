@@ -107,3 +107,10 @@ export function formatSelectionForModel(selection: SelectionResult): string {
   ];
   return lines.join('\n');
 }
+
+/** 文件大小给模型和 UI 共用一套口径，避免同一个文件在两处显示不同单位。 */
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}

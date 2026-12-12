@@ -26,6 +26,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Added the read-only `collect` tool: given a CSS selector, returns the item count and a bounded sample from repeated items such as comments, search results, products and table rows. It never clicks, scrolls or executes arbitrary code.
 
+- 新增会话文件系统（VFS）和三个工具：`fetch_url` 抓取 http(s) 地址并保存到会话文件，只支持 GET、不带 cookie，只回路径、大小和 1KB 预览；`read_file` 按 head / range / search 读取 `vfs://` 文件；`list_files` 列出当前会话保存过的文件。同一段内容被多个路径引用时只存一份，删除会话时一起清理；抓取的内容不会自动塞进对话。
+
+- Added a per-session virtual file system with three tools: `fetch_url` downloads an http(s) URL into a session file (GET only, no cookies) and returns only the path, size and a 1 KB preview; `read_file` reads `vfs://` files by head / range / search; `list_files` lists files saved in the current session. Identical content referenced by multiple paths is stored once, files are removed with their session, and fetched content is never dumped into the conversation automatically.
+
 ### 变更 / Changed
 
 - 连续 5 次读到逐字相同的只读结果时直接停止本轮，停止原因记为「连续没有进展」，不再一路重试到预算耗尽；写操作不受影响（连续点「加载更多」是正常用法）。

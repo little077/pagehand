@@ -12,6 +12,9 @@ describe('工具能力门控', () => {
     expect(names).toContain('tab');
     expect(names).toContain('read_page');
     expect(names).toContain('web_search');
+    expect(names).toContain('fetch_url');
+    expect(names).toContain('read_file');
+    expect(names).toContain('list_files');
   });
 
   it('视觉模型能看到 screenshot', () => {

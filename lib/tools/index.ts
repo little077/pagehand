@@ -1,11 +1,14 @@
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import { askUserTool } from './ask-user';
 import { collectTool } from './collect';
+import { fetchUrlTool } from './fetch-url';
 import { inspectTool } from './inspect';
 import { interactTool } from './interact';
+import { listFilesTool } from './list-files';
 import { listTabsTool } from './list-tabs';
 import { pdfTool } from './pdf';
 import { readArtifactTool } from './read-artifact';
+import { readFileTool } from './read-file';
 import { readPageTool } from './read-page';
 import { readSelectionTool } from './read-selection';
 import { readTabTool } from './read-tab';
@@ -26,6 +29,9 @@ export const PAGEHAND_TOOLS: AgentTool[] = [
   tabTool,
   pdfTool,
   webSearchTool,
+  fetchUrlTool,
+  readFileTool,
+  listFilesTool,
   askUserTool,
   readArtifactTool,
 ];

@@ -47,6 +47,9 @@ export const TOOL_LABELS: Record<string, string> = {
   tab: '管理标签页',
   pdf: '读取 PDF',
   read_artifact: '读取外置原文',
+  read_file: '读取会话文件',
+  list_files: '列出会话文件',
+  fetch_url: '抓取网页文件',
   ask_user: '向你提问',
 };
 
