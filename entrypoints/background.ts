@@ -78,6 +78,10 @@ export default defineBackground(() => {
         session.abort();
         return;
       }
+      case 'compact_context': {
+        await session.compactContext();
+        return;
+      }
       case 'new_thread': {
         await session.newSession();
         return;

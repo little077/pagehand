@@ -3,6 +3,7 @@ import { type Browser, browser } from 'wxt/browser';
 import type { BudgetSnapshot } from '@/lib/agent/budget';
 import type { GrantKey } from '@/lib/agent/grants';
 import type { UiSettings } from '@/lib/config/ui-settings';
+import type { ContextSnapshot } from '@/lib/context/types';
 import { debugModeEnabled } from '@/lib/debug/mode';
 import {
   DEBUG_DEFAULT_ROUTE,
@@ -79,6 +80,7 @@ export default function App() {
   const [grants, setGrants] = useState<GrantKey[]>([]);
   const [uiSettings, setUiSettings] = useState<UiSettings | null>(null);
   const [budget, setBudget] = useState<BudgetSnapshot | null>(null);
+  const [context, setContext] = useState<ContextSnapshot | null>(null);
   const [homeScrolled, setHomeScrolled] = useState(false);
 
   const portRef = useRef<Browser.runtime.Port | null>(null);
@@ -251,6 +253,7 @@ export default function App() {
           setDebugTrace(message.debugTrace);
           setBusy(message.busy);
           setBudget(message.budget ?? null);
+          setContext(message.context ?? null);
           setSessionId(message.sessionId);
           setConnection('ready');
           reconnectAttemptRef.current = 0;
@@ -261,6 +264,7 @@ export default function App() {
           return;
         case 'user_message':
           setBudget(null);
+          setContext(null);
           setItems((previous) => [
             ...previous,
             {
@@ -360,6 +364,12 @@ export default function App() {
         case 'budget':
           setBudget(message.snapshot);
           return;
+        case 'context':
+          setContext(message.snapshot);
+          return;
+        case 'context_checkpoint':
+          setItems((previous) => [...previous, message.item]);
+          return;
         case 'run_end':
           setBudget(null);
           setItems((previous) =>
@@ -379,6 +389,7 @@ export default function App() {
           setDebugTrace(message.debugTrace);
           setBusy(false);
           setBudget(null);
+          setContext(message.context ?? null);
           setSessionId(message.sessionId);
           return;
         case 'sessions':
@@ -512,6 +523,10 @@ export default function App() {
 
   function stop() {
     portRef.current?.postMessage({ type: 'abort' } satisfies UiToBg);
+  }
+
+  function compactContext() {
+    portRef.current?.postMessage({ type: 'compact_context' } satisfies UiToBg);
   }
 
   const returnToLatest = useCallback(() => {
@@ -707,6 +722,8 @@ export default function App() {
           onCapture={captureScreenshot}
           onStop={stop}
           onOpenSettings={openSettings}
+          context={context}
+          onCompact={compactContext}
         />
       </div>
 

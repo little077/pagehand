@@ -85,6 +85,26 @@ export class RunBudgetRunner {
   }
 
   /**
+   * 压缩/摘要这类“辅助调用”也消耗真实 token，应该计入绝对预算；
+   * 但它不是本轮上下文，不能覆盖 lastInputTokens，否则下次占比会被带偏。
+   */
+  recordAuxUsage(tokens: number): void {
+    if (!Number.isFinite(tokens) || tokens <= 0) return;
+    this.budget.tokens += Math.round(tokens);
+    this.emit();
+  }
+
+  /**
+   * 压缩完成后，下一次请求的输入规模已经变小；同步给预算判定，
+   * 否则 guardCall 会拿压缩前的旧值继续判「上下文接近窗口」。
+   */
+  setContextInputTokens(tokens: number): void {
+    if (!Number.isFinite(tokens) || tokens < 0) return;
+    this.budget.lastInputTokens = Math.round(tokens);
+    this.emit();
+  }
+
+  /**
    * 每次工具调用前。返回 null 表示放行；否则是要给模型的拦截理由。
    * 调用数/token 被拦时给模型一次读到理由、直接收尾的机会；
    * 上下文接近窗口时必须立即终止——再发一次请求本身就会撑爆窗口。

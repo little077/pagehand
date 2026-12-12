@@ -5,11 +5,13 @@ import { inspectTool } from './inspect';
 import { interactTool } from './interact';
 import { listTabsTool } from './list-tabs';
 import { pdfTool } from './pdf';
+import { readArtifactTool } from './read-artifact';
 import { readPageTool } from './read-page';
 import { readSelectionTool } from './read-selection';
 import { readTabTool } from './read-tab';
 import { screenshotTool } from './screenshot';
 import { tabTool } from './tab';
+import { withResultBudget } from './with-result-budget';
 
 export const PAGEHAND_TOOLS: AgentTool[] = [
   readPageTool,
@@ -23,13 +25,15 @@ export const PAGEHAND_TOOLS: AgentTool[] = [
   tabTool,
   pdfTool,
   askUserTool,
+  readArtifactTool,
 ];
 
 export const ALLOWED_TOOL_NAMES = new Set(PAGEHAND_TOOLS.map((tool) => tool.name));
 
 /** 纯文本模型看不到截图工具，避免它先选错再收到能力错误。 */
 export function availableTools(supportsImages: boolean): AgentTool[] {
-  return supportsImages
+  const tools = supportsImages
     ? PAGEHAND_TOOLS
     : PAGEHAND_TOOLS.filter((tool) => tool.name !== 'screenshot');
+  return tools.map((tool) => withResultBudget(tool));
 }

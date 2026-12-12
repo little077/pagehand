@@ -8,11 +8,12 @@ import {
 } from './record';
 
 const DB_NAME = 'pagehand-sessions';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const SESSION_STORE = 'sessions';
 const ATTACHMENT_STORE = 'attachments';
 const META_STORE = 'sessionMeta';
 const LINK_STORE = 'sessionAttachments';
+const ARTIFACT_STORE = 'artifacts';
 const CURRENT_KEY = 'pagehand.sessions.current.v1';
 
 interface AttachmentLink {
@@ -88,6 +89,13 @@ function openDb(): Promise<IDBDatabase> {
         links.createIndex('sessionId', 'sessionId');
         links.createIndex('attachmentId', 'attachmentId');
       }
+      // v3 → v4：上下文外置的原文。内容是只增不改的，按 sessionId 清理。
+      if (!db.objectStoreNames.contains(ARTIFACT_STORE)) {
+        const artifacts = db.createObjectStore(ARTIFACT_STORE, { keyPath: 'id' });
+        artifacts.createIndex('sessionId', 'sessionId');
+        artifacts.createIndex('kind', 'kind');
+        artifacts.createIndex('createdAt', 'createdAt');
+      }
       // v1 → v2：回填列表元数据；旧记录的图片仍是内联，读取时兼容。
       if (event.oldVersion < 2 && tx) {
         const sessions = tx.objectStore(SESSION_STORE);
@@ -142,6 +150,19 @@ function txDone(tx: IDBTransaction): Promise<void> {
     tx.onerror = () => reject(tx.error ?? new Error('会话事务失败'));
     tx.onabort = () => reject(tx.error ?? new Error('会话事务已取消'));
   });
+}
+
+/** 给 artifacts.ts 复用同一个数据库连接和升级逻辑，避免两处 open 竞争。 */
+export function openSessionDb(): Promise<IDBDatabase> {
+  return openDb();
+}
+
+export function idbRequest<T>(request: IDBRequest<T>): Promise<T> {
+  return toPromise(request);
+}
+
+export function idbDone(tx: IDBTransaction): Promise<void> {
+  return txDone(tx);
 }
 
 function isSessionSummary(value: unknown): value is SessionSummary {
@@ -255,9 +276,18 @@ export async function listSessions(): Promise<SessionSummary[]> {
 
 export async function removeSession(id: string): Promise<void> {
   const db = await openDb();
-  const tx = db.transaction([SESSION_STORE, ATTACHMENT_STORE, META_STORE, LINK_STORE], 'readwrite');
+  const tx = db.transaction(
+    [SESSION_STORE, ATTACHMENT_STORE, META_STORE, LINK_STORE, ARTIFACT_STORE],
+    'readwrite',
+  );
   tx.objectStore(SESSION_STORE).delete(id);
   tx.objectStore(META_STORE).delete(id);
+
+  const artifactStore = tx.objectStore(ARTIFACT_STORE);
+  const artifactKeys = artifactStore.index('sessionId').getAllKeys(id);
+  artifactKeys.onsuccess = () => {
+    for (const key of artifactKeys.result) artifactStore.delete(key);
+  };
 
   const attachmentStore = tx.objectStore(ATTACHMENT_STORE);
   const links = tx.objectStore(LINK_STORE);

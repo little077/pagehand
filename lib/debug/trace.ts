@@ -1,3 +1,4 @@
+import type { ContextTraceEvent } from '@/lib/context/types';
 import type {
   DebugTrace,
   DebugTraceBudgetEvent,
@@ -273,6 +274,13 @@ export function addBudgetEvent(
   if (input.kind === 'soft') run.softWarned = true;
 }
 
+/** 上下文事件只增不改；单轮最多留 60 条，避免诊断包无限长。 */
+export function addContextEvent(run: DebugTraceRun, event: ContextTraceEvent): void {
+  const events = run.contextEvents ?? [];
+  events.push(event);
+  run.contextEvents = events.slice(-60);
+}
+
 export function finishRun(
   run: DebugTraceRun,
   status: DebugTraceRun['status'],
@@ -438,6 +446,17 @@ const BUDGET_EVENT_LABEL: Record<DebugTraceBudgetEvent['kind'], string> = {
   end: '本轮结束',
 };
 
+const CONTEXT_EVENT_LABEL: Record<ContextTraceEvent['kind'], string> = {
+  estimate: '估算',
+  compact_start: '开始压缩',
+  compact_ok: '压缩成功',
+  compact_fail: '压缩失败',
+  offload: '工具外置',
+  degrade: '降级',
+  exhausted: '上下文耗尽',
+  manual: '手动压缩',
+};
+
 /** 事件时间换算成「开轮后 +12.3s」，比绝对时间更好读。 */
 function relativeSeconds(at: number, startedAt: number): string {
   const seconds = Math.max(0, at - startedAt) / 1000;
@@ -532,6 +551,18 @@ export function traceSummaryMarkdown(trace: DebugTrace): string {
       for (const event of run.budgetEvents) {
         lines.push(
           `| ${relativeSeconds(event.at, run.startedAt)} | ${BUDGET_EVENT_LABEL[event.kind]} | ${event.calls} | ${event.tokens} | ${event.detail ?? '—'} |`,
+        );
+      }
+    }
+    if (run.contextEvents && run.contextEvents.length > 0) {
+      lines.push('');
+      lines.push('### 上下文事件');
+      lines.push('');
+      lines.push('| 时间 | 事件 | 压缩前 | 压缩后 | 窗口占比 | 耗时 | 降级 |');
+      lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+      for (const event of run.contextEvents) {
+        lines.push(
+          `| ${relativeSeconds(event.at, run.startedAt)} | ${CONTEXT_EVENT_LABEL[event.kind]} | ${event.beforeTokens} | ${event.afterTokens} | ${(event.ratio * 100).toFixed(0)}% | ${event.durationMs ?? '—'} ms | ${event.degradeLevel ?? '—'} |`,
         );
       }
     }

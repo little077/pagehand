@@ -7,6 +7,7 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { ArrowUp, Camera, Settings2, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import type { ContextSnapshot } from '@/lib/context/types';
 import type { CaptureResult, ImageAttachment } from '@/lib/ipc/protocol';
 import { attachmentIdFor } from '@/lib/sessions/attachments';
 import { cn } from '@/lib/utils';
@@ -32,6 +33,7 @@ import {
 } from '../editor/image-drafts';
 import { PagehandImageNode } from '../editor/image-node';
 import { ImagePreviewProvider } from '../editor/image-preview';
+import { ContextMeter } from './ContextMeter';
 
 interface ComposerProps {
   busy: boolean;
@@ -41,6 +43,8 @@ interface ComposerProps {
   onCapture: () => Promise<CaptureResult>;
   onStop: () => void;
   onOpenSettings: () => void;
+  context: ContextSnapshot | null;
+  onCompact: () => void;
 }
 
 const EMPTY_STATS: ImageDocStats = { count: 0, preparing: 0, error: 0, bytes: 0 };
@@ -53,6 +57,8 @@ export function Composer({
   onCapture,
   onStop,
   onOpenSettings,
+  context,
+  onCompact,
 }: ComposerProps) {
   const [empty, setEmpty] = useState(true);
   const [stats, setStats] = useState<ImageDocStats>(EMPTY_STATS);
@@ -409,7 +415,7 @@ export function Composer({
           </ImagePreviewProvider>
         </div>
 
-        <div className="flex flex-none items-center justify-between gap-2 px-3.5 pb-2.5 pt-1">
+        <div className="flex flex-none items-center gap-2 px-3.5 pb-2.5 pt-1">
           {!configured ? (
             <button
               type="button"
@@ -420,11 +426,13 @@ export function Composer({
               配置模型
             </button>
           ) : (
-            <span className="min-w-0 truncate text-[9.5px] text-ink-faint">
+            <span className="mr-auto min-w-0 truncate text-[9.5px] text-ink-faint">
               Enter 发送 · Shift + Enter 换行
               {stats.count > 0 ? ` · ${stats.count}/${MAX_ATTACHMENTS} 张图片` : ''}
             </span>
           )}
+
+          <ContextMeter context={context} busy={busy} onCompact={onCompact} />
 
           {busy ? (
             <button

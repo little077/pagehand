@@ -2,9 +2,12 @@ import { Agent, type AgentEvent, type AgentMessage } from '@earendil-works/pi-ag
 import type { AssistantMessage, TextContent } from '@earendil-works/pi-ai';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { resolveContextWindow } from '@/lib/config/model-capabilities';
+import { artifactStore } from '@/lib/context/artifact-store';
+import type { ContextCheckpoint, ContextSnapshot } from '@/lib/context/types';
 import { debugModeEnabled } from '@/lib/debug/mode';
 import {
   addBudgetEvent,
+  addContextEvent,
   addRunUsage,
   beginRun,
   beginStep,
@@ -17,6 +20,7 @@ import {
 import type {
   BgToUi,
   ChatItem,
+  ContextDividerItem,
   DebugTrace,
   DebugTraceRun,
   ImageAttachment,
@@ -49,6 +53,7 @@ import { extractToolImages } from '@/lib/tools/tool-images';
 import type { BudgetStopDetail, RunStopInfo } from './budget';
 import { DEFAULT_BUDGET_PRESET, isBudgetPreset, resolveBudgetLimits } from './budget';
 import { RunBudgetRunner } from './budget-runner';
+import { ContextRunner } from './context-runner';
 import { InteractionBridge, type InteractionRequest, type InteractionStatus } from './interactions';
 import { RuntimeKeepAlive } from './keepalive';
 import { toPiModel } from './model';
@@ -119,6 +124,11 @@ export class AgentSession {
   private budgetRunner: RunBudgetRunner | null = null;
   /** 本轮是由哪条用户消息发起的，结束时把结果写回它。 */
   private runUserId: string | null = null;
+  /** 上下文压缩检查点；随会话落盘。 */
+  private checkpoints: ContextCheckpoint[] = [];
+  /** 每次请求前重建上下文、到水位时压缩。 */
+  private contextRunner: ContextRunner | null = null;
+  private contextSnapshot: ContextSnapshot | null = null;
 
   constructor(emit: (message: BgToUi) => void) {
     this.emit = emit;
@@ -141,6 +151,7 @@ export class AgentSession {
       sessionId: this.sessionId,
       title: this.title,
       budget: this.budgetRunner ? this.budgetRunner.snapshot() : null,
+      context: this.contextSnapshot,
     };
   }
 
@@ -202,6 +213,9 @@ export class AgentSession {
     this.title = createSessionTitle();
     this.items = [];
     this.trace = [];
+    this.checkpoints = [];
+    this.contextRunner = null;
+    this.contextSnapshot = null;
     this.resetDebugTrace();
     this.budgetRunner?.end();
     this.budgetRunner = null;
@@ -280,10 +294,37 @@ export class AgentSession {
     this.pushTrace('run', '收到任务', (text || `[${images.length} 张截图]`).slice(0, 160));
     this.beginDebugRun(text || `[${images.length} 张截图]`);
 
+    // 用户消息不摘要；超长粘贴只外置，模型看预览 + 句柄。
+    // 这样既不丢原文，也不会让一条粘贴把整轮窗口吃掉。
+    const longUserMessage = text.length > 8_000 && this.sessionId;
+    const userArtifact = longUserMessage
+      ? await artifactStore
+          .put({
+            sessionId: this.sessionId as string,
+            kind: 'user_attachment',
+            tool: 'user_message',
+            text,
+          })
+          .catch(() => null)
+      : null;
+    const basePrompt = userArtifact
+      ? [
+          `【用户消息已外置】原始长度 ${text.length} 字，原文句柄：${artifactStore.uri(
+            this.sessionId as string,
+            'user_message',
+            userArtifact.id,
+          )}`,
+          '下面是开头预览；需要原话或精确数字时调用 read_artifact。',
+          text.slice(0, 4_000),
+        ].join('\n')
+      : text;
     const promptText =
       images.length > 0
-        ? `${text ? `${text}\n\n` : ''}[用户附上了 ${images.length} 张截图，请结合图片回答。]`
-        : text;
+        ? `${basePrompt ? `${basePrompt}\n\n` : ''}[用户附上了 ${images.length} 张截图，请结合图片回答。]`
+        : basePrompt;
+    if (userArtifact) {
+      this.pushTrace('run', '用户消息过长，已外置原文', `${text.length} 字`);
+    }
 
     this.runUserId = userId;
     this.startBudget();
@@ -417,6 +458,83 @@ export class AgentSession {
     this.finishDebugRun('stopped');
   }
 
+  /** 用户点“压缩上下文”：只在空闲时执行，运行中由 prepareRequest 自动处理。 */
+  async compactContext(): Promise<void> {
+    if (this.busy) {
+      this.emit({ type: 'error', message: '任务运行中，会在下一步自动检查压缩；先等这一轮结束。' });
+      return;
+    }
+    try {
+      this.ensureAgent();
+    } catch (error) {
+      this.emit({
+        type: 'error',
+        message: `还没有配置模型，无法压缩：${error instanceof Error ? error.message : String(error)}`,
+      });
+      return;
+    }
+    const runner = this.contextRunner;
+    if (!runner) return;
+    try {
+      const checkpoint = await runner.compactNow();
+      if (!checkpoint) {
+        this.emit({ type: 'error', message: '当前没有可压缩的历史，或消息还太少。' });
+        return;
+      }
+      this.pushTrace(
+        'run',
+        '已压缩上下文',
+        `${checkpoint.beforeTokens} → ${checkpoint.afterTokens} token${
+          checkpoint.degraded ? '（规则摘要）' : ''
+        }`,
+      );
+      this.schedulePersist();
+    } catch (error) {
+      this.emit({
+        type: 'error',
+        message: `压缩失败，原文已保留：${error instanceof Error ? error.message : String(error)}`,
+      });
+    }
+  }
+
+  private addContextDivider(checkpoint: ContextCheckpoint): void {
+    if (
+      this.items.some(
+        (item) => item.kind === 'context_divider' && item.checkpointId === checkpoint.id,
+      )
+    ) {
+      return;
+    }
+    const item: ContextDividerItem = {
+      kind: 'context_divider',
+      id: `c-${++this.seq}`,
+      checkpointId: checkpoint.id,
+      coveredItemCount: this.items.length,
+      beforeTokens: checkpoint.beforeTokens,
+      afterTokens: checkpoint.afterTokens,
+      summary: structuredClone(checkpoint.workingMemory),
+      status: checkpoint.degraded ? 'degraded' : 'done',
+      createdAt: checkpoint.createdAt,
+    };
+    this.items.push(item);
+    this.emit({ type: 'context_checkpoint', item });
+    this.schedulePersist();
+  }
+
+  private currentPage(): { url: string; title: string } | null {
+    for (let index = this.items.length - 1; index >= 0; index -= 1) {
+      const item = this.items[index];
+      if (item?.kind !== 'tool' || !item.details || typeof item.details !== 'object') continue;
+      const details = item.details as Record<string, unknown>;
+      if (typeof details.url !== 'string') continue;
+      return {
+        url: details.url,
+        title: typeof details.title === 'string' ? details.title : '',
+      };
+    }
+    return null;
+  }
+
   private applyRecord(record: SessionRecord): void {
     clearToolTargets();
     this.bridge.cancelAll();
@@ -430,6 +548,9 @@ export class AgentSession {
     this.title = record.title;
     this.items = repaired.items;
     this.restoredMessages = repaired.messages;
+    this.checkpoints = Array.isArray(record.checkpoints) ? record.checkpoints : [];
+    this.contextRunner = null;
+    this.contextSnapshot = null;
     this.trace = Array.isArray(record.trace) ? record.trace.slice(-MAX_TRACE) : [];
     // 诊断跟着会话落盘，切回历史会话仍能导出当轮的 zip。
     this.debugTrace = debugModeEnabled()
@@ -462,6 +583,7 @@ export class AgentSession {
       items: this.items,
       trace: this.trace,
       debugTrace: this.debugTrace,
+      context: this.contextRunner?.snapshot() ?? null,
     });
   }
 
@@ -578,6 +700,7 @@ export class AgentSession {
       messages: structuredClone(transcript ?? []),
       trace: structuredClone(this.trace),
       debugTrace: this.debugTrace ? structuredClone(this.debugTrace) : null,
+      checkpoints: structuredClone(this.checkpoints),
     };
   }
 
@@ -656,6 +779,57 @@ export class AgentSession {
       this.restoredMessages = null;
     }
 
+    this.contextRunner = new ContextRunner({
+      getMessages: () => this.agent?.state.messages ?? [],
+      getCheckpoints: () => this.checkpoints,
+      addCheckpoint: (checkpoint) => {
+        if (!this.checkpoints.some((item) => item.id === checkpoint.id)) {
+          this.checkpoints.push(checkpoint);
+        }
+      },
+      getModel: () => (this.config ? toPiModel(this.config) : null),
+      getApiKey: () => this.config?.apiKey,
+      getWindow: () =>
+        resolveContextWindow({
+          modelId: this.config?.modelId ?? '',
+          override: this.config?.contextWindow,
+        }),
+      getBudgetLeft: () => {
+        const budget = this.budgetRunner?.current;
+        return budget ? Math.max(0, budget.maxTokens - budget.tokens) : 0;
+      },
+      getPendingToolCalls: () => this.agent?.state.pendingToolCalls.size ?? 0,
+      getPage: () => this.currentPage(),
+      emitSnapshot: (snapshot) => {
+        this.contextSnapshot = snapshot;
+        this.emit({ type: 'context', snapshot });
+      },
+      emitCheckpoint: (checkpoint) => this.addContextDivider(checkpoint),
+      recordEvent: (event) => {
+        if (!this.currentDebugRun) return;
+        addContextEvent(this.currentDebugRun, event);
+        this.emitDebugTrace();
+      },
+      recordUsage: (tokens) => this.budgetRunner?.recordAuxUsage(tokens),
+      noteContextTokens: (tokens) => this.budgetRunner?.setContextInputTokens(tokens),
+      onExhausted: () => {
+        this.pushTrace('run', '上下文无法继续压缩，停止本轮');
+        this.budgetRunner?.markAborted();
+        this.agent?.abort();
+      },
+    });
+
+    agent.prepareRequest = async ({ context }, signal) => {
+      const runner = this.contextRunner;
+      if (!runner) return { context };
+      try {
+        return { context: await runner.prepare(context, signal) };
+      } catch {
+        // 压缩是增强，不是主链路；它失败时不能让这一轮请求直接挂掉。
+        return { context };
+      }
+    };
+
     return agent;
   }
 
@@ -711,6 +885,7 @@ export class AgentSession {
           this.pushTrace('error', '模型请求失败', error ?? '未知错误');
         }
         this.schedulePersist();
+        this.contextRunner?.refresh();
         return;
       }
       case 'tool_execution_start': {
@@ -784,10 +959,12 @@ export class AgentSession {
         }
         this.pushTrace('tool', `${event.toolName} ${event.isError ? '失败' : '完成'}`, summary);
         this.schedulePersist();
+        this.contextRunner?.refresh();
         return;
       }
       case 'agent_end': {
         this.pushTrace('run', '本轮结束');
+        this.contextRunner?.refresh();
         return;
       }
       default:

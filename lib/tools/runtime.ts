@@ -1,5 +1,6 @@
 let imageSupport = false;
 let readScopeId = 'global';
+let contextRatio = 0;
 
 export function setImageSupport(value: boolean): void {
   imageSupport = value;
@@ -16,4 +17,13 @@ export function setReadScope(value: string | null): void {
 
 export function currentReadScope(): string {
   return readScopeId;
+}
+
+/** 当前上下文占有效窗口的比例；工具结果外置用它在“单页精读”和“长任务省 token”之间取平衡。 */
+export function setContextRatio(value: number): void {
+  contextRatio = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+}
+
+export function currentContextRatio(): number {
+  return contextRatio;
 }

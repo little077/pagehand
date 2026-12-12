@@ -4,6 +4,7 @@ import type { ChatItem } from '@/lib/ipc/protocol';
 import { groupConversation, type UserItem } from '../lib/runs';
 import { AgentRun } from './AgentRun';
 import { AssistantBubble } from './AssistantBubble';
+import { ContextDivider } from './ContextDivider';
 
 interface MessageListProps {
   items: ChatItem[];
@@ -52,6 +53,9 @@ export function MessageList({ items, busy, contentRef, budget }: MessageListProp
       {blocks.map((block) => {
         if (block.kind === 'user') {
           return <UserBubble key={block.item.id} item={block.item} />;
+        }
+        if (block.kind === 'divider') {
+          return <ContextDivider key={block.item.id} item={block.item} />;
         }
 
         const { run } = block;

@@ -8,6 +8,7 @@ import type {
 import type { GrantKey } from '@/lib/agent/grants';
 import type { AskQuestion, InteractionStatus } from '@/lib/agent/interactions';
 import type { UiSettings } from '@/lib/config/ui-settings';
+import type { ContextSnapshot, ContextTraceEvent, WorkingMemory } from '@/lib/context/types';
 import type { SessionSummary, SessionTitle } from '@/lib/sessions/record';
 
 export interface ProviderConfig {
@@ -93,9 +94,21 @@ export type ChatItem =
       status: 'pending' | InteractionStatus;
       answers?: Record<string, string>;
       startedAt: number;
+    }
+  | {
+      kind: 'context_divider';
+      id: string;
+      checkpointId: string;
+      coveredItemCount: number;
+      beforeTokens: number;
+      afterTokens: number;
+      summary: WorkingMemory;
+      status: 'done' | 'degraded';
+      createdAt: number;
     };
 
 export type InteractionItem = Extract<ChatItem, { kind: 'interaction' }>;
+export type ContextDividerItem = Extract<ChatItem, { kind: 'context_divider' }>;
 
 export type TraceKind = 'run' | 'tool' | 'error';
 
@@ -218,6 +231,8 @@ export interface DebugTraceRun {
   stopDetail?: BudgetStopDetail;
   /** 预算事件流（收尾提示、拦截、到时、结束）；旧诊断包没有这个字段。 */
   budgetEvents?: DebugTraceBudgetEvent[];
+  /** 上下文事件流（估算、压缩、外置、降级）；旧诊断包没有这个字段。 */
+  contextEvents?: ContextTraceEvent[];
   /** 软着陆提示是否真的发出过；旧诊断包按 false 处理。 */
   softWarned?: boolean;
   notes: string[];
@@ -241,6 +256,8 @@ export interface SessionSnapshot {
   title: SessionTitle;
   /** 正在跑的那一轮的预算用量；侧边栏重连时用它恢复预算条。 */
   budget?: BudgetSnapshot | null;
+  /** 本轮实际发给模型的上下文占比与分段。 */
+  context?: ContextSnapshot | null;
 }
 
 export type UiToBg =
@@ -248,6 +265,7 @@ export type UiToBg =
   | { type: 'send'; text: string; images?: ImageAttachment[] }
   | { type: 'capture_screenshot'; requestId: string }
   | { type: 'abort' }
+  | { type: 'compact_context' }
   | { type: 'new_thread' }
   | { type: 'save_config'; config: ProviderConfig }
   | { type: 'list_models'; requestId: string; baseUrl: string; apiKey: string }
@@ -306,6 +324,8 @@ export type BgToUi =
   | { type: 'trace'; entry: TraceEntry }
   | { type: 'debug_trace'; trace: DebugTrace }
   | { type: 'budget'; snapshot: BudgetSnapshot }
+  | { type: 'context'; snapshot: ContextSnapshot | null }
+  | { type: 'context_checkpoint'; item: ContextDividerItem }
   | { type: 'run_end'; userId: string; info: RunStopInfo }
   | { type: 'busy'; value: boolean }
   | { type: 'interaction_open'; item: InteractionItem }
@@ -322,6 +342,7 @@ export type BgToUi =
       items: ChatItem[];
       trace: TraceEntry[];
       debugTrace: DebugTrace | null;
+      context: ContextSnapshot | null;
     }
   | { type: 'sessions'; sessions: SessionSummary[] }
   | { type: 'grants'; grants: GrantKey[] }

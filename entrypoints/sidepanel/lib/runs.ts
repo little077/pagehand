@@ -1,8 +1,9 @@
 import type { BudgetStopDetail, RunStopInfo, StopReason } from '@/lib/agent/budget';
 import { formatTokenCount } from '@/lib/agent/budget';
-import type { ChatItem, InteractionItem } from '@/lib/ipc/protocol';
+import type { ChatItem, ContextDividerItem, InteractionItem } from '@/lib/ipc/protocol';
 
-export type FlowItem = Exclude<ChatItem, InteractionItem>;
+export type DividerItem = ContextDividerItem;
+export type FlowItem = Exclude<ChatItem, InteractionItem | DividerItem>;
 export type UserItem = Extract<FlowItem, { kind: 'user' }>;
 export type AssistantItem = Extract<FlowItem, { kind: 'assistant' }>;
 export type ToolItem = Extract<FlowItem, { kind: 'tool' }>;
@@ -28,7 +29,10 @@ export interface RunView {
   tokens: number | null;
 }
 
-export type ConversationBlock = { kind: 'user'; item: UserItem } | { kind: 'run'; run: RunView };
+export type ConversationBlock =
+  | { kind: 'user'; item: UserItem }
+  | { kind: 'run'; run: RunView }
+  | { kind: 'divider'; item: DividerItem };
 
 export const TOOL_LABELS: Record<string, string> = {
   read_page: '读取当前页面',
@@ -41,6 +45,7 @@ export const TOOL_LABELS: Record<string, string> = {
   interact: '操作页面',
   tab: '管理标签页',
   pdf: '读取 PDF',
+  read_artifact: '读取外置原文',
   ask_user: '向你提问',
 };
 
@@ -165,21 +170,25 @@ export function groupConversation(
   for (const item of items) {
     if (item.kind === 'user' && item.run) stops.set(item.id, item.run);
   }
-  const flow = items.filter(
-    (item): item is FlowItem =>
-      item.kind !== 'interaction' &&
-      (item.kind !== 'assistant' || item.status !== 'done' || item.text.trim().length > 0),
-  );
-
   type RawBlock =
     | { kind: 'user'; item: UserItem }
+    | { kind: 'divider'; item: DividerItem }
     | { kind: 'run'; id: string; userId: string | null; items: FlowItem[] };
 
   const blocks: RawBlock[] = [];
   let current: { id: string; userId: string | null; items: FlowItem[] } | null = null;
   let lastUser: UserItem | null = null;
 
-  for (const item of flow) {
+  for (const item of items) {
+    if (item.kind === 'interaction') continue;
+    if (item.kind === 'assistant' && item.status === 'done' && item.text.trim().length === 0) {
+      continue;
+    }
+    if (item.kind === 'context_divider') {
+      current = null;
+      blocks.push({ kind: 'divider', item });
+      continue;
+    }
     if (item.kind === 'user') {
       lastUser = item;
       current = null;
@@ -194,7 +203,7 @@ export function groupConversation(
       };
       blocks.push({ kind: 'run', ...current });
     }
-    current.items.push(item);
+    current.items.push(item as FlowItem);
   }
 
   // 用户刚发出任务、模型还没吐出第一条消息时，也要有一个可折叠的「思考中」块。
@@ -214,7 +223,7 @@ export function groupConversation(
   let runIndex = 0;
 
   return blocks.map((block) => {
-    if (block.kind === 'user') return block;
+    if (block.kind === 'user' || block.kind === 'divider') return block;
     const isLast = runIndex === runBlocks.length - 1;
     runIndex += 1;
     const stop = block.userId ? stops.get(block.userId) : undefined;

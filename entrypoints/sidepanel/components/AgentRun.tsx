@@ -97,6 +97,8 @@ function StepRow({
   const failed = tool.status === 'error';
   const duration = tool.durationMs ?? (running ? Math.max(0, now - tool.startedAt) : 0);
   const detailId = `step-detail-${tool.id}`;
+  const artifact = (tool.details as { artifact?: { chars?: number } } | undefined)?.artifact;
+  const summary = artifact ? `${tool.summary} · 原文已外置` : tool.summary;
 
   return (
     <li className="relative pb-1 pl-[26px] last:pb-0 before:absolute before:bottom-0 before:left-[8px] before:top-0 before:w-px before:bg-line before:content-[''] last:before:bottom-[calc(50%-1px)]">
@@ -127,7 +129,7 @@ function StepRow({
             {toolLabel(tool.name)}
           </b>
           <span className="block truncate text-[9.5px] leading-relaxed text-ink-soft">
-            {tool.summary}
+            {summary}
           </span>
         </span>
         <span className="flex flex-shrink-0 items-center gap-1 text-[9px] tabular-nums text-ink-faint">
