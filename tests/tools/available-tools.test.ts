@@ -11,6 +11,7 @@ describe('工具能力门控', () => {
     expect(names).toContain('interact');
     expect(names).toContain('tab');
     expect(names).toContain('read_page');
+    expect(names).toContain('web_search');
   });
 
   it('视觉模型能看到 screenshot', () => {

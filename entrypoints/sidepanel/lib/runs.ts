@@ -35,6 +35,7 @@ export type ConversationBlock =
   | { kind: 'divider'; item: DividerItem };
 
 export const TOOL_LABELS: Record<string, string> = {
+  web_search: '搜索网页',
   read_page: '读取当前页面',
   list_tabs: '列出标签页',
   read_tab: '读取指定标签页',

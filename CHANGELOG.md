@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### 新增 / Added
 
+- 新增 `web_search` 工具：需要外部资料时由模型自己在后台标签页里搜索，返回标题、链接和摘要；只给候选入口，正文仍要打开页面再读。设置页可以选默认引擎（Bing / 百度），主引擎被拦截或返回空结果时自动降级到另一个；搜索词会发给你选择的搜索引擎。
+
+- Added the `web_search` tool: when the model needs outside material it searches in a background tab and returns titles, links and snippets. Results are entry points only — the page still has to be opened and read. Settings let you pick the default engine (Bing / Baidu), and a blocked or empty result falls back to the other engine. Queries are sent to the engine you choose.
+
 - 设置页改为整页分区：通用、模型、隐私与安全、高级、关于。站点授权可以逐条撤销；可以设置打开侧边栏时默认展示上次会话、新对话或历史列表；可以清除本机会话数据或恢复默认偏好。所有设置立即生效，不需要点保存。
 
 - Rebuilt settings as a full page with sections for general, model, privacy, advanced and about. Site grants can be revoked one by one; the panel can open on the last session, a new chat or history; local session data can be cleared or preferences reset. Changes apply immediately without a save step.

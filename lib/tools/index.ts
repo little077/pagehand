@@ -11,6 +11,7 @@ import { readSelectionTool } from './read-selection';
 import { readTabTool } from './read-tab';
 import { screenshotTool } from './screenshot';
 import { tabTool } from './tab';
+import { webSearchTool } from './web-search';
 import { withResultBudget } from './with-result-budget';
 
 export const PAGEHAND_TOOLS: AgentTool[] = [
@@ -24,6 +25,7 @@ export const PAGEHAND_TOOLS: AgentTool[] = [
   interactTool,
   tabTool,
   pdfTool,
+  webSearchTool,
   askUserTool,
   readArtifactTool,
 ];

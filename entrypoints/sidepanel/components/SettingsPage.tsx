@@ -5,6 +5,7 @@ import {
   KeyRound,
   Lock,
   RotateCcw,
+  Search,
   ShieldCheck,
   SlidersHorizontal,
   Trash,
@@ -16,8 +17,15 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import type { GrantKey } from '@/lib/agent/grants';
+import {
+  DEFAULT_SEARCH_SETTINGS,
+  loadSearchSettings,
+  type SearchSettings,
+  saveSearchSettings,
+} from '@/lib/config/search';
 import { DEFAULT_UI_SETTINGS, type StartupView, type UiSettings } from '@/lib/config/ui-settings';
 import type { ProviderConfig } from '@/lib/ipc/protocol';
+import { SEARCH_ENGINE_OPTIONS } from '@/lib/search/engines';
 import { cn } from '@/lib/utils';
 import { ModelSettingsPanel } from './ModelSettingsPanel';
 
@@ -163,6 +171,24 @@ export function SettingsPage({
   const mainRef = useRef<HTMLElement>(null);
   const version = browser.runtime.getManifest().version;
   const startupView = uiSettings?.startupView ?? DEFAULT_UI_SETTINGS.startupView;
+  const [search, setSearch] = useState<SearchSettings>(DEFAULT_SEARCH_SETTINGS);
+
+  useEffect(() => {
+    let alive = true;
+    void loadSearchSettings().then((next) => {
+      if (alive) setSearch(next);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  function updateSearch(patch: Partial<SearchSettings>) {
+    const next = { ...search, ...patch };
+    setSearch(next);
+    void saveSearchSettings(next);
+    setNotice('搜索设置已更新');
+  }
 
   useEffect(() => {
     if (!notice) return;
@@ -312,6 +338,57 @@ export function SettingsPage({
                   <p className="text-[10px] leading-relaxed text-ink-soft">
                     这一项固定在开启状态，无法关闭：付款、删除、发布都无法撤销，关掉确认等于允许模型在你看不到的时候替你动手。不想执行某次操作时，在确认卡片上拒绝即可，这次不会执行。
                   </p>
+                </div>
+              </Row>
+            </Panel>
+            <Panel
+              title="联网搜索"
+              description="模型需要查外部资料时，会在后台标签页里用这个引擎搜索"
+              icon={<Search size={15} />}
+            >
+              <Row
+                stacked
+                name="默认搜索引擎"
+                help="搜索词会发给你选择的搜索引擎。换引擎只影响之后的搜索。"
+              >
+                <div className="grid w-full grid-cols-2 gap-1.5">
+                  {SEARCH_ENGINE_OPTIONS.map((option) => {
+                    const active = option.value === search.engine;
+                    return (
+                      <Button
+                        key={option.value}
+                        type="button"
+                        variant={active ? 'secondary' : 'outline'}
+                        aria-pressed={active}
+                        onClick={() => updateSearch({ engine: option.value })}
+                        className={cn(
+                          'h-auto min-w-0 flex-col gap-0 whitespace-normal py-[7px]',
+                          active && 'border-brand/45 bg-brand/[0.07] text-ink',
+                        )}
+                      >
+                        <span className="text-[10px] font-semibold">{option.label}</span>
+                        <span className="mt-0.5 text-[8.5px] font-normal text-ink-faint">
+                          {option.hint}
+                        </span>
+                      </Button>
+                    );
+                  })}
+                </div>
+              </Row>
+              <Row
+                stacked
+                name="搜索后关闭标签页"
+                help="保留时复用同一个后台标签页，速度更快；关闭后每次搜索都会新开一个，完成即关。"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[10px] text-ink-soft">
+                    {search.closeTab ? '搜索完成后关闭' : '保留一个后台标签页复用'}
+                  </span>
+                  <Switch
+                    label="搜索完成后关闭后台标签页"
+                    checked={search.closeTab}
+                    onCheckedChange={(checked) => updateSearch({ closeTab: checked })}
+                  />
                 </div>
               </Row>
             </Panel>
