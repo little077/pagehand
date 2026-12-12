@@ -78,7 +78,6 @@ export interface BuildPlanInput {
   window: number;
   /** 请求里工具 schema 的体积；它不参与压缩，但占窗口，判断水位时要算进去。 */
   toolTokens?: number;
-  budgetLeft: number;
   lastCompactAt?: number | null;
   failCount?: number;
   now?: number;
@@ -168,9 +167,6 @@ export function buildPlan(input: BuildPlanInput): ContextPlan {
     return { ...base, action: { kind: 'ok' } };
   }
   if (savingsTokens < input.window * policy.minSavingsRatio) {
-    return { ...base, action: { kind: 'offload' } };
-  }
-  if (input.budgetLeft < input.window * 0.1) {
     return { ...base, action: { kind: 'offload' } };
   }
   if ((input.failCount ?? 0) >= 2) {

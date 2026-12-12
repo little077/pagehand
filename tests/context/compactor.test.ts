@@ -54,7 +54,6 @@ describe('压缩器', () => {
       messages,
       checkpoints: [],
       window,
-      budgetLeft: window,
       policy: {
         ...DEFAULT_COMPACTION_POLICY,
         ...TINY_KEEP,
@@ -95,7 +94,6 @@ describe('压缩器', () => {
       messages,
       checkpoints: [],
       window,
-      budgetLeft: window,
       policy: { ...DEFAULT_COMPACTION_POLICY, ...TINY_KEEP, minSavingsRatio: 0, cooldownMs: 0 },
     });
 
@@ -135,7 +133,6 @@ describe('压缩器', () => {
       messages,
       checkpoints: [],
       window,
-      budgetLeft: window,
       policy: { ...DEFAULT_COMPACTION_POLICY, ...TINY_KEEP, minSavingsRatio: 0, cooldownMs: 0 },
     });
 

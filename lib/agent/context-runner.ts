@@ -26,7 +26,6 @@ export interface ContextRunnerOptions {
   getModel: () => Model<'openai-completions'> | null;
   getApiKey: () => string | undefined;
   getWindow: () => number;
-  getBudgetLeft: () => number;
   getPendingToolCalls: () => number;
   /** 请求里工具 schema 的体积；固定成本，不随对话变化。 */
   getTools?: () => ToolTokenEstimate | null;
@@ -34,8 +33,6 @@ export interface ContextRunnerOptions {
   emitSnapshot: (snapshot: ContextSnapshot) => void;
   emitCheckpoint: (checkpoint: ContextCheckpoint) => void;
   recordEvent: (event: ContextTraceEvent) => void;
-  recordUsage?: (tokens: number) => void;
-  noteContextTokens?: (tokens: number) => void;
   /**
    * 把“这次要压掉”的原文存到可回读的位置，返回写进工作记忆的引用。
    * 不接这条就是“摘要留下、原文丢弃”；接了之后摘要里会多一行路径。
@@ -120,7 +117,6 @@ export class ContextRunner {
 
     // 压完仍然贴着硬顶：记录事件，并让 session 真正 abort，避免发出超窗请求。
     const afterTokens = contextTokens(requestMessages, this.latestCheckpoint());
-    this.options.noteContextTokens?.(afterTokens);
     if (afterTokens / Math.max(1, this.options.getWindow()) >= this.policy.stopRatio) {
       this.record('exhausted', plan, afterTokens);
       this.options.onExhausted?.();
@@ -184,9 +180,6 @@ export class ContextRunner {
       return null;
     } finally {
       this.refresh();
-      this.options.noteContextTokens?.(
-        contextTokens(this.lastRequestMessages, this.latestCheckpoint()),
-      );
     }
   }
 
@@ -197,7 +190,6 @@ export class ContextRunner {
       checkpoints: this.options.getCheckpoints(),
       window: this.options.getWindow(),
       toolTokens: this.options.getTools?.()?.tokens ?? 0,
-      budgetLeft: this.options.getBudgetLeft(),
       lastCompactAt: this.lastCompactAt,
       failCount: this.failCount,
       policy: this.policy,
@@ -236,7 +228,6 @@ export class ContextRunner {
         ...(this.options.archiveCovered ? { archive: this.options.archiveCovered } : {}),
         ...(signal ? { signal } : {}),
       });
-      if (result.usageTokens > 0) this.options.recordUsage?.(result.usageTokens);
       return result.checkpoint;
     })().finally(() => {
       this.running = null;

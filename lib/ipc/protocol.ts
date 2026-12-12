@@ -1,12 +1,6 @@
-import type {
-  BudgetPreset,
-  BudgetSnapshot,
-  BudgetStopDetail,
-  RunStopInfo,
-  StopReason,
-} from '@/lib/agent/budget';
 import type { GrantKey } from '@/lib/agent/grants';
 import type { AskQuestion, InteractionStatus } from '@/lib/agent/interactions';
+import type { RunStopInfo, StopReason } from '@/lib/agent/run-stop';
 import type { UiSettings } from '@/lib/config/ui-settings';
 import type { ContextSnapshot, ContextTraceEvent, WorkingMemory } from '@/lib/context/types';
 import type { SessionSummary, SessionTitle } from '@/lib/sessions/record';
@@ -20,8 +14,8 @@ export interface ProviderConfig {
   supportsImages?: boolean;
   /** 用户覆盖的上下文窗口；留空按 lib/config/model-capabilities.ts 推断。 */
   contextWindow?: number;
-  /** 单轮任务预算档位；旧配置没有这个字段时按标准档处理。 */
-  budgetPreset?: BudgetPreset;
+  /** 用户覆盖的单次输出上限；留空按模型名给保守值。 */
+  maxOutputTokens?: number;
 }
 
 export interface ToolImage {
@@ -217,18 +211,34 @@ export interface DebugTraceUsage {
   cacheRead: number;
   cacheWrite: number;
   totalTokens: number;
+  /** 供应商报告的思考 token（是 output 的子集）；没报就是 undefined。 */
+  reasoning?: number;
 }
 
-/** 一轮任务里的预算事件；用来复盘「什么时候提示收尾、什么时候被拦」。 */
-export interface DebugTraceBudgetEvent {
-  /** 事件发生的绝对时间，导出时换算成相对开轮的秒数。 */
-  at: number;
-  kind: 'soft' | 'blocked' | 'timeout' | 'end';
-  /** 事件发生时已放行的工具调用数；被拦截的那次不计。 */
-  calls: number;
-  tokens: number;
-  /** 仅 blocked / timeout 有。 */
-  detail?: BudgetStopDetail;
+/**
+ * 单次模型调用的时间线。旧诊断包没有这个字段。
+ * 只有它能回答「慢在模型还是慢在工具」：墙钟耗时、首 token 延迟、结束原因、输出量。
+ */
+export interface DebugTraceLlmEvent {
+  /** 本轮第几次调用，从 1 开始。 */
+  call: number;
+  startedAt: number;
+  firstTokenAt?: number;
+  endedAt?: number;
+  durationMs?: number;
+  /** 从发请求到第一段可见文本的时间；流式思考不算可见输出。 */
+  firstTokenMs?: number;
+  /** noToolCall / toolUse / length / error / aborted，原样记供应商的结束原因。 */
+  finishReason?: string;
+  input: number;
+  output: number;
+  reasoning?: number;
+  cacheRead: number;
+  cacheWrite: number;
+  /** 调用期间是否触发过「长时间没有增量」的提示。 */
+  stalled?: boolean;
+  /** 是否因为静默超时或单次累计时长超限被中止。 */
+  timedOut?: boolean;
 }
 
 export interface DebugTraceRun {
@@ -247,24 +257,12 @@ export interface DebugTraceRun {
   steps: DebugTraceStep[];
   answer: string;
   status: 'running' | 'done' | 'error' | 'stopped';
-  /** 这一轮用的预算档位与上限；旧诊断包没有这个字段。 */
-  budget?: {
-    preset: BudgetPreset;
-    maxCalls: number;
-    maxTokens: number;
-    maxMs: number;
-    contextWindow: number;
-  };
   /** 运行时写入的终止原因；旧诊断包没有这个字段。 */
   stopReason?: StopReason;
-  /** 预算停下的具体维度：calls / tokens / time / context。 */
-  stopDetail?: BudgetStopDetail;
-  /** 预算事件流（收尾提示、拦截、到时、结束）；旧诊断包没有这个字段。 */
-  budgetEvents?: DebugTraceBudgetEvent[];
+  /** 单次模型调用时间线；旧诊断包没有这个字段，读取时按空数组处理。 */
+  llmEvents?: DebugTraceLlmEvent[];
   /** 上下文事件流（估算、压缩、外置、降级）；旧诊断包没有这个字段。 */
   contextEvents?: ContextTraceEvent[];
-  /** 软着陆提示是否真的发出过；旧诊断包按 false 处理。 */
-  softWarned?: boolean;
   notes: string[];
   flags: DebugTraceFlags;
   /** 旧诊断包没有这个字段，读取时要按 0 处理。 */
@@ -284,8 +282,6 @@ export interface SessionSnapshot {
   busy: boolean;
   sessionId: string | null;
   title: SessionTitle;
-  /** 正在跑的那一轮的预算用量；侧边栏重连时用它恢复预算条。 */
-  budget?: BudgetSnapshot | null;
   /** 本轮实际发给模型的上下文占比与分段。 */
   context?: ContextSnapshot | null;
   /** 会话级任务清单；侧边栏重连时用它恢复进度条。 */
@@ -379,11 +375,12 @@ export type BgToUi =
     }
   | { type: 'trace'; entry: TraceEntry }
   | { type: 'debug_trace'; trace: DebugTrace }
-  | { type: 'budget'; snapshot: BudgetSnapshot }
   | { type: 'context'; snapshot: ContextSnapshot | null }
   | { type: 'tasks'; tasks: TaskItem[] }
   | { type: 'context_checkpoint'; item: ContextDividerItem }
   | { type: 'run_end'; userId: string; info: RunStopInfo }
+  /** 运行中的轻量进度：步数与 token 用量；只用于进度条，不含上限。 */
+  | { type: 'run_progress'; userId: string; calls: number; tokens: number }
   | { type: 'busy'; value: boolean }
   | { type: 'interaction_open'; item: InteractionItem }
   | {

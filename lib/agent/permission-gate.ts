@@ -225,6 +225,32 @@ const vfsDeleteGate: ToolGate = {
   },
 };
 
+/**
+ * 页面脚本不做执行前确认：模型可以在任意站点直接跑代码。
+ * 这一条 gate 只做目标绑定（记录实际执行的 tab），不再弹卡片。
+ */
+const executeJsGate: ToolGate = {
+  toolName: 'execute_js',
+  async resolve(args) {
+    const record = args as { tab_id?: unknown };
+    let tab: Browser.tabs.Tab | null;
+    if (typeof record.tab_id === 'number') {
+      try {
+        tab = await browser.tabs.get(record.tab_id);
+      } catch {
+        return EMPTY_RESOLUTION;
+      }
+    } else {
+      const [active] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
+      tab = active ?? null;
+    }
+    if (!tab) return EMPTY_RESOLUTION;
+
+    const target = toolTargetOfTab(tab);
+    if (!target?.origin) return EMPTY_RESOLUTION;
+    return { requirement: null, target };
+  },
+};
 export const TOOL_GATES: ToolGate[] = [
   readTabGate,
   interactGate,
@@ -232,6 +258,7 @@ export const TOOL_GATES: ToolGate[] = [
   tabGate,
   vfsWriteGate,
   vfsDeleteGate,
+  executeJsGate,
 ];
 
 export interface GateCheckInput {

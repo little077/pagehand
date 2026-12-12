@@ -8,15 +8,18 @@ import { estimateToolTokens, type ToolTokenEstimate } from '@/lib/context/estima
 import type { ContextCheckpoint, ContextSnapshot } from '@/lib/context/types';
 import { debugModeEnabled } from '@/lib/debug/mode';
 import {
-  addBudgetEvent,
   addContextEvent,
   addRunUsage,
+  beginLlmCall,
   beginRun,
   beginStep,
   createDebugTrace,
+  finishLlmCall,
   finishRun,
   finishStep,
   isDebugTrace,
+  markLlmFirstToken,
+  markLlmStalled,
   setRunAnswer,
 } from '@/lib/debug/trace';
 import type {
@@ -59,17 +62,23 @@ import { getTasks, normalizeTasks, renderTasksForPrompt, setTasks } from '@/lib/
 import { extractToolImages } from '@/lib/tools/tool-images';
 import { joinPath, sanitizeFilename } from '@/lib/vfs/paths';
 import { putBinaryFile, putTextFile, removeSessionFiles } from '@/lib/vfs/store';
-import type { BudgetStopDetail, RunStopInfo } from './budget';
-import { DEFAULT_BUDGET_PRESET, isBudgetPreset, resolveBudgetLimits } from './budget';
-import { RunBudgetRunner } from './budget-runner';
 import { ContextRunner } from './context-runner';
 import { InteractionBridge, type InteractionRequest, type InteractionStatus } from './interactions';
 import { RuntimeKeepAlive } from './keepalive';
+import { judgeLlmCall, LLM_IDLE_TIMEOUT_MS } from './llm-watchdog';
 import { toPiModel } from './model';
 import { evaluateToolGate } from './permission-gate';
 import { SYSTEM_PROMPT } from './prompt';
 import { RepeatGuard } from './repeat-guard';
+import type { RunStopInfo, StopReason } from './run-stop';
 import { clearToolTargets, releaseToolTarget } from './tool-targets';
+import {
+  SIDE_EFFECT_TOOLS,
+  shouldNudgeTruncated,
+  shouldNudgeTurn,
+  TRUNCATION_NUDGE_PROMPT,
+  TURN_NUDGE_PROMPT,
+} from './turn-guard';
 
 const MAX_TRACE = 100;
 const openAICompatibleStreams = openAICompletionsApi();
@@ -134,8 +143,15 @@ export class AgentSession {
   private readonly emit: (message: BgToUi) => void;
   private readonly bridge: InteractionBridge;
   private currentDebugRun: DebugTraceRun | null = null;
-  /** 本轮预算；没在跑任务时为 null。 */
-  private budgetRunner: RunBudgetRunner | null = null;
+  /** 本轮起始时间与等用户回答的累计时间；只用于运行块显示耗时。 */
+  private runStartedAt = 0;
+  private runPausedAt: number | null = null;
+  private runPausedMs = 0;
+  /** 本轮结束原因与用量；没有上限，只做展示和诊断。 */
+  private runStopReason: StopReason | null = null;
+  private runAborted = false;
+  private runFailed = false;
+  private runUsage = { calls: 0, tokens: 0, cacheRead: 0 };
   /** 本轮是由哪条用户消息发起的，结束时把结果写回它。 */
   private runUserId: string | null = null;
   /** 上下文压缩检查点；随会话落盘。 */
@@ -147,6 +163,22 @@ export class AgentSession {
   private contextSnapshot: ContextSnapshot | null = null;
   /** 同一轮里重复调用同一工具时的提示与结果省略；每轮清零。 */
   private repeatGuard: RepeatGuard | null = null;
+  /** 单次模型调用的看门狗状态；只在一次调用期间存在。 */
+  private llmWatch: {
+    startedAt: number;
+    /** 最后一次流式增量（含思考与工具参数）的时间，用来判「还在不在动」。 */
+    lastActivityAt: number;
+    warned: boolean;
+    timedOut: boolean;
+    event: ReturnType<typeof beginLlmCall> | null;
+    timer: ReturnType<typeof setInterval>;
+  } | null = null;
+  /** 收尾守卫每轮最多提醒一次。 */
+  private turnNudged = false;
+  /** 上一条模型响应的结束原因；用来识别「输出被截断」。 */
+  private lastFinishReason: string | null = null;
+  /** 用户点过停止：即使模型刚好结束，也不要再自动催它继续。 */
+  private abortRequested = false;
 
   constructor(emit: (message: BgToUi) => void) {
     this.emit = emit;
@@ -168,7 +200,6 @@ export class AgentSession {
       busy: this.busy,
       sessionId: this.sessionId,
       title: this.title,
-      budget: this.budgetRunner ? this.budgetRunner.snapshot() : null,
       context: this.contextSnapshot,
       tasks: this.tasks,
     };
@@ -237,8 +268,6 @@ export class AgentSession {
     this.contextSnapshot = null;
     this.repeatGuard = null;
     this.resetDebugTrace();
-    this.budgetRunner?.end();
-    this.budgetRunner = null;
     this.runUserId = null;
     this.seq = 0;
     this.streamingId = null;
@@ -372,7 +401,9 @@ export class AgentSession {
     }
 
     this.runUserId = userId;
-    this.startBudget();
+    this.turnNudged = false;
+    this.abortRequested = false;
+    this.startRun();
     this.setBusy(true);
 
     const turn = this.runTurn(promptText, images);
@@ -501,7 +532,8 @@ export class AgentSession {
 
   private async runTurn(text: string, images: ImageAttachment[] = []): Promise<void> {
     try {
-      await this.ensureAgent().prompt(
+      const agent = this.ensureAgent();
+      await agent.prompt(
         text,
         images.map((image) => ({
           type: 'image' as const,
@@ -509,12 +541,16 @@ export class AgentSession {
           mimeType: image.mimeType,
         })),
       );
+      // 模型用一句「我先看看」收尾时催一次；只催一次，且只在没动手时。
+      const nudge = this.maybeNudgeTurn();
+      if (nudge) await agent.prompt(nudge);
     } catch (error) {
       const message = errorMessage(error);
-      this.budgetRunner?.markFailed();
+      this.runFailed = true;
       this.emit({ type: 'error', message });
       this.pushTrace('error', '运行失败', message);
     } finally {
+      this.endLlmWatch();
       clearToolTargets();
       const info = this.finishRun();
       this.finishDebugRun(
@@ -532,47 +568,171 @@ export class AgentSession {
     }
   }
 
-  /** 本轮开始时建一个新的预算：每次用户发送消息都重新计数。 */
-  private startBudget(): void {
-    const config = this.config;
-    if (!config) return;
-    this.budgetRunner?.end();
-    this.repeatGuard = new RepeatGuard({ isReadOnly: isReadOnlyTool });
-    this.budgetRunner = new RunBudgetRunner({
-      preset: config.budgetPreset,
-      contextWindow: resolveContextWindow({
-        modelId: config.modelId,
-        override: config.contextWindow,
-      }),
-      onUpdate: (snapshot) => this.emit({ type: 'budget', snapshot }),
-      onTimeout: () => {
-        this.pushTrace('run', '超出时间预算', '已到本轮时间上限，正在停止');
-        this.recordBudgetEvent('timeout', 'time');
-        this.agent?.abort();
-      },
+  /**
+   * 收尾守卫：本轮一次副作用动作都没有、结论又只是一句进度叙述时，提醒模型继续。
+   * 只提醒一次；用户点过停止就不再催。
+   */
+  private maybeNudgeTurn(): string | null {
+    if (this.turnNudged || this.abortRequested) return null;
+    const answer = this.lastAssistantAnswer();
+    const sideEffectCalls =
+      this.currentDebugRun?.steps.filter((step) => SIDE_EFFECT_TOOLS.has(step.tool)).length ?? 0;
+    const truncated = shouldNudgeTruncated({
+      answer,
+      sideEffectCalls,
+      nudged: false,
+      finishReason: this.lastFinishReason,
     });
-    this.budgetRunner.begin();
+    if (!truncated && !shouldNudgeTurn({ answer, sideEffectCalls, nudged: false })) return null;
+
+    this.turnNudged = true;
+    if (truncated) {
+      this.pushTrace('run', '模型输出被截断，已提醒继续', answer.slice(0, 80));
+      this.addDebugNote('收尾守卫：模型以 length 结束且正文很短，已自动提醒继续一次');
+      return TRUNCATION_NUDGE_PROMPT;
+    }
+    this.pushTrace('run', '只有进度叙述，已提醒继续', answer.slice(0, 80));
+    this.addDebugNote('收尾守卫：本轮没有副作用动作且结论是进度叙述，已自动提醒继续一次');
+    return TURN_NUDGE_PROMPT;
   }
 
-  /** 一轮结束时收口：写回预算结果、通知侧边栏，并清空本轮状态。 */
-  private finishRun(): RunStopInfo | null {
-    const runner = this.budgetRunner;
-    this.budgetRunner = null;
-    if (!runner) return null;
-    runner.end();
-    const info = runner.result();
-    const debugRun = this.currentDebugRun;
-    if (debugRun) {
-      addBudgetEvent(debugRun, { kind: 'end', calls: info.calls, tokens: info.tokens });
-      this.emitDebugTrace();
+  private lastAssistantAnswer(): string {
+    for (let index = this.items.length - 1; index >= 0; index -= 1) {
+      const item = this.items[index];
+      if (item?.kind === 'assistant' && item.status === 'done') return item.text;
     }
+    return '';
+  }
+
+  /** 每次模型请求开始：记一条调用事件，并启动看门狗。 */
+  private startLlmWatch(): void {
+    this.endLlmWatch();
+    const now = Date.now();
+    const event = this.currentDebugRun ? beginLlmCall(this.currentDebugRun, now) : null;
+    this.llmWatch = {
+      startedAt: now,
+      lastActivityAt: now,
+      warned: false,
+      timedOut: false,
+      event,
+      timer: setInterval(() => this.checkLlmWatch(), 5_000),
+    };
+    this.emitDebugTrace();
+  }
+
+  /**
+   * 任何增量都算「还在动」；但「首 token」只在用户看到第一个字时打点，
+   * 否则思考型模型的 TTFT 会被思考阶段污染，没法用来判断响应快慢。
+   */
+  private touchLlmActivity(updateType: string): void {
+    const watch = this.llmWatch;
+    if (!watch) return;
+    watch.lastActivityAt = Date.now();
+    if (updateType !== 'text_delta') return;
+    if (watch.event && watch.event.firstTokenAt === undefined) {
+      markLlmFirstToken(watch.event, watch.lastActivityAt);
+    }
+  }
+
+  private checkLlmWatch(): void {
+    const watch = this.llmWatch;
+    if (!watch) return;
+    const now = Date.now();
+    const verdict = judgeLlmCall({
+      startedAt: watch.startedAt,
+      lastActivityAt: watch.lastActivityAt,
+      now,
+      warned: watch.warned,
+    });
+
+    if (verdict === 'stall') {
+      watch.warned = true;
+      if (watch.event) markLlmStalled(watch.event);
+      const idleSeconds = Math.round((now - watch.lastActivityAt) / 1000);
+      const totalSeconds = Math.round((now - watch.startedAt) / 1000);
+      this.pushTrace(
+        'run',
+        '模型响应较慢',
+        `已 ${idleSeconds} 秒没有新输出，本次调用累计 ${totalSeconds} 秒`,
+      );
+      this.addDebugNote(`单次模型调用 ${idleSeconds} 秒没有新输出，已提示用户`);
+      if (this.streamingId) {
+        this.emit({
+          type: 'assistant_delta',
+          id: this.streamingId,
+          text: `（模型响应较慢：已 ${idleSeconds} 秒没有新输出，仍在生成；可按停止中断。）\n\n`,
+        });
+      }
+      return;
+    }
+
+    if (verdict === 'timeout' || verdict === 'overrun') {
+      watch.warned = true;
+      watch.timedOut = true;
+      this.abortRequested = true;
+      if (watch.event) markLlmStalled(watch.event);
+      const detail =
+        verdict === 'timeout'
+          ? `静默 ${Math.round(LLM_IDLE_TIMEOUT_MS / 1000)} 秒没有任何增量`
+          : `累计 ${Math.round((now - watch.startedAt) / 1000)} 秒仍在生成，超过单次调用上限`;
+      this.pushTrace('error', '单次模型调用中止', `${detail}，已停止等待`);
+      this.addDebugNote(`单次模型调用中止：${detail}`);
+      this.runStopReason ??= 'llm_timeout';
+      this.agent?.abort();
+    }
+  }
+
+  private endLlmWatch(message?: AssistantMessage): void {
+    const watch = this.llmWatch;
+    if (!watch) return;
+    clearInterval(watch.timer);
+    this.llmWatch = null;
+    if (!watch.event) return;
+    finishLlmCall(watch.event, {
+      usage: message?.usage,
+      finishReason: message?.stopReason ?? 'aborted',
+      timedOut: watch.timedOut,
+    });
+    if (message?.stopReason === 'length') {
+      this.pushTrace('error', '模型输出被截断', '达到模型的单次输出上限，回答可能不完整');
+      this.addDebugNote('模型以 length 结束：输出达到上限，可能是提示或任务太大');
+    }
+    this.emitDebugTrace();
+  }
+
+  /** 本轮开始时重置计时与用量：不设上限，只记录这一轮花了多少。 */
+  private startRun(): void {
+    this.repeatGuard = new RepeatGuard({ isReadOnly: isReadOnlyTool });
+    this.runStartedAt = Date.now();
+    this.runPausedAt = null;
+    this.runPausedMs = 0;
+    this.runStopReason = null;
+    this.runAborted = false;
+    this.runFailed = false;
+    this.runUsage = { calls: 0, tokens: 0, cacheRead: 0 };
+    this.lastFinishReason = null;
+  }
+
+  /** 一轮结束时收口：写回耗时与用量，通知侧边栏，并清空本轮状态。 */
+  private finishRun(): RunStopInfo | null {
+    if (!this.runUserId) return null;
+    const end = Date.now();
+    const paused = this.runPausedAt === null ? 0 : Math.max(0, end - this.runPausedAt);
+    const elapsedMs = Math.max(0, end - this.runStartedAt - this.runPausedMs - paused);
+    const reason: StopReason =
+      this.runStopReason ?? (this.runAborted ? 'aborted' : this.runFailed ? 'error' : 'completed');
+    const info: RunStopInfo = {
+      reason,
+      calls: this.runUsage.calls,
+      tokens: this.runUsage.tokens,
+      cacheRead: this.runUsage.cacheRead,
+      elapsedMs,
+    };
     const userId = this.runUserId;
     this.runUserId = null;
-    if (userId) {
-      const item = this.findItem(userId);
-      if (item?.kind === 'user') item.run = info;
-      this.emit({ type: 'run_end', userId, info });
-    }
+    const item = this.findItem(userId);
+    if (item?.kind === 'user') item.run = info;
+    this.emit({ type: 'run_end', userId, info });
     return info;
   }
 
@@ -592,18 +752,20 @@ export class AgentSession {
    * 必须等 running 结束再清空或切会话，否则旧轮的补发事件会漏进下一个会话。
    */
   private async stopRunningTurn(status: 'dismissed' | 'cancelled'): Promise<void> {
+    this.abortRequested = true;
     if (status === 'dismissed') this.bridge.dismissAll();
     else this.bridge.cancelAll();
     // 从这里停掉的一轮同样是「用户中止」，不能因为走的是切换会话路径就记成 completed。
-    this.budgetRunner?.markAborted();
+    this.runAborted = true;
     this.agent?.abort();
     await this.running;
   }
 
   abort(): void {
+    this.abortRequested = true;
     clearToolTargets();
     this.bridge.cancelAll();
-    this.budgetRunner?.markAborted();
+    this.runAborted = true;
     this.agent?.abort();
     this.pushTrace('run', '已请求停止');
     this.finishDebugRun('stopped');
@@ -713,8 +875,6 @@ export class AgentSession {
         : createDebugTrace()
       : null;
     this.currentDebugRun = null;
-    this.budgetRunner?.end();
-    this.budgetRunner = null;
     this.runUserId = null;
     this.streamingId = null;
     this.setBusy(false);
@@ -767,7 +927,6 @@ export class AgentSession {
   private beginDebugRun(prompt: string): void {
     if (!this.debugTrace) return;
     const config = this.config;
-    const limits = resolveBudgetLimits(config?.budgetPreset);
     const run = beginRun(this.debugTrace, {
       id: `run-${crypto.randomUUID()}`,
       prompt,
@@ -780,20 +939,6 @@ export class AgentSession {
           }
         : null,
       toolset: availableTools(config?.supportsImages === true).map((tool) => tool.name),
-      ...(config
-        ? {
-            budget: {
-              preset: isBudgetPreset(config.budgetPreset)
-                ? config.budgetPreset
-                : DEFAULT_BUDGET_PRESET,
-              ...limits,
-              contextWindow: resolveContextWindow({
-                modelId: config.modelId,
-                override: config.contextWindow,
-              }),
-            },
-          }
-        : {}),
     });
     this.currentDebugRun = run;
     this.emitDebugTrace();
@@ -802,17 +947,9 @@ export class AgentSession {
   private finishDebugRun(status: 'done' | 'error' | 'stopped', info?: RunStopInfo | null): void {
     const run = this.currentDebugRun;
     if (!run) return;
-    if (info) {
-      run.stopReason = info.reason;
-      if (info.detail) run.stopDetail = info.detail;
-    }
+    if (info) run.stopReason = info.reason;
     if (run.status === 'running') {
-      finishRun(
-        run,
-        status,
-        Date.now(),
-        info ? { reason: info.reason, ...(info.detail ? { detail: info.detail } : {}) } : undefined,
-      );
+      finishRun(run, status, Date.now(), info ? { reason: info.reason } : undefined);
     }
     this.emitDebugTrace();
   }
@@ -838,7 +975,7 @@ export class AgentSession {
     if (outcome.stuck) {
       // 连续多次读到逐字相同的内容：继续跑只是重复烧 token，直接收轮。
       // 先写 stopReason 再 abort，abort 的回调才不会把原因覆盖成 aborted。
-      this.budgetRunner?.markStuck();
+      this.runStopReason ??= 'stuck';
       this.pushTrace('run', '连续没有新进展，已停止', `${tool} · 第 ${outcome.repeat} 次相同结果`);
       this.agent?.abort();
       return outcome.blocks;
@@ -854,23 +991,6 @@ export class AgentSession {
       `${tool} · 第 ${outcome.repeat} 次相同调用（首次在第 ${outcome.firstStep} 步）`,
     );
     return outcome.blocks;
-  }
-
-  /**
-   * 预算事件写进诊断包：复盘时能看到「什么时候提示收尾、什么时候被拦」，
-   * 不用再从 token 曲线反推。只在 debug 模式存在诊断包时记录。
-   */
-  private recordBudgetEvent(kind: 'soft' | 'blocked' | 'timeout', detail?: BudgetStopDetail): void {
-    const run = this.currentDebugRun;
-    const budget = this.budgetRunner?.current;
-    if (!run || !budget) return;
-    addBudgetEvent(run, {
-      kind,
-      calls: budget.calls,
-      tokens: budget.tokens,
-      ...(detail ? { detail } : {}),
-    });
-    this.emitDebugTrace();
   }
 
   private emitDebugTrace(): void {
@@ -942,12 +1062,6 @@ export class AgentSession {
         if (!ALLOWED_TOOL_NAMES.has(toolCall.name)) {
           return { block: true, reason: `工具 ${toolCall.name} 当前未开放。` };
         }
-        const budgetBlock = this.budgetRunner?.guardCall();
-        if (budgetBlock) {
-          this.pushTrace('run', '预算用尽，已拦截工具调用', budgetBlock.text);
-          this.recordBudgetEvent('blocked', budgetBlock.detail);
-          return { block: true, reason: budgetBlock.text, terminate: budgetBlock.terminate };
-        }
         return evaluateToolGate(
           {
             toolName: toolCall.name,
@@ -964,30 +1078,13 @@ export class AgentSession {
         this.notifyVfsIfChanged(context.toolCall.name);
         this.syncTasksIfChanged(context.toolCall.name);
         const repeated = this.applyRepeatGuard(context.toolCall.name, context.args, context.result);
-        const note = this.budgetRunner?.takeSoftNote();
-        if (note) {
-          this.pushTrace('run', '预算即将用尽，提示收尾', note);
-          this.recordBudgetEvent('soft');
-        }
-        if (!repeated && !note) return undefined;
-        const content = [
-          ...(repeated ?? context.result.content ?? []),
-          ...(note ? [{ type: 'text' as const, text: note }] : []),
-        ];
+        if (!repeated) return undefined;
         return {
-          content,
+          content: repeated,
           ...(context.result.structuredContent !== undefined
             ? { structuredContent: context.result.structuredContent }
             : {}),
         };
-      },
-      finishTurn: () => {
-        if (!this.budgetRunner?.shouldEndTurn()) return undefined;
-        const budget = this.budgetRunner.current;
-        const seconds = Math.round(budget.maxMs / 1000);
-        this.pushTrace('run', '达到时间上限', `本轮最长 ${seconds} 秒`);
-        this.addDebugNote(`达到时间上限（${seconds} 秒）`);
-        return { action: 'end' };
       },
     });
 
@@ -1016,10 +1113,6 @@ export class AgentSession {
           modelId: this.config?.modelId ?? '',
           override: this.config?.contextWindow,
         }),
-      getBudgetLeft: () => {
-        const budget = this.budgetRunner?.current;
-        return budget ? Math.max(0, budget.maxTokens - budget.tokens) : 0;
-      },
       getPendingToolCalls: () => this.agent?.state.pendingToolCalls.size ?? 0,
       getTools: () => this.toolEstimate,
       getPage: () => this.currentPage(),
@@ -1033,12 +1126,10 @@ export class AgentSession {
         addContextEvent(this.currentDebugRun, event);
         this.emitDebugTrace();
       },
-      recordUsage: (tokens) => this.budgetRunner?.recordAuxUsage(tokens),
-      noteContextTokens: (tokens) => this.budgetRunner?.setContextInputTokens(tokens),
       archiveCovered: (text) => this.archiveCovered(text),
       onExhausted: () => {
         this.pushTrace('run', '上下文无法继续压缩，停止本轮');
-        this.budgetRunner?.markAborted();
+        this.runAborted = true;
         this.agent?.abort();
       },
     });
@@ -1065,11 +1156,14 @@ export class AgentSession {
         this.streamingId = id;
         this.items.push({ kind: 'assistant', id, text: '', status: 'streaming' });
         this.emit({ type: 'assistant_start', id });
+        this.startLlmWatch();
         return;
       }
       case 'message_update': {
         if (!this.streamingId) return;
         const update = event.assistantMessageEvent;
+        // 思考与工具参数的增量同样说明流还活着，只是不显示给用户，不能因此判超时。
+        this.touchLlmActivity(update.type);
         if (update.type !== 'text_delta') return;
         const item = this.findItem(this.streamingId);
         if (item?.kind === 'assistant') {
@@ -1098,8 +1192,26 @@ export class AgentSession {
           item.error = error;
         }
         this.emit({ type: 'assistant_end', id, text, error });
-        this.budgetRunner?.recordUsage(message.usage);
-        if (failed) this.budgetRunner?.markFailed();
+        this.endLlmWatch(message);
+        this.lastFinishReason = message.stopReason ?? null;
+        const usage = message.usage;
+        this.runUsage.calls += 1;
+        this.runUsage.tokens +=
+          usage.totalTokens ||
+          (usage.input ?? 0) +
+            (usage.output ?? 0) +
+            (usage.cacheRead ?? 0) +
+            (usage.cacheWrite ?? 0);
+        this.runUsage.cacheRead += usage.cacheRead ?? 0;
+        if (this.runUserId) {
+          this.emit({
+            type: 'run_progress',
+            userId: this.runUserId,
+            calls: this.runUsage.calls,
+            tokens: this.runUsage.tokens,
+          });
+        }
+        if (failed) this.runFailed = true;
         if (this.currentDebugRun) {
           addRunUsage(this.currentDebugRun, message.usage);
           if (text.trim()) setRunAnswer(this.currentDebugRun, text);
@@ -1211,7 +1323,7 @@ export class AgentSession {
         ? { ...base, mode: 'ask', questions: request.questions }
         : { ...base, mode: 'permission', reason: request.reason, grantOrigin: request.grantOrigin };
 
-    this.budgetRunner?.pause();
+    if (this.runPausedAt === null) this.runPausedAt = Date.now();
     this.items.push(item);
     if (request.kind === 'permission' && this.currentDebugRun) {
       beginStep(this.currentDebugRun, {
@@ -1235,7 +1347,10 @@ export class AgentSession {
   ): void {
     const item = this.findItem(id);
     if (item?.kind !== 'interaction') return;
-    this.budgetRunner?.resume();
+    if (this.runPausedAt !== null) {
+      this.runPausedMs += Date.now() - this.runPausedAt;
+      this.runPausedAt = null;
+    }
     item.status = status;
     if (values) item.answers = values;
     if (this.currentDebugRun) {

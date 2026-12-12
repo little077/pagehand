@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { isBudgetPreset, normalizeContextWindow } from '@/lib/agent/budget';
+import { normalizeContextWindow, normalizeMaxOutputTokens } from '@/lib/config/model-capabilities';
 import type { ProviderConfig } from '@/lib/ipc/protocol';
 
 export const CONFIG_STORAGE_KEY = 'pagehand.provider.v1';
@@ -14,7 +14,7 @@ function isProviderConfig(value: unknown): value is ProviderConfig {
     typeof record.apiKey === 'string' &&
     (record.supportsImages === undefined || typeof record.supportsImages === 'boolean') &&
     (record.contextWindow === undefined || typeof record.contextWindow === 'number') &&
-    (record.budgetPreset === undefined || typeof record.budgetPreset === 'string')
+    (record.maxOutputTokens === undefined || typeof record.maxOutputTokens === 'number')
   );
 }
 
@@ -26,6 +26,7 @@ export async function loadConfig(): Promise<ProviderConfig | null> {
 
 export async function saveConfig(config: ProviderConfig): Promise<ProviderConfig> {
   const contextWindow = normalizeContextWindow(config.contextWindow);
+  const maxOutputTokens = normalizeMaxOutputTokens(config.maxOutputTokens);
   const normalized: ProviderConfig = {
     presetId: config.presetId,
     baseUrl: config.baseUrl.trim().replace(/\/+$/, ''),
@@ -33,7 +34,7 @@ export async function saveConfig(config: ProviderConfig): Promise<ProviderConfig
     apiKey: config.apiKey.trim(),
     supportsImages: config.supportsImages === true,
     ...(contextWindow !== null ? { contextWindow } : {}),
-    ...(isBudgetPreset(config.budgetPreset) ? { budgetPreset: config.budgetPreset } : {}),
+    ...(maxOutputTokens !== null ? { maxOutputTokens } : {}),
   };
   await browser.storage.local.set({ [CONFIG_STORAGE_KEY]: normalized });
   return normalized;

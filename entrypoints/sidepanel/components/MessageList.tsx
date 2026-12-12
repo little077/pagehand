@@ -1,6 +1,5 @@
 import { FileText } from 'lucide-react';
 import { type RefObject, useMemo } from 'react';
-import type { BudgetSnapshot } from '@/lib/agent/budget';
 import type { ChatItem } from '@/lib/ipc/protocol';
 import { openVfsPage } from '../lib/open-vfs';
 import { groupConversation, type UserItem } from '../lib/runs';
@@ -12,7 +11,7 @@ interface MessageListProps {
   items: ChatItem[];
   busy: boolean;
   contentRef: RefObject<HTMLDivElement | null>;
-  budget?: BudgetSnapshot | null;
+  progress?: { userId: string; calls: number; tokens: number } | null;
   /** 当前会话文件清单与 id，用来把回答里提到的文件渲染成可点链接。 */
   files?: readonly { path: string }[];
   sessionId?: string | null;
@@ -67,19 +66,11 @@ export function MessageList({
   items,
   busy,
   contentRef,
-  budget,
+  progress,
   files,
   sessionId,
 }: MessageListProps) {
   const blocks = useMemo(() => groupConversation(items, { busy }), [items, busy]);
-  const lastRunId = useMemo(() => {
-    for (let index = blocks.length - 1; index >= 0; index -= 1) {
-      const block = blocks[index];
-      if (block?.kind === 'run') return block.run.id;
-    }
-    return null;
-  }, [blocks]);
-
   return (
     <div ref={contentRef} className="space-y-4 px-3.5 py-3.5 pb-6">
       {blocks.map((block) => {
@@ -91,13 +82,12 @@ export function MessageList({
         }
 
         const { run } = block;
-        const liveBudget = run.id === lastRunId ? budget : null;
-
+        const liveProgress = run.userId === progress?.userId ? progress : null;
         // 没有工具调用的纯问答不套运行块，保持简单对话的阅读节奏。
         if (run.tools.length === 0) {
           const waiting = run.status === 'running' && !run.answer && run.notes.length === 0;
           if (waiting) {
-            return <AgentRun key={run.id} run={run} budget={liveBudget} />;
+            return <AgentRun key={run.id} run={run} progress={liveProgress} />;
           }
           return (
             <div key={run.id} className="space-y-3.5">
@@ -113,7 +103,7 @@ export function MessageList({
 
         return (
           <div key={run.id} className="space-y-3.5">
-            <AgentRun run={run} budget={liveBudget} />
+            <AgentRun run={run} progress={liveProgress} />
             {run.answer && (
               <AssistantBubble item={run.answer} files={files} sessionId={sessionId} />
             )}

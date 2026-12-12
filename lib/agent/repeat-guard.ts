@@ -57,7 +57,8 @@ export interface RepeatOutcome {
 interface Entry {
   count: number;
   firstStep: number;
-  text: string;
+  /** 文本 + 图片一起算指纹：截图的文字是固定元数据，只有像素能说明画面变没变。 */
+  signature: string;
 }
 
 function stableKey(value: unknown): string {
@@ -83,6 +84,25 @@ function textOf(blocks: readonly ToolBlock[]): string {
     .filter((block): block is TextContent => block.type === 'text')
     .map((block) => block.text)
     .join('\n');
+}
+
+/** FNV-1a：只为判断两次图片是否同一张，不做安全用途。 */
+function hashString(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16);
+}
+
+/** 截图正文是固定元数据，必须把图片本身算进去，否则每次截图都被当成同一结果。 */
+function signatureOf(blocks: readonly ToolBlock[]): string {
+  const text = textOf(blocks);
+  const images = blocks
+    .filter((block): block is ImageContent => block.type === 'image')
+    .map((block) => `${block.mimeType}:${block.data.length}:${hashString(block.data)}`);
+  return images.length > 0 ? `${text}\u0000${images.join(',')}` : text;
 }
 
 function dedupeNotice(input: {
@@ -140,10 +160,11 @@ export class RepeatGuard {
     const repeat = (previous?.count ?? 0) + 1;
     const firstStep = previous?.firstStep ?? step;
     const text = textOf(input.blocks);
+    const signature = signatureOf(input.blocks);
     const readOnly = this.options.isReadOnly(input.tool);
     const dedupeMinChars = this.options.dedupeMinChars ?? DEFAULT_DEDUPE_MIN_CHARS;
     const noticeAt = this.options.noticeAt ?? DEFAULT_NOTICE_AT;
-    const identical = previous !== undefined && previous.text === text;
+    const identical = previous !== undefined && previous.signature === signature;
 
     let blocks: ToolBlock[] = input.blocks;
     let action: RepeatOutcome['action'] = 'none';
@@ -180,7 +201,7 @@ export class RepeatGuard {
     }
 
     this.calls.delete(key);
-    this.calls.set(key, { count: repeat, firstStep, text });
+    this.calls.set(key, { count: repeat, firstStep, signature });
     this.evict();
     return { blocks, action, stuck, repeat, firstStep, chars: text.length };
   }

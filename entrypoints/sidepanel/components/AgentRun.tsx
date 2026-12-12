@@ -1,7 +1,7 @@
 import { AlertTriangle, Ban, CheckCircle2, ChevronDown, ExternalLink, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { type BudgetSnapshot, formatTokenCount } from '@/lib/agent/budget';
+import { formatTokenCount } from '@/lib/agent/run-stop';
 import { cn } from '@/lib/utils';
 import { parseVfsUri } from '@/lib/vfs/paths';
 import { openVfsPage } from '../lib/open-vfs';
@@ -17,11 +17,41 @@ function pretty(value: unknown): string {
   }
 }
 
+function RunMeter({
+  run,
+  progress,
+  now,
+}: {
+  run: RunView;
+  progress?: { calls: number; tokens: number } | null;
+  now: number;
+}) {
+  const elapsedMs = run.startedAt === null ? 0 : Math.max(0, now - run.startedAt);
+  return (
+    <div className="pb-1 pl-[20px] pr-1">
+      <div
+        className="relative h-1 overflow-hidden rounded-full bg-line"
+        role="progressbar"
+        aria-label="正在执行"
+      >
+        <div className="ph-run-sweep absolute inset-y-0 left-0 w-1/4 rounded-full bg-brand/70" />
+      </div>
+      <div className="mt-1 flex items-center gap-1 text-[8.5px] tabular-nums text-ink-faint">
+        <span>{run.stepCount} 步</span>
+        {progress && progress.tokens > 0 ? (
+          <span>· {formatTokenCount(progress.tokens)} token</span>
+        ) : null}
+        <span>· {formatElapsed(elapsedMs)}</span>
+      </div>
+    </div>
+  );
+}
+
 function StatusMark({ run }: { run: RunView }) {
   if (run.status === 'running') {
     return <Loader2 size={13} className="flex-shrink-0 animate-spin text-brand" />;
   }
-  if (run.stopReason === 'budget_exceeded' || run.stopReason === 'stuck') {
+  if (run.stopReason === 'stuck' || run.stopReason === 'llm_timeout') {
     return <AlertTriangle size={13} className="flex-shrink-0 text-warning" />;
   }
   if (run.status === 'error') {
@@ -31,55 +61,6 @@ function StatusMark({ run }: { run: RunView }) {
     return <Ban size={13} className="flex-shrink-0 text-ink-faint" />;
   }
   return <CheckCircle2 size={13} className="flex-shrink-0 text-success" />;
-}
-
-function BudgetBar({ budget, now }: { budget: BudgetSnapshot; now: number }) {
-  // 快照只在工具调用/模型返回时更新；两次之间用本地时钟补足，秒表才不会停。
-  const [anchor, setAnchor] = useState(() => ({ at: Date.now(), elapsedMs: budget.elapsedMs }));
-  useEffect(() => {
-    setAnchor({ at: Date.now(), elapsedMs: budget.elapsedMs });
-  }, [budget]);
-  const elapsedMs = anchor.elapsedMs + Math.max(0, now - anchor.at);
-  const ratio = Math.min(
-    1,
-    Math.max(
-      budget.calls / budget.maxCalls,
-      budget.tokens / budget.maxTokens,
-      elapsedMs / budget.maxMs,
-      budget.contextRatio,
-    ),
-  );
-  const tight = ratio >= 0.8 || budget.soft;
-  return (
-    <div className="pb-1.5 pl-[20px] pr-1">
-      <div
-        className="h-1 overflow-hidden rounded-full bg-line"
-        role="progressbar"
-        aria-label="本轮预算用量"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(ratio * 100)}
-      >
-        <div
-          className={cn(
-            'h-full rounded-full transition-[width]',
-            tight ? 'bg-warning' : 'bg-brand',
-          )}
-          style={{ width: `${Math.max(2, Math.round(ratio * 100))}%` }}
-        />
-      </div>
-      <div
-        className={cn('mt-1 text-[8.5px] tabular-nums', tight ? 'text-warning' : 'text-ink-faint')}
-      >
-        {budget.calls}/{budget.maxCalls} 步 · {formatTokenCount(budget.tokens)}/
-        {formatTokenCount(budget.maxTokens)} token
-        {budget.cacheRead > 0 ? `（缓存 ${formatTokenCount(budget.cacheRead)}）` : ''} ·{' '}
-        {formatElapsed(elapsedMs)}
-        {budget.contextRatio >= 0.8 ? ` · 窗口 ${Math.round(budget.contextRatio * 100)}%` : ''}
-        {tight ? ' · 正在收尾' : ''}
-      </div>
-    </div>
-  );
 }
 
 function StepRow({
@@ -201,7 +182,13 @@ function StepRow({
   );
 }
 
-export function AgentRun({ run, budget }: { run: RunView; budget?: BudgetSnapshot | null }) {
+export function AgentRun({
+  run,
+  progress,
+}: {
+  run: RunView;
+  progress?: { calls: number; tokens: number } | null;
+}) {
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [expandedToolId, setExpandedToolId] = useState<string | null>(null);
@@ -256,7 +243,9 @@ export function AgentRun({ run, budget }: { run: RunView; budget?: BudgetSnapsho
         />
       </Button>
 
-      {run.status === 'running' && budget ? <BudgetBar budget={budget} now={now} /> : null}
+      {run.status === 'running' && run.startedAt !== null ? (
+        <RunMeter run={run} progress={progress} now={now} />
+      ) : null}
 
       {open && (
         <div id={bodyId} className="pt-1">

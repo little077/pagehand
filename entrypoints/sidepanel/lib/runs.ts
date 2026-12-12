@@ -1,5 +1,4 @@
-import type { BudgetStopDetail, RunStopInfo, StopReason } from '@/lib/agent/budget';
-import { formatTokenCount } from '@/lib/agent/budget';
+import { formatTokenCount, type RunStopInfo, type StopReason } from '@/lib/agent/run-stop';
 import type { ChatItem, ContextDividerItem, InteractionItem } from '@/lib/ipc/protocol';
 
 export type DividerItem = ContextDividerItem;
@@ -25,7 +24,6 @@ export interface RunView {
   elapsedMs: number;
   /** 由运行时写入的终止原因；旧会话没有这个字段。 */
   stopReason: StopReason | null;
-  stopDetail: BudgetStopDetail | null;
   tokens: number | null;
 }
 
@@ -52,6 +50,7 @@ export const TOOL_LABELS: Record<string, string> = {
   write_file: '写入会话文件',
   delete_file: '删除会话文件',
   fetch_url: '抓取网页文件',
+  execute_js: '执行页面脚本',
   ask_user: '向你提问',
 };
 
@@ -124,7 +123,7 @@ function buildRun(
     status = 'done';
   }
 
-  // 运行时的终止原因优先于从消息形态反推的状态：预算耗尽和中途卡住都不算完成。
+  // 运行时的终止原因优先于从消息形态反推的状态：中途卡住和模型超时都不算完成。
   if (options.stop) {
     if (options.stop.reason === 'completed') {
       status = hasAnswerError || (hasToolError && !hasAnswer) ? 'error' : 'done';
@@ -162,7 +161,6 @@ function buildRun(
     endedAt: status === 'running' ? null : endedAt,
     elapsedMs,
     stopReason: options.stop?.reason ?? null,
-    stopDetail: options.stop?.detail ?? null,
     tokens: options.stop?.tokens ?? null,
   };
 }
@@ -268,14 +266,15 @@ export function describeRun(run: RunView, elapsedMs = run.elapsedMs): string {
   if (run.stopReason === 'aborted') {
     return run.stepCount > 0 ? `你已停止 · 已完成 ${run.stepCount} 步` : '你已停止';
   }
-  if (run.stopReason === 'budget_exceeded') {
-    const reason = budgetStopLabel(run.stopDetail);
-    return run.stepCount > 0 ? `${reason} · 停在第 ${run.stepCount} 步` : reason;
-  }
   if (run.stopReason === 'stuck') {
     return run.stepCount > 0
       ? `连续没有进展，已停在第 ${run.stepCount} 步`
       : '连续没有进展，已停下';
+  }
+  if (run.stopReason === 'llm_timeout') {
+    return run.stepCount > 0
+      ? `模型响应超时，已停在第 ${run.stepCount} 步`
+      : '模型响应超时，已停止等待';
   }
   if (run.status === 'stopped') {
     return run.stepCount > 0 ? `工具执行已停止 · ${run.stepCount} 个` : '已停止';
@@ -298,19 +297,4 @@ export function describeRun(run: RunView, elapsedMs = run.elapsedMs): string {
   if (run.tokens !== null && run.tokens > 0) parts.push(`${formatTokenCount(run.tokens)} token`);
   if (elapsedMs >= 1000) parts.push(formatElapsed(elapsedMs));
   return parts.join(' · ');
-}
-
-function budgetStopLabel(detail: BudgetStopDetail | null): string {
-  switch (detail) {
-    case 'calls':
-      return '工具调用已达上限';
-    case 'tokens':
-      return 'token 预算已用尽';
-    case 'time':
-      return '超过时间上限';
-    case 'context':
-      return '上下文接近窗口上限';
-    default:
-      return '预算用尽';
-  }
 }

@@ -5,7 +5,7 @@ import {
   formatDuration,
   formatElapsed,
 } from '@/entrypoints/sidepanel/lib/runs';
-import type { RunStopInfo } from '@/lib/agent/budget';
+import type { RunStopInfo } from '@/lib/agent/run-stop';
 import type { ChatItem } from '@/lib/ipc/protocol';
 import { assistant, runOf, tool, user } from './fixtures';
 
@@ -71,25 +71,24 @@ describe('运行块头部文案', () => {
     expect(describeRun(run)).toBe('已执行 1 个工具 · 2 秒');
   });
 
-  it('预算耗尽时说明停在哪一步，而不是显示为完成', () => {
+  it('模型调用超时时说明停在哪一步，而不是显示为完成', () => {
     const run = runOf([
       userWithRun({
-        reason: 'budget_exceeded',
-        detail: 'calls',
-        calls: 40,
-        tokens: 800_000,
+        reason: 'llm_timeout',
+        calls: 3,
+        tokens: 8_000,
         cacheRead: 0,
-        elapsedMs: 180_000,
+        elapsedMs: 120_000,
       }),
       tool('inspect', 'ok'),
     ]);
 
     expect(run.status).toBe('stopped');
-    expect(run.stopReason).toBe('budget_exceeded');
-    expect(describeRun(run)).toBe('工具调用已达上限 · 停在第 1 步');
+    expect(run.stopReason).toBe('llm_timeout');
+    expect(describeRun(run)).toBe('模型响应超时，已停在第 1 步');
   });
 
-  it('用户主动停止和预算停止用不同文案', () => {
+  it('用户主动停止单独一种文案', () => {
     const run = runOf([
       userWithRun({
         reason: 'aborted',

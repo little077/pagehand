@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useState } from 'react';
-import { formatTokenCount } from '@/lib/agent/budget';
+import { formatTokenCount } from '@/lib/agent/run-stop';
 import type { ContextDividerItem } from '@/lib/ipc/protocol';
 import { cn } from '@/lib/utils';
 

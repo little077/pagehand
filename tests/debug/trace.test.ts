@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addBudgetEvent,
   addRunUsage,
   beginRun,
   beginStep,
@@ -136,108 +135,20 @@ describe('debug trace 纯函数', () => {
     expect(run.flags.blocked).toBe(true);
   });
 
-  it('诊断包记录这一轮的预算与停止原因', () => {
+  it('诊断包记录停止原因，并在摘要里写明', () => {
     const trace = createDebugTrace();
     const run = beginRun(trace, {
-      id: 'run-budget',
+      id: 'run-stop',
       prompt: '滚到评论区底部',
       model: null,
       toolset: ['collect'],
-      budget: {
-        preset: 'fast',
-        maxCalls: 20,
-        maxTokens: 300_000,
-        maxMs: 90_000,
-        contextWindow: 32_000,
-      },
     });
-    finishRun(run, 'stopped', 2_000, { reason: 'budget_exceeded', detail: 'calls' });
+    finishRun(run, 'stopped', 2_000, { reason: 'stuck' });
 
-    expect(run.budget).toMatchObject({ preset: 'fast', maxCalls: 20 });
-    expect(run.stopReason).toBe('budget_exceeded');
-    expect(run.stopDetail).toBe('calls');
-
-    const summary = traceSummaryMarkdown(trace);
-    expect(summary).toContain('预算：fast · 20 步 / 300000 token / 90 秒 · 窗口 32000');
-    expect(summary).toContain('停止原因：budget_exceeded（calls）');
+    expect(run.stopReason).toBe('stuck');
+    expect(traceSummaryMarkdown(trace)).toContain('停止原因：stuck');
   });
 });
-
-describe('预算事件', () => {
-  function traceAt(startAt: number) {
-    const trace = createDebugTrace();
-    const run = beginRun(trace, {
-      id: 'run-1',
-      prompt: '把评论区的评论统计一下，要到底',
-      model: null,
-      toolset: ['collect', 'interact'],
-      at: startAt,
-    });
-    return { trace, run };
-  }
-
-  it('按发生顺序追加，并记下当时的调用数和 token', () => {
-    const { run } = traceAt(10_000);
-    addBudgetEvent(run, { kind: 'soft', calls: 26, tokens: 640_000, at: 20_000 });
-    addBudgetEvent(run, {
-      kind: 'blocked',
-      calls: 32,
-      tokens: 790_000,
-      detail: 'tokens',
-      at: 22_000,
-    });
-
-    expect(run.budgetEvents).toEqual([
-      { at: 20_000, kind: 'soft', calls: 26, tokens: 640_000 },
-      { at: 22_000, kind: 'blocked', calls: 32, tokens: 790_000, detail: 'tokens' },
-    ]);
-    expect(run.softWarned).toBe(true);
-  });
-
-  it('end 只写一次，中止路径和 finally 各写一遍也不会重复', () => {
-    const { run } = traceAt(10_000);
-    addBudgetEvent(run, { kind: 'end', calls: 10, tokens: 200_000, at: 20_000 });
-    addBudgetEvent(run, { kind: 'end', calls: 10, tokens: 200_000, at: 21_000 });
-
-    expect(run.budgetEvents).toHaveLength(1);
-  });
-
-  it('没触发软着陆时不标记 softWarned', () => {
-    const { run } = traceAt(10_000);
-    addBudgetEvent(run, { kind: 'blocked', calls: 32, tokens: 790_000, detail: 'calls' });
-
-    expect(run.softWarned).toBeUndefined();
-  });
-
-  it('summary.md 输出软着陆状态和事件表', () => {
-    const { trace, run } = traceAt(10_000);
-    addBudgetEvent(run, { kind: 'soft', calls: 26, tokens: 640_000, at: 22_000 });
-    addBudgetEvent(run, { kind: 'end', calls: 32, tokens: 800_500, at: 40_000 });
-
-    const summary = traceSummaryMarkdown(trace);
-    expect(summary).toContain('软着陆：已提示（+12.0s）');
-    expect(summary).toContain('### 预算事件');
-    expect(summary).toContain('| +12.0s | 提示收尾 | 26 | 640000 | — |');
-    expect(summary).toContain('| +30.0s | 本轮结束 | 32 | 800500 | — |');
-  });
-
-  it('没触发软着陆时明确写「未提示」', () => {
-    const { trace, run } = traceAt(10_000);
-    addBudgetEvent(run, { kind: 'end', calls: 5, tokens: 90_000, at: 20_000 });
-
-    expect(traceSummaryMarkdown(trace)).toContain('软着陆：未提示');
-  });
-
-  it('没有预算事件的旧诊断包不输出这一节', () => {
-    const { trace, run } = traceAt(10_000);
-
-    expect(run.budgetEvents).toBeUndefined();
-    const summary = traceSummaryMarkdown(trace);
-    expect(summary).not.toContain('### 预算事件');
-    expect(summary).not.toContain('软着陆');
-  });
-});
-
 describe('isDebugTrace', () => {
   it('接受自己写出的 trace，拒绝空值和坏形状', () => {
     expect(isDebugTrace(createDebugTrace())).toBe(true);

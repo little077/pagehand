@@ -25,14 +25,13 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
-  BUDGET_PRESET_OPTIONS,
-  type BudgetPreset,
-  DEFAULT_BUDGET_PRESET,
-  isBudgetPreset,
   MAX_CONTEXT_WINDOW,
+  MAX_MAX_OUTPUT,
   MIN_CONTEXT_WINDOW,
-} from '@/lib/agent/budget';
-import { resolveContextWindow } from '@/lib/config/model-capabilities';
+  MIN_MAX_OUTPUT,
+  resolveContextWindow,
+  resolveMaxOutputTokens,
+} from '@/lib/config/model-capabilities';
 import {
   DEFAULT_PROVIDER_PRESET,
   findPreset,
@@ -79,7 +78,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
   const [apiKey, setApiKey] = useState('');
   const [supportsImages, setSupportsImages] = useState(false);
   const [contextWindow, setContextWindow] = useState('');
-  const [budgetPreset, setBudgetPreset] = useState<BudgetPreset>(DEFAULT_BUDGET_PRESET);
+  const [maxOutputTokens, setMaxOutputTokens] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [models, setModels] = useState<string[]>([]);
@@ -94,9 +93,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
     setApiKey(config?.apiKey ?? '');
     setSupportsImages(config?.supportsImages === true);
     setContextWindow(config?.contextWindow ? String(config.contextWindow) : '');
-    setBudgetPreset(
-      isBudgetPreset(config?.budgetPreset) ? config.budgetPreset : DEFAULT_BUDGET_PRESET,
-    );
+    setMaxOutputTokens(config?.maxOutputTokens ? String(config.maxOutputTokens) : '');
     setShowKey(false);
     setError(null);
     setModels([]);
@@ -164,7 +161,22 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
         contextWindowValue > MAX_CONTEXT_WINDOW)
     ) {
       setError(
-        `上下文窗口要填 ${MIN_CONTEXT_WINDOW.toLocaleString('en-US')}～${MAX_CONTEXT_WINDOW.toLocaleString(
+        `上下文窗口要在 ${MIN_CONTEXT_WINDOW.toLocaleString('en-US')}–${MAX_CONTEXT_WINDOW.toLocaleString(
+          'en-US',
+        )} 之间的数字；不确定就留空，由 Pagehand 按模型名判断。`,
+      );
+      return;
+    }
+    const outputDigits = Number(maxOutputTokens.replace(/[,_\s]/g, ''));
+    const maxOutputValue = maxOutputTokens.trim() ? outputDigits : undefined;
+    if (
+      maxOutputValue !== undefined &&
+      (!Number.isFinite(maxOutputValue) ||
+        maxOutputValue < MIN_MAX_OUTPUT ||
+        maxOutputValue > MAX_MAX_OUTPUT)
+    ) {
+      setError(
+        `最大输出要在 ${MIN_MAX_OUTPUT.toLocaleString('en-US')}–${MAX_MAX_OUTPUT.toLocaleString(
           'en-US',
         )} 之间的数字；不确定就留空，由 Pagehand 按模型名判断。`,
       );
@@ -179,7 +191,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
       ...(contextWindowValue !== undefined
         ? { contextWindow: Math.round(contextWindowValue) }
         : {}),
-      budgetPreset,
+      ...(maxOutputValue !== undefined ? { maxOutputTokens: Math.round(maxOutputValue) } : {}),
     });
   }
 
@@ -187,6 +199,10 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
   const effectiveWindow = resolveContextWindow({
     modelId,
     override: contextWindow.trim() ? windowDigits : undefined,
+  });
+  const effectiveMaxOutput = resolveMaxOutputTokens({
+    modelId,
+    override: maxOutputTokens.trim() ? Number(maxOutputTokens.replace(/[,_\s]/g, '')) : undefined,
   });
 
   return (
@@ -362,44 +378,36 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
           />
           <p className="mt-1.5 text-[9px] leading-relaxed text-ink-faint">
             模型单次请求最多能装多少 token，不是本轮的累计用量；128K 一般指
-            131,072。它只决定什么时候提醒收尾，不会压缩上下文，也不会让模型变强。留空按模型名给保守值（deepseek-v4
+            131,072。它只决定什么时候压缩上下文，也不会让模型变强。留空按模型名给保守值（deepseek-v4
             / deepseek-flash 按 1,000,000，老款 deepseek 按 64,000），实际不同就填实际值。
           </p>
         </Field>
 
-        <div>
-          <div className="mb-1 flex items-baseline justify-between gap-2">
-            <Label>单轮预算</Label>
-            <span className="text-[9.5px] font-normal text-ink-faint">到限先收尾再停</span>
-          </div>
-          <div className="grid grid-cols-3 gap-1 rounded-xl bg-app p-1">
-            {BUDGET_PRESET_OPTIONS.map((option) => {
-              const active = option.value === budgetPreset;
-              return (
-                <Button
-                  key={option.value}
-                  type="button"
-                  variant="ghost"
-                  onClick={() => setBudgetPreset(option.value)}
-                  aria-pressed={active}
-                  className={cn(
-                    'h-auto flex-col gap-0 whitespace-normal px-1.5 py-1.5 text-[9.5px]',
-                    active ? 'bg-surface text-ink shadow-sm' : 'text-ink-soft',
-                  )}
-                >
-                  <span className="font-semibold">{option.label}</span>
-                  <span className="mt-0.5 text-[8px] font-normal text-ink-faint">
-                    {option.hint}
-                  </span>
-                </Button>
-              );
-            })}
-          </div>
+        <Field
+          label="最大输出"
+          hint={
+            maxOutputTokens.trim()
+              ? '按填写值'
+              : `自动：${effectiveMaxOutput.toLocaleString('en-US')}（保守值）`
+          }
+          htmlFor="ph-max-output"
+        >
+          <Input
+            id="ph-max-output"
+            value={maxOutputTokens}
+            onChange={(event) => setMaxOutputTokens(event.target.value)}
+            placeholder={String(effectiveMaxOutput)}
+            inputMode="numeric"
+            spellCheck={false}
+            autoComplete="off"
+          />
           <p className="mt-1.5 text-[9px] leading-relaxed text-ink-faint">
-            「单轮」指你发一条消息到它给出最终回答的整个过程。「步」是一次工具调用（读页、滚动、点击各算一步，不是模型回合）；「token」是本轮所有请求累计处理量，包含重复发送的上下文和缓存命中；「秒」是实际运行时间，等你回答或授权的时间不计。用到
-            80% 会提示模型收尾，到 100% 停下并交出已有结果。
+            模型单次回复最多能生成多少
+            token，思考过程与正文共用这一份额度。太小会让回答说到一半就断、工具参数写不完；太大只是上限，不代表一定用满。留空按模型名给保守值（deepseek-v4
+            / deepseek-flash 按 384,000，老款 deepseek 按
+            65,536）。端点自己的上限更低时，填端点的值。
           </p>
-        </div>
+        </Field>
 
         <div className="flex items-start gap-2 rounded-xl bg-app px-3 py-2.5 text-[10px] leading-relaxed text-ink-soft">
           <ShieldCheck size={14} className="mt-0.5 flex-shrink-0 text-success" />

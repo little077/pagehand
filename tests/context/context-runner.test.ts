@@ -54,8 +54,6 @@ describe('ContextRunner', () => {
     const checkpoints: ContextCheckpoint[] = [];
     const snapshots: ContextSnapshot[] = [];
     const dividers: ContextCheckpoint[] = [];
-    let noted = 0;
-
     const runner = new ContextRunner({
       getMessages: () => messages,
       getCheckpoints: () => checkpoints,
@@ -63,14 +61,10 @@ describe('ContextRunner', () => {
       getModel: () => ({ id: 'fake' }) as Model<'openai-completions'>,
       getApiKey: () => '',
       getWindow: () => window,
-      getBudgetLeft: () => window,
       getPendingToolCalls: () => 0,
       emitSnapshot: (snapshot) => snapshots.push(snapshot),
       emitCheckpoint: (checkpoint) => dividers.push(checkpoint),
       recordEvent: () => undefined,
-      noteContextTokens: (tokens) => {
-        noted = tokens;
-      },
       policy: { ...DEFAULT_COMPACTION_POLICY, ...TINY_KEEP, minSavingsRatio: 0 },
     });
 
@@ -79,7 +73,6 @@ describe('ContextRunner', () => {
     expect(checkpoints).toHaveLength(1);
     expect(dividers).toHaveLength(1);
     expect(snapshots.length).toBeGreaterThan(0);
-    expect(noted).toBeLessThan(contextTokens(messages));
     expect(checkpoint?.workingMemory.goal).toContain('评论');
   });
 
@@ -104,7 +97,6 @@ describe('ContextRunner', () => {
       getModel: () => ({ id: 'fake' }) as Model<'openai-completions'>,
       getApiKey: () => '',
       getWindow: () => window,
-      getBudgetLeft: () => window,
       getPendingToolCalls: () => 0,
       emitSnapshot: (snapshot) => snapshots.push(snapshot),
       emitCheckpoint: () => undefined,

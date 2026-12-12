@@ -131,6 +131,21 @@ textarea {
   }
 }
 
+/* 运行进度条没有上限，所以用往返扫光表示“还在跑”，不要用填满比例暗示完成度。 */
+@keyframes ph-run-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(400%);
+  }
+}
+
+.ph-run-sweep {
+  animation: ph-run-sweep 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
 @keyframes ph-latest-in {
   from {
     opacity: 0;

@@ -1,6 +1,6 @@
 import { Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { formatTokenCount } from '@/lib/agent/budget';
+import { formatTokenCount } from '@/lib/agent/run-stop';
 import type { ContextSegmentKind, ContextSnapshot } from '@/lib/context/types';
 import { cn } from '@/lib/utils';
 

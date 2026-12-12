@@ -1,9 +1,13 @@
-import type { TextContent } from '@earendil-works/pi-ai';
+import type { ImageContent, TextContent } from '@earendil-works/pi-ai';
 import { describe, expect, it } from 'vitest';
 import { RepeatGuard } from '@/lib/agent/repeat-guard';
 
 function text(value: string): TextContent {
   return { type: 'text', text: value };
+}
+
+function image(data: string): ImageContent {
+  return { type: 'image', data, mimeType: 'image/jpeg' };
 }
 
 function guard(readOnly: (tool: string) => boolean = (tool) => tool === 'read_page') {
@@ -50,11 +54,12 @@ describe('重复调用护栏', () => {
   it('只读工具逐字相同且够长时省略正文，图片保留', () => {
     const repeated = guard();
     const body = '正文'.repeat(300);
-    repeated.apply({ tool: 'read_page', args: { mode: 'text' }, blocks: [text(body)] });
+    const pic = { type: 'image' as const, data: 'abc', mimeType: 'image/png' };
+    repeated.apply({ tool: 'read_page', args: { mode: 'text' }, blocks: [text(body), pic] });
     const outcome = repeated.apply({
       tool: 'read_page',
       args: { mode: 'text' },
-      blocks: [text(body), { type: 'image', data: 'abc', mimeType: 'image/png' }],
+      blocks: [text(body), pic],
     });
     expect(outcome.action).toBe('dedupe');
     const texts = outcome.blocks.filter((block): block is TextContent => block.type === 'text');
@@ -157,5 +162,38 @@ describe('重复调用护栏', () => {
     }
     expect(last.repeat).toBe(6);
     expect(last.stuck).toBe(false);
+  });
+  it('截图的文字元数据相同但像素不同，不算重复', () => {
+    const repeated = guard((tool) => tool === 'screenshot');
+    const meta = 'Viewport: 1054×791 CSS px · DPR: 1.5';
+    let last = repeated.apply({
+      tool: 'screenshot',
+      args: {},
+      blocks: [text(meta), image('AAAA')],
+    });
+    for (let index = 2; index <= 6; index += 1) {
+      last = repeated.apply({
+        tool: 'screenshot',
+        args: {},
+        blocks: [text(meta), image(`BBBB${index}`)],
+      });
+    }
+    expect(last.repeat).toBe(6);
+    expect(last.stuck).toBe(false);
+    expect(last.action).toBe('notice');
+  });
+
+  it('截图也逐像素相同时仍然算没有进展', () => {
+    const repeated = guard((tool) => tool === 'screenshot');
+    const meta = 'Viewport: 1054×791 CSS px · DPR: 1.5';
+    let last = repeated.apply({
+      tool: 'screenshot',
+      args: {},
+      blocks: [text(meta), image('SAME')],
+    });
+    for (let index = 2; index <= 5; index += 1) {
+      last = repeated.apply({ tool: 'screenshot', args: {}, blocks: [text(meta), image('SAME')] });
+    }
+    expect(last.stuck).toBe(true);
   });
 });

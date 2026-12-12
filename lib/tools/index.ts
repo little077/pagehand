@@ -4,6 +4,7 @@ import { collectTool } from './collect';
 import { createDirTool } from './create-dir';
 import { deleteFileTool } from './delete-file';
 import { editFileTool } from './edit-file';
+import { executeJsTool } from './execute-js';
 import { fetchUrlTool } from './fetch-url';
 import { inspectTool } from './inspect';
 import { interactTool } from './interact';
@@ -46,6 +47,7 @@ export const PAGEHAND_TOOLS: AgentTool[] = [
   moveFileTool,
   deleteFileTool,
   todoTool,
+  executeJsTool,
   askUserTool,
   readArtifactTool,
 ];

@@ -145,7 +145,7 @@ export const webSearchTool: AgentTool<typeof parameters, WebSearchDetails> = {
         error: '本次任务剩余时间不足以完成一次搜索',
       };
       return errorResult(
-        '没有足够的时间完成搜索：本轮预算快用完了。先把已有信息整理给用户，或让用户下一轮再搜。',
+        '这次搜索的时间不够了。先把已有信息整理给用户，或让用户下一轮再搜。',
         detailsOf(skipped, tried),
       );
     }

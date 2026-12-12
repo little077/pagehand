@@ -1,10 +1,10 @@
 import type { ContextTraceEvent } from '@/lib/context/types';
 import type {
   DebugTrace,
-  DebugTraceBudgetEvent,
   DebugTraceChannel,
   DebugTraceFlags,
   DebugTraceImageMeta,
+  DebugTraceLlmEvent,
   DebugTraceRun,
   DebugTraceStep,
   DebugTraceTarget,
@@ -135,6 +135,7 @@ export function addRunUsage(
     cacheRead?: number;
     cacheWrite?: number;
     totalTokens?: number;
+    reasoning?: number;
   },
 ): void {
   const current = run.usage ?? emptyUsage();
@@ -142,6 +143,8 @@ export function addRunUsage(
   const output = Math.max(0, Math.round(usage.output ?? 0));
   const cacheRead = Math.max(0, Math.round(usage.cacheRead ?? 0));
   const cacheWrite = Math.max(0, Math.round(usage.cacheWrite ?? 0));
+  const reasoning =
+    typeof usage.reasoning === 'number' ? Math.max(0, Math.round(usage.reasoning)) : undefined;
   const total =
     usage.totalTokens && usage.totalTokens > 0
       ? Math.round(usage.totalTokens)
@@ -153,7 +156,68 @@ export function addRunUsage(
     cacheRead: current.cacheRead + cacheRead,
     cacheWrite: current.cacheWrite + cacheWrite,
     totalTokens: current.totalTokens + total,
+    ...(reasoning !== undefined || current.reasoning !== undefined
+      ? { reasoning: (current.reasoning ?? 0) + (reasoning ?? 0) }
+      : {}),
   };
+}
+
+/** 一次模型调用的开始；每轮按发生顺序追加，复盘时和步骤表对照着看。 */
+export function beginLlmCall(run: DebugTraceRun, at: number = Date.now()): DebugTraceLlmEvent {
+  run.llmEvents ??= [];
+  const event: DebugTraceLlmEvent = {
+    call: (run.llmEvents.at(-1)?.call ?? 0) + 1,
+    startedAt: at,
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+  };
+  run.llmEvents.push(event);
+  return event;
+}
+
+/** 记下第一段可见文本到达的时间；只记第一次，之后不再覆盖。 */
+export function markLlmFirstToken(event: DebugTraceLlmEvent, at: number = Date.now()): void {
+  if (event.firstTokenAt !== undefined) return;
+  event.firstTokenAt = at;
+  event.firstTokenMs = at - event.startedAt;
+}
+
+export function markLlmStalled(event: DebugTraceLlmEvent): void {
+  event.stalled = true;
+}
+
+/** 调用结束：结束原因和用量都记在这一条上，方便和工具耗时对照。 */
+export function finishLlmCall(
+  event: DebugTraceLlmEvent,
+  input: {
+    at?: number;
+    finishReason?: string;
+    timedOut?: boolean;
+    usage?: {
+      input?: number;
+      output?: number;
+      cacheRead?: number;
+      cacheWrite?: number;
+      reasoning?: number;
+    };
+  } = {},
+): void {
+  const at = input.at ?? Date.now();
+  event.endedAt = at;
+  event.durationMs = Math.max(0, at - event.startedAt);
+  if (input.finishReason) event.finishReason = input.finishReason;
+  if (input.timedOut) event.timedOut = true;
+  if (input.usage) {
+    event.input = Math.max(0, Math.round(input.usage.input ?? 0));
+    event.output = Math.max(0, Math.round(input.usage.output ?? 0));
+    event.cacheRead = Math.max(0, Math.round(input.usage.cacheRead ?? 0));
+    event.cacheWrite = Math.max(0, Math.round(input.usage.cacheWrite ?? 0));
+    if (typeof input.usage.reasoning === 'number') {
+      event.reasoning = Math.max(0, Math.round(input.usage.reasoning));
+    }
+  }
 }
 
 /** 从 IndexedDB 恢复时先校验形状，坏数据降级成空 trace，不要让整条会话打不开。 */
@@ -169,7 +233,6 @@ export function beginRun(
     prompt: string;
     model: DebugTraceRun['model'];
     toolset: string[];
-    budget?: DebugTraceRun['budget'];
     at?: number;
   },
 ): DebugTraceRun {
@@ -180,7 +243,6 @@ export function beginRun(
     prompt: input.prompt,
     model: input.model,
     toolset: [...input.toolset],
-    ...(input.budget ? { budget: { ...input.budget } } : {}),
     page: null,
     steps: [],
     answer: '',
@@ -245,35 +307,6 @@ export function setRunAnswer(run: DebugTraceRun, answer: string): void {
   run.answer = answer;
 }
 
-/**
- * 记录一次预算事件。事件流只增不改，复盘时按时间读；
- * `end` 每条 run 只写一次，避免中止路径和 finally 各写一遍。
- */
-export function addBudgetEvent(
-  run: DebugTraceRun,
-  input: {
-    kind: DebugTraceBudgetEvent['kind'];
-    calls: number;
-    tokens: number;
-    detail?: DebugTraceBudgetEvent['detail'];
-    at?: number;
-  },
-): void {
-  if (input.kind === 'end' && run.budgetEvents?.some((event) => event.kind === 'end')) {
-    return;
-  }
-  const events = run.budgetEvents ?? [];
-  events.push({
-    at: input.at ?? Date.now(),
-    kind: input.kind,
-    calls: Math.max(0, Math.round(input.calls)),
-    tokens: Math.max(0, Math.round(input.tokens)),
-    ...(input.detail ? { detail: input.detail } : {}),
-  });
-  run.budgetEvents = events;
-  if (input.kind === 'soft') run.softWarned = true;
-}
-
 /** 上下文事件只增不改；单轮最多留 60 条，避免诊断包无限长。 */
 export function addContextEvent(run: DebugTraceRun, event: ContextTraceEvent): void {
   const events = run.contextEvents ?? [];
@@ -285,12 +318,11 @@ export function finishRun(
   run: DebugTraceRun,
   status: DebugTraceRun['status'],
   at = Date.now(),
-  stop?: { reason: DebugTraceRun['stopReason']; detail?: DebugTraceRun['stopDetail'] },
+  stop?: { reason: DebugTraceRun['stopReason'] },
 ): void {
   run.status = status;
   run.endedAt = at;
   if (stop?.reason) run.stopReason = stop.reason;
-  if (stop?.detail) run.stopDetail = stop.detail;
   annotateRun(run);
 }
 
@@ -439,13 +471,6 @@ function formatTime(at: number): string {
   return new Date(at).toISOString();
 }
 
-const BUDGET_EVENT_LABEL: Record<DebugTraceBudgetEvent['kind'], string> = {
-  soft: '提示收尾',
-  blocked: '拦截调用',
-  timeout: '到时中止',
-  end: '本轮结束',
-};
-
 const CONTEXT_EVENT_LABEL: Record<ContextTraceEvent['kind'], string> = {
   estimate: '估算',
   compact_start: '开始压缩',
@@ -522,38 +547,39 @@ export function traceSummaryMarkdown(trace: DebugTrace): string {
       `- 起始页面：${run.page ? `${run.page.title || '（无标题）'} · ${run.page.url}` : '未记录'}`,
     );
     lines.push(`- 工具集：${run.toolset.join(', ')}`);
-    if (run.budget) {
-      lines.push(
-        `- 预算：${run.budget.preset} · ${run.budget.maxCalls} 步 / ${run.budget.maxTokens} token / ${Math.round(run.budget.maxMs / 1000)} 秒 · 窗口 ${run.budget.contextWindow}`,
-      );
-    }
     lines.push(`- 状态：${run.status} · ${run.steps.length} 步`);
     if (run.stopReason) {
-      const detail = run.stopDetail ? `（${run.stopDetail}）` : '';
-      lines.push(`- 停止原因：${run.stopReason}${detail}`);
+      lines.push(`- 停止原因：${run.stopReason}`);
     }
     if (run.usage) {
       lines.push(
         `- Token：${run.usage.calls} 次调用 · 输入 ${run.usage.input} · 输出 ${run.usage.output} · 合计 ${run.usage.totalTokens}`,
       );
     }
-    if (run.notes.length > 0) lines.push(`- 运行备注：${run.notes.join('；')}`);
-    if (run.budgetEvents && run.budgetEvents.length > 0) {
-      const soft = run.budgetEvents.find((event) => event.kind === 'soft');
-      lines.push(
-        `- 软着陆：${soft ? `已提示（${relativeSeconds(soft.at, run.startedAt)}）` : '未提示'}`,
-      );
+    if (run.llmEvents && run.llmEvents.length > 0) {
       lines.push('');
-      lines.push('### 预算事件');
+      lines.push('### 模型调用');
       lines.push('');
-      lines.push('| 时间 | 事件 | 工具调用 | token | 维度 |');
-      lines.push('| --- | --- | --- | --- | --- |');
-      for (const event of run.budgetEvents) {
+      lines.push('| # | 开始 | 耗时 | 首 token | 结束原因 | 输出 | 思考 | 缓存读 | 标记 |');
+      lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+      for (const event of run.llmEvents) {
+        const marks = [event.stalled ? '慢' : '', event.timedOut ? '超时' : '']
+          .filter(Boolean)
+          .join(' ');
         lines.push(
-          `| ${relativeSeconds(event.at, run.startedAt)} | ${BUDGET_EVENT_LABEL[event.kind]} | ${event.calls} | ${event.tokens} | ${event.detail ?? '—'} |`,
+          `| ${event.call} | ${relativeSeconds(event.startedAt, run.startedAt)} | ${event.durationMs ?? '-'} ms | ${
+            event.firstTokenMs !== undefined ? `${event.firstTokenMs} ms` : '-'
+          } | ${event.finishReason ?? '-'} | ${event.output} | ${event.reasoning ?? '-'} | ${event.cacheRead} | ${marks || '-'} |`,
         );
       }
+      const modelMs = run.llmEvents.reduce((sum, event) => sum + (event.durationMs ?? 0), 0);
+      const toolMs = run.steps.reduce((sum, step) => sum + (step.durationMs ?? 0), 0);
+      lines.push('');
+      lines.push(
+        `> 模型累计 ${(modelMs / 1000).toFixed(1)} 秒，工具累计 ${(toolMs / 1000).toFixed(1)} 秒；单次调用超过 120 秒会被中止。`,
+      );
     }
+    if (run.notes.length > 0) lines.push(`- 运行备注：${run.notes.join('；')}`);
     if (run.contextEvents && run.contextEvents.length > 0) {
       lines.push('');
       lines.push('### 上下文事件');

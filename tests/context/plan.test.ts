@@ -106,7 +106,6 @@ describe('压缩判定', () => {
       messages: [user('任务'), assistant(big)],
       checkpoints: [],
       window: 1_000_000,
-      budgetLeft: 1_000_000,
       policy: { ...DEFAULT_COMPACTION_POLICY, ...TINY_KEEP },
     });
     expect(plan.action.kind).toBe('ok');
@@ -126,7 +125,6 @@ describe('压缩判定', () => {
       messages,
       checkpoints: [],
       window: 24_000,
-      budgetLeft: 24_000,
       policy: {
         ...DEFAULT_COMPACTION_POLICY,
         ...TINY_KEEP,
@@ -155,7 +153,6 @@ describe('压缩判定', () => {
       contextMessages: view,
       checkpoints: [cp],
       window: 100_000,
-      budgetLeft: 100_000,
     });
     expect(plan.action.kind).not.toBe('stop');
     expect(plan.beforeTokens).toBeLessThan(contextTokens(messages));
@@ -175,7 +172,6 @@ describe('压缩判定', () => {
       messages,
       checkpoints: [],
       window: 24_000,
-      budgetLeft: 24_000,
       lastCompactAt: Date.now(),
       policy: { ...DEFAULT_COMPACTION_POLICY, ...TINY_KEEP, minSavingsRatio: 0 },
     });
@@ -203,13 +199,11 @@ describe('保留区', () => {
       messages: longConversation(),
       checkpoints: [],
       window: 24_000,
-      budgetLeft: 24_000,
     });
     const large = buildPlan({
       messages: longConversation(),
       checkpoints: [],
       window: 200_000,
-      budgetLeft: 200_000,
     });
     expect(small.action.kind).toBe('compact');
     expect(small.coveredCount).toBeGreaterThan(large.coveredCount);
@@ -233,7 +227,6 @@ describe('保留区', () => {
       messages,
       checkpoints: [],
       window: 24_000,
-      budgetLeft: 24_000,
       policy: { ...DEFAULT_COMPACTION_POLICY, ...TINY_KEEP },
     });
     // 空壳块必须跟着上一对调用一起留下，切点落在 call-2 那一块的开头。
@@ -249,13 +242,11 @@ describe('保留区', () => {
       messages,
       checkpoints: [],
       window: 4_000,
-      budgetLeft: 1_000_000,
     });
     const withTools = buildPlan({
       messages,
       checkpoints: [],
       window: 4_000,
-      budgetLeft: 1_000_000,
       toolTokens: 2_000,
     });
 
