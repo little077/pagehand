@@ -113,7 +113,7 @@ interface WebSearchResult {
 | 文件 | 职责 | 阶段 |
 | --- | --- | --- |
 | `lib/search/types.ts` | 搜索引擎、搜索结果、错误码类型 | P0 |
-| `lib/search/engines.ts` | 内置引擎地址模板和自包含结果抽取函数 | P0 |
+| `lib/search/engines.ts` | 内置引擎（Bing/百度/Google/DuckDuckGo）、通用抽取、自定义引擎构造、查询词占位符解析与降级顺序 | P0 |
 | `lib/search/tab.ts` | 后台搜索标签页的创建、复用、导航等待和清理 | P0 |
 | `lib/search/results.ts` | 结果校验、去重、截断和 URL 规范化 | P0 |
 | `lib/tools/web-search.ts` | 参数校验、队列、总预算、工具执行 | P0 |
@@ -132,25 +132,37 @@ interface WebSearchResult {
 
 ## 6. 搜索引擎适配
 
-**每个引擎只提供两样东西：怎么拼搜索地址，怎么从结果页提取结果。**
+**每个引擎只提供两样东西：怎么拼搜索地址，怎么从结果页提取结果。** 内置引擎与用户自定义引擎共用同一个契约，区别只在抽取函数和是否强校验宿主域名。
 
 ```ts
 interface SearchEngine {
-  id: string;
+  id: string;                 // 内置用字面量，自定义用 custom-<rand>
   name: string;
-  urlTemplate: string;
-  extract: (query: string) => unknown;
+  hostSuffix: string;         // 内置写死；自定义取模板地址 hostname
+  buildUrl: (query: string) => string;
+  extract: () => RawSearchPage; // 自包含注入函数：内置各自精调，自定义共用通用抽取
+  verifyHost: boolean;        // 内置 true（跳别站判取错页）；自定义 false（可能重定向/内网）
+  custom: boolean;            // 用户添加的引擎，UI 可删除
 }
 ```
 
+引擎集合是动态的：`resolveEngines(customs)` = 内置四个（Bing / 百度 / Google / DuckDuckGo）+ 用户自定义；`searchEngineOrder(primary, engines)` 给出降级顺序，主引擎在前，降级**只在内置之间**发生（自定义站点质量不一，失败不自动换）。
+
+地址模板与查询词拼接：
+
+- 用户在「结果页地址模板」里把查询词位置写成占位符，`resolveTemplateUrl` 用 `encodeURIComponent(query)` 替换**第一个**出现的占位符。
+- 兼容多种写法，避免用户从别处抄来的模板因占位符名不同而静默失效：`{query}`（UI 引导的主写法）、`{searchTerms}`、`{search_term}`、`%s`、`{q}`。
+- 模板完全没有占位符时退化为追加 `?q=`；但 UI 校验要求至少含一个占位符才允许保存，并给出实时预览（把样例词代入后的最终地址），让用户看清 query 拼在哪。
+
 要求：
 
-- `urlTemplate` 必须包含 `{query}`，查询词使用 `encodeURIComponent` 编码。
 - `extract` 是注入页面执行的自包含函数，不能引用模块变量、导入函数或闭包。
 - `extract` 只返回普通对象数组，不返回 DOM 节点、函数或循环引用。
-- P0 默认使用 Bing，先验证单引擎最小闭环；百度等引擎适配留到 P1，通过同一接口接入。
+- 自定义引擎一律走 `extractGeneric`：抓页面里「可见正文链接」（绝对 http(s)、自身文字够长、去重）做兜底，**不为某个网站单独写选择器**，守住「不做具体站点特化」的红线。
 - 不通过 `eval`、`new Function` 或页面脚本拼接执行抽取代码。
 - 抽取失败时返回明确错误，不静默返回空结果。
+
+自定义引擎只持久化 `{ id, name, urlTemplate }`，不存密钥；`normalizeSearchSettings` 会丢弃非 http(s) 或解析失败的条目、去重、限制数量上限，并在默认引擎指向已删除的 id 时回落内置。
 
 ## 7. 后台标签页生命周期
 

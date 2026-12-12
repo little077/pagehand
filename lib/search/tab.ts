@@ -8,7 +8,6 @@
  */
 
 import { type Browser, browser } from 'wxt/browser';
-import { SEARCH_ENGINE_IDS, SEARCH_ENGINES } from './engines';
 import { normalizeHits } from './results';
 import type { RawSearchPage, SearchEngine, SearchErrorCode, SearchOutcome } from './types';
 
@@ -44,11 +43,11 @@ async function getTab(tabId: number): Promise<Browser.tabs.Tab | null> {
   }
 }
 
-function isEnginePage(engine: SearchEngine, url: string | undefined): boolean {
+function isEnginePage(hostSuffix: string, url: string | undefined): boolean {
   if (!url) return false;
   try {
     const host = new URL(url).hostname;
-    return host === engine.hostSuffix || host.endsWith(`.${engine.hostSuffix}`);
+    return host === hostSuffix || host.endsWith(`.${hostSuffix}`);
   } catch {
     return false;
   }
@@ -59,9 +58,16 @@ function looksBlocked(url: string | undefined): boolean {
   return typeof url === 'string' && /wappass|verify|captcha|challenge/i.test(url);
 }
 
-/** 是不是我们自己的搜索页：任意一个内置引擎的域名都算，换引擎时可以直接复用同一个标签页。 */
-function isAnyEnginePage(url: string | undefined): boolean {
-  return SEARCH_ENGINE_IDS.some((id) => isEnginePage(SEARCH_ENGINES[id], url));
+/** 本模块导航过的引擎域名集合：判断某张标签页是不是「我们自己的搜索页」，决定能否复用/关闭。 */
+const ownedHosts = new Set<string>();
+
+/** 是不是我们自己的搜索页：曾经用过的任一引擎域名都算，换引擎时可直接复用同一个标签页。 */
+function isOwnedEnginePage(url: string | undefined): boolean {
+  if (!url) return false;
+  for (const host of ownedHosts) {
+    if (isEnginePage(host, url)) return true;
+  }
+  return false;
 }
 
 /**
@@ -153,7 +159,7 @@ async function discard(tabId: number): Promise<void> {
   searchTabId = null;
   const tab = await getTab(tabId);
   if (!tab) return;
-  if (!isAnyEnginePage(tab.url) && !looksBlocked(tab.url)) return;
+  if (!isOwnedEnginePage(tab.url) && !looksBlocked(tab.url)) return;
   try {
     await browser.tabs.remove(tabId);
   } catch {
@@ -189,8 +195,12 @@ export async function searchInTab(
   });
 
   const url = engine.buildUrl(query);
+  if (!url) {
+    return fail('invalid_query', `${engine.name} 的结果页地址模板无效，无法生成搜索链接。`);
+  }
+  ownedHosts.add(engine.hostSuffix);
   const existing = searchTabId === null ? null : await getTab(searchTabId);
-  const reuse = existing !== null && existing.id !== undefined && isAnyEnginePage(existing.url);
+  const reuse = existing !== null && existing.id !== undefined && isOwnedEnginePage(existing.url);
 
   let tabId: number;
   if (reuse && existing?.id !== undefined) {
@@ -234,7 +244,8 @@ export async function searchInTab(
     searchTabId = null;
     return fail('tab_closed', '搜索标签页已不存在，没有拿到结果。');
   }
-  if (!isEnginePage(engine, tab.url)) {
+  // 内置引擎要求停在引擎域名；自定义引擎可能重定向或在内网，跳过这层校验直接尝试抽取。
+  if (engine.verifyHost && !isEnginePage(engine.hostSuffix, tab.url)) {
     await discard(tabId);
     if (looksBlocked(tab.url)) {
       return {

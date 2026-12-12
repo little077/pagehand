@@ -1,6 +1,8 @@
 import {
   ArrowLeft,
   Check,
+  ExternalLink,
+  FolderOpen,
   Info,
   KeyRound,
   Lock,
@@ -25,11 +27,12 @@ import {
 } from '@/lib/config/search';
 import { DEFAULT_UI_SETTINGS, type StartupView, type UiSettings } from '@/lib/config/ui-settings';
 import type { ProviderConfig } from '@/lib/ipc/protocol';
-import { SEARCH_ENGINE_OPTIONS } from '@/lib/search/engines';
 import { cn } from '@/lib/utils';
+import { openAllVfsPage } from '../lib/open-vfs';
 import { ModelSettingsPanel } from './ModelSettingsPanel';
+import { SearchSettingsPanel } from './SearchSettingsPanel';
 
-type SectionId = 'general' | 'model' | 'privacy' | 'advanced' | 'about';
+type SectionId = 'general' | 'model' | 'files' | 'privacy' | 'advanced' | 'about';
 
 interface SettingsPageProps {
   config: ProviderConfig | null;
@@ -46,6 +49,7 @@ interface SettingsPageProps {
 const SECTIONS: { id: SectionId; label: string; icon: typeof SlidersHorizontal }[] = [
   { id: 'general', label: '通用', icon: SlidersHorizontal },
   { id: 'model', label: '模型', icon: KeyRound },
+  { id: 'files', label: '文件', icon: FolderOpen },
   { id: 'privacy', label: '隐私与安全', icon: ShieldCheck },
   { id: 'advanced', label: '高级', icon: Wrench },
   { id: 'about', label: '关于', icon: Info },
@@ -346,51 +350,9 @@ export function SettingsPage({
               description="模型需要查外部资料时，会在后台标签页里用这个引擎搜索"
               icon={<Search size={15} />}
             >
-              <Row
-                stacked
-                name="默认搜索引擎"
-                help="搜索词会发给你选择的搜索引擎。换引擎只影响之后的搜索。"
-              >
-                <div className="grid w-full grid-cols-2 gap-1.5">
-                  {SEARCH_ENGINE_OPTIONS.map((option) => {
-                    const active = option.value === search.engine;
-                    return (
-                      <Button
-                        key={option.value}
-                        type="button"
-                        variant={active ? 'secondary' : 'outline'}
-                        aria-pressed={active}
-                        onClick={() => updateSearch({ engine: option.value })}
-                        className={cn(
-                          'h-auto min-w-0 flex-col gap-0 whitespace-normal py-[7px]',
-                          active && 'border-brand/45 bg-brand/[0.07] text-ink',
-                        )}
-                      >
-                        <span className="text-[10px] font-semibold">{option.label}</span>
-                        <span className="mt-0.5 text-[8.5px] font-normal text-ink-faint">
-                          {option.hint}
-                        </span>
-                      </Button>
-                    );
-                  })}
-                </div>
-              </Row>
-              <Row
-                stacked
-                name="搜索后关闭标签页"
-                help="保留时复用同一个后台标签页，速度更快；关闭后每次搜索都会新开一个，完成即关。"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-[10px] text-ink-soft">
-                    {search.closeTab ? '搜索完成后关闭' : '保留一个后台标签页复用'}
-                  </span>
-                  <Switch
-                    label="搜索完成后关闭后台标签页"
-                    checked={search.closeTab}
-                    onCheckedChange={(checked) => updateSearch({ closeTab: checked })}
-                  />
-                </div>
-              </Row>
+              <div className="py-[11px]">
+                <SearchSettingsPanel settings={search} onUpdate={updateSearch} />
+              </div>
             </Panel>
           </>
         )}
@@ -403,6 +365,20 @@ export function SettingsPage({
               description="请求由扩展后台直接发往你填写的端点，Pagehand 不设代理服务器。"
             />
             <ModelSettingsPanel config={config} onSave={onSaveConfig} onListModels={onListModels} />
+          </>
+        )}
+
+        {section === 'files' && (
+          <>
+            <PageHead kicker="按类型浏览" title="文件" description="所有会话的产物。" />
+            <Button
+              variant="outline"
+              className="h-10 w-full justify-start gap-2 px-3 text-[11px]"
+              onClick={openAllVfsPage}
+            >
+              <ExternalLink size={13} />
+              打开文件页
+            </Button>
           </>
         )}
 

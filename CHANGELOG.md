@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### 新增 / Added
 
+- 联网搜索的引擎不再写死两个：内置扩到 Bing、百度、Google、DuckDuckGo 四个，设置里可以任选一个当默认；还能填「结果页地址模板」添加自定义引擎——把查询词的位置写成 `{query}`（也兼容 `%s`、`{searchTerms}`、`{search_term}`、`{q}`），输入时实时预览拼好的地址、确认词落在哪，校验不通过不让存；加进来的引擎出现在默认引擎列表里，可以直接选。自定义引擎用一套通用链接抽取兜底，不给某个网站单独写规则；主引擎被拦截或空结果时只在内置引擎之间降级。`web_search` 的 `engine` 参数也放开，用户点名某个引擎（含自定义的）时模型可以按名匹配。
+
+- Search engines are no longer hardcoded to two. Built-ins now cover Bing, Baidu, Google and DuckDuckGo, and you can pick any of them as the default in settings. You can also add a custom engine by supplying a results-page URL template — write the query position as `{query}` (also accepting `%s`, `{searchTerms}`, `{search_term}`, `{q}`), with a live preview of the assembled URL and validation that blocks a save until it is well-formed; added engines show up in the default list so you can select them. Custom engines fall back to a single generic link extractor rather than per-site rules, and the blocked/empty fallback only runs across built-in engines. The `web_search` `engine` argument is now open, so when the user names an engine (including a custom one) the model can match it by name.
+
 - 新增导出：会话文件可以一键变成 Excel、HTML 或 PDF。Excel 从 Markdown 表格 / CSV / TSV / JSON 还原，表头加粗、首行冻结、中文列宽按两格算；HTML 是样式内联的单文件网页；PDF 在新标签页里排版好，用浏览器打印「另存为 PDF」保存，中文不嵌字体所以不会出现方块。二进制文件不提供转换，只原样下载。
 - Added export: a session file can become Excel, HTML or PDF in one click. Excel is rebuilt from Markdown tables / CSV / TSV / JSON with a bold frozen header and CJK-aware column widths; HTML is a single file with inline styles; PDF is laid out in a new tab and saved through the browser's "Save as PDF", so no font is embedded and CJK text never turns into boxes. Binary files are not converted, only downloaded as-is.
 

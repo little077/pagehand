@@ -1,9 +1,9 @@
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core';
 import { Type } from 'typebox';
 import { loadSearchSettings } from '@/lib/config/search';
-import { isSearchEngineId, SEARCH_ENGINES, searchEngineOrder } from '@/lib/search/engines';
+import { BUILTIN_ENGINES, resolveEngines, searchEngineOrder } from '@/lib/search/engines';
 import { searchInTab, serializeSearch } from '@/lib/search/tab';
-import type { SearchErrorCode, SearchOutcome } from '@/lib/search/types';
+import type { SearchEngine, SearchErrorCode, SearchOutcome } from '@/lib/search/types';
 import {
   formatSearchEmpty,
   formatSearchFailure,
@@ -32,11 +32,24 @@ const parameters = Type.Object({
     }),
   ),
   engine: Type.Optional(
-    Type.Union([Type.Literal('bing'), Type.Literal('baidu')], {
-      description: '只有用户明确要求用 Bing 或百度时才传；默认用设置里的引擎',
+    Type.String({
+      description:
+        '仅当用户明确点名某个搜索引擎时才传，用引擎名（如 Bing、百度、Google、DuckDuckGo，或用户自定义的引擎名）；默认用设置里的引擎',
     }),
   ),
 });
+
+/** 按 id 或名称（不区分大小写）匹配一个已配置的引擎。 */
+function pickEngine(engines: SearchEngine[], value: string | undefined): SearchEngine | null {
+  if (!value) return null;
+  const needle = value.trim().toLowerCase();
+  if (!needle) return null;
+  return (
+    engines.find((engine) => engine.id.toLowerCase() === needle) ??
+    engines.find((engine) => engine.name.toLowerCase() === needle) ??
+    null
+  );
+}
 
 function errorResult(
   message: string,
@@ -61,8 +74,11 @@ export const webSearchTool: AgentTool<typeof parameters, WebSearchDetails> = {
   async execute(_toolCallId, params, signal): Promise<AgentToolResult<WebSearchDetails>> {
     const query = params.query.replace(/\s+/g, ' ').trim();
     const settings = await loadSearchSettings();
+    const engines = resolveEngines(settings.customEngines);
     const requested =
-      params.engine && isSearchEngineId(params.engine) ? params.engine : settings.engine;
+      pickEngine(engines, params.engine ?? undefined) ??
+      pickEngine(engines, settings.engine) ??
+      BUILTIN_ENGINES.bing;
     const limit = Math.min(
       MAX_RESULTS,
       Math.max(1, Math.round(params.max_results ?? DEFAULT_RESULTS)),
@@ -83,7 +99,7 @@ export const webSearchTool: AgentTool<typeof parameters, WebSearchDetails> = {
 
     if (!query) {
       const empty: SearchOutcome = {
-        engine: SEARCH_ENGINES[requested],
+        engine: requested,
         status: 'failed',
         hits: [],
         tabId: null,
@@ -101,7 +117,7 @@ export const webSearchTool: AgentTool<typeof parameters, WebSearchDetails> = {
     const tried: string[] = [];
     let outcome: SearchOutcome | null = null;
 
-    for (const engine of searchEngineOrder(requested)) {
+    for (const engine of searchEngineOrder(requested.id, engines)) {
       const remaining = deadline - Date.now();
       if (remaining <= MIN_ATTEMPT_MS) break;
       tried.push(engine.name);
@@ -120,7 +136,7 @@ export const webSearchTool: AgentTool<typeof parameters, WebSearchDetails> = {
 
     if (!outcome) {
       const skipped: SearchOutcome = {
-        engine: SEARCH_ENGINES[requested],
+        engine: requested,
         status: 'failed',
         hits: [],
         tabId: null,
