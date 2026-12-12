@@ -14,10 +14,12 @@ const baseProps = {
   onClose: () => {},
   onLoadOthers: () => {},
   onPreview: () => {},
+  onOpen: () => {},
   onDownload: () => {},
   onExport: () => {},
   onDelete: () => {},
   onClearWork: () => {},
+  onOpenAll: () => {},
 };
 
 describe('文件抽屉', () => {

@@ -314,6 +314,36 @@ export async function listFiles(
     .map(toFileInfo);
 }
 
+export interface VfsSessionFiles {
+  sessionId: string;
+  /** 该会话的文件，按更新时间倒序。 */
+  files: VfsFileInfo[];
+}
+
+/**
+ * 所有会话的文件，按会话分组：组内按更新时间倒序，组间按最新文件时间倒序。
+ * 这里的量级是「用户手上有多少产物」，一次读全表比逐会话查几十次更省事务。
+ */
+export async function listAllFiles(): Promise<VfsSessionFiles[]> {
+  const db = await openSessionDb();
+  const values = await idbRequest<unknown[]>(
+    db.transaction(VFS_STORE, 'readonly').objectStore(VFS_STORE).getAll(),
+  );
+  const groups = new Map<string, VfsFileInfo[]>();
+  for (const value of values) {
+    if (!isVfsEntry(value)) continue;
+    const files = groups.get(value.sessionId) ?? [];
+    files.push(toFileInfo(value));
+    groups.set(value.sessionId, files);
+  }
+  return [...groups.entries()]
+    .map(([sessionId, files]) => ({
+      sessionId,
+      files: files.sort((a, b) => b.updatedAt - a.updatedAt),
+    }))
+    .sort((a, b) => (b.files[0]?.updatedAt ?? 0) - (a.files[0]?.updatedAt ?? 0));
+}
+
 async function dropBlobIfUnused(db: IDBDatabase, contentId: string): Promise<void> {
   const refs = await idbRequest<number>(
     db

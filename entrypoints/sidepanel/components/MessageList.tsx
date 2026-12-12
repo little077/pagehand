@@ -11,6 +11,9 @@ interface MessageListProps {
   busy: boolean;
   contentRef: RefObject<HTMLDivElement | null>;
   budget?: BudgetSnapshot | null;
+  /** 当前会话文件清单与 id，用来把回答里提到的文件渲染成可点链接。 */
+  files?: readonly { path: string }[];
+  sessionId?: string | null;
 }
 
 function UserBubble({ item }: { item: UserItem }) {
@@ -38,7 +41,14 @@ function UserBubble({ item }: { item: UserItem }) {
   );
 }
 
-export function MessageList({ items, busy, contentRef, budget }: MessageListProps) {
+export function MessageList({
+  items,
+  busy,
+  contentRef,
+  budget,
+  files,
+  sessionId,
+}: MessageListProps) {
   const blocks = useMemo(() => groupConversation(items, { busy }), [items, busy]);
   const lastRunId = useMemo(() => {
     for (let index = blocks.length - 1; index >= 0; index -= 1) {
@@ -70,9 +80,11 @@ export function MessageList({ items, busy, contentRef, budget }: MessageListProp
           return (
             <div key={run.id} className="space-y-3.5">
               {run.notes.map((note) => (
-                <AssistantBubble key={note.id} item={note} />
+                <AssistantBubble key={note.id} item={note} files={files} sessionId={sessionId} />
               ))}
-              {run.answer && <AssistantBubble item={run.answer} />}
+              {run.answer && (
+                <AssistantBubble item={run.answer} files={files} sessionId={sessionId} />
+              )}
             </div>
           );
         }
@@ -80,7 +92,9 @@ export function MessageList({ items, busy, contentRef, budget }: MessageListProp
         return (
           <div key={run.id} className="space-y-3.5">
             <AgentRun run={run} budget={liveBudget} />
-            {run.answer && <AssistantBubble item={run.answer} />}
+            {run.answer && (
+              <AssistantBubble item={run.answer} files={files} sessionId={sessionId} />
+            )}
           </div>
         );
       })}

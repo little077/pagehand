@@ -11,6 +11,7 @@ import {
   debugHash,
   parseDebugHash,
 } from '@/lib/debug/routes';
+import { downloadBase64 } from '@/lib/export/download';
 import {
   type BgToUi,
   type CaptureResult,
@@ -42,8 +43,8 @@ import { SessionsSheet } from './components/SessionsSheet';
 import { SettingsPage } from './components/SettingsPage';
 import { Toast } from './components/Toast';
 import { TraceSheet } from './components/TraceSheet';
-import { downloadBase64 } from './lib/download';
 import type { ExportInput } from './lib/export';
+import { openAllVfsPage, openVfsPage } from './lib/open-vfs';
 import { useStickToBottom } from './useStickToBottom';
 
 type Connection = 'connecting' | 'ready' | 'lost';
@@ -706,6 +707,10 @@ export default function App() {
     portRef.current?.postMessage({ type: 'preview_vfs', sessionId: id, path } satisfies UiToBg);
   }
 
+  function openFilePage(id: string, path: string) {
+    openVfsPage(id, path);
+  }
+
   function downloadFile(id: string, path: string) {
     portRef.current?.postMessage({ type: 'download_vfs', sessionId: id, path } satisfies UiToBg);
   }
@@ -861,7 +866,14 @@ export default function App() {
           </div>
           {hasThread && (
             <div className="ph-task-in">
-              <MessageList items={items} busy={busy} contentRef={contentRef} budget={budget} />
+              <MessageList
+                items={items}
+                busy={busy}
+                contentRef={contentRef}
+                budget={budget}
+                files={files}
+                sessionId={sessionId}
+              />
             </div>
           )}
         </main>
@@ -920,10 +932,12 @@ export default function App() {
         onClose={() => setFilesOpen(false)}
         onLoadOthers={loadOtherFiles}
         onPreview={previewFile}
+        onOpen={openFilePage}
         onDownload={downloadFile}
         onExport={exportFile}
         onDelete={deleteFile}
         onClearWork={clearWorkFiles}
+        onOpenAll={openAllVfsPage}
       />
       {settingsOpen && (
         <div className="fixed inset-0 z-40 bg-app">

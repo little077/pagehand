@@ -1,4 +1,14 @@
-import { ChevronDown, ChevronRight, Download, Eye, FileText, Image, Trash2, X } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Download,
+  ExternalLink,
+  Eye,
+  FileText,
+  Image,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { type ExportFormat, exportFormats } from '@/lib/export/plan';
@@ -33,10 +43,12 @@ interface FilesSheetProps {
   onClose: () => void;
   onLoadOthers: () => void;
   onPreview: (sessionId: string, path: string) => void;
+  onOpen: (sessionId: string, path: string) => void;
   onDownload: (sessionId: string, path: string) => void;
   onExport: (sessionId: string, path: string, format: ExportFormat) => void;
   onDelete: (sessionId: string, path: string) => void;
   onClearWork: (sessionId: string) => void;
+  onOpenAll: () => void;
 }
 
 export function fileKey(sessionId: string, path: string): string {
@@ -62,6 +74,7 @@ interface RowProps {
   preview: VfsPreview | null;
   confirming: boolean;
   onPreview: (sessionId: string, path: string) => void;
+  onOpen: (sessionId: string, path: string) => void;
   onDownload: (sessionId: string, path: string) => void;
   onExport: (sessionId: string, path: string, format: ExportFormat) => void;
   onDelete: (sessionId: string, path: string) => void;
@@ -75,6 +88,7 @@ function FileRow({
   preview,
   confirming,
   onPreview,
+  onOpen,
   onDownload,
   onExport,
   onDelete,
@@ -104,6 +118,14 @@ function FileRow({
             onClick={() => onPreview(sessionId, file.path)}
           >
             <Eye size={12} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="在文件页打开"
+            onClick={() => onOpen(sessionId, file.path)}
+          >
+            <ExternalLink size={12} />
           </Button>
           <Button
             variant="ghost"
@@ -201,10 +223,12 @@ export function FilesSheet({
   onClose,
   onLoadOthers,
   onPreview,
+  onOpen,
   onDownload,
   onExport,
   onDelete,
   onClearWork,
+  onOpenAll,
 }: FilesSheetProps) {
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
   const [othersOpen, setOthersOpen] = useState(false);
@@ -307,6 +331,7 @@ export function FilesSheet({
                     preview={preview}
                     confirming={confirmKey === fileKey(currentId ?? '', file.path)}
                     onPreview={onPreview}
+                    onOpen={onOpen}
                     onDownload={onDownload}
                     onExport={onExport}
                     onDelete={onDelete}
@@ -343,6 +368,7 @@ export function FilesSheet({
                           preview={preview}
                           confirming={confirmKey === fileKey(currentId ?? '', file.path)}
                           onPreview={onPreview}
+                          onOpen={onOpen}
                           onDownload={onDownload}
                           onExport={onExport}
                           onDelete={onDelete}
@@ -437,6 +463,7 @@ export function FilesSheet({
                               preview={preview}
                               confirming={confirmKey === fileKey(group.sessionId, file.path)}
                               onPreview={onPreview}
+                              onOpen={onOpen}
                               onDownload={onDownload}
                               onExport={onExport}
                               onDelete={onDelete}
@@ -454,7 +481,16 @@ export function FilesSheet({
             ))}
         </div>
 
-        <p className="mt-3 px-0.5 text-[9px] leading-relaxed text-ink-faint">
+        <Button
+          variant="ghost"
+          className="mt-2 h-8 w-full justify-start gap-1.5 px-1 text-[10.5px] text-ink-soft"
+          onClick={onOpenAll}
+        >
+          <ExternalLink size={13} />
+          在所有文件中查看
+        </Button>
+
+        <p className="mt-2 px-0.5 text-[9px] leading-relaxed text-ink-faint">
           文件只在本机保存；删除会话时会一起删除。单个文件上限 1 MB 文本 / 25 MB 二进制。
         </p>
       </div>

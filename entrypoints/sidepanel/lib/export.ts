@@ -1,9 +1,9 @@
 import { browser } from 'wxt/browser';
 import { documentBody, renderHtmlDocument } from '@/lib/export/document';
+import { downloadBytes } from '@/lib/export/download';
 import { type ExportFormat, exportFilename, fileTitle } from '@/lib/export/plan';
 import { extractTables } from '@/lib/export/tables';
 import { tablesToXlsx } from '@/lib/export/xlsx';
-import { downloadBytes } from './download';
 
 const PRINT_ENTRY = '/print.html';
 const PRINT_PAYLOAD_PREFIX = 'pagehand.print.';

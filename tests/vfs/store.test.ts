@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import {
   fileExists,
+  listAllFiles,
   listFiles,
   putBinaryFile,
   putTextFile,
@@ -125,5 +126,21 @@ describe('VFS 存储', () => {
     await removeSessionFiles('vfs-clean-a');
     expect(await listFiles('vfs-clean-a')).toHaveLength(0);
     expect(await listFiles('vfs-clean-b')).toHaveLength(1);
+  });
+
+  it('按会话分组列出全部文件，组内按更新时间倒序', async () => {
+    await putTextFile({ sessionId: 'vfs-all-a', path: 'files/a1.md', text: 'a1' });
+    await putTextFile({ sessionId: 'vfs-all-a', path: 'files/a2.md', text: 'a2' });
+    await putTextFile({ sessionId: 'vfs-all-b', path: 'files/b1.md', text: 'b1' });
+
+    const groups = await listAllFiles();
+    const a = groups.find((group) => group.sessionId === 'vfs-all-a');
+    const b = groups.find((group) => group.sessionId === 'vfs-all-b');
+
+    expect(a?.files.map((file) => file.path).sort()).toEqual(['files/a1.md', 'files/a2.md']);
+    expect(a?.files.map((file) => file.updatedAt)).toEqual(
+      [...(a?.files.map((file) => file.updatedAt) ?? [])].sort((x, y) => y - x),
+    );
+    expect(b?.files.map((file) => file.path)).toEqual(['files/b1.md']);
   });
 });

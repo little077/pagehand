@@ -1,8 +1,10 @@
-import { AlertTriangle, Ban, CheckCircle2, ChevronDown, Loader2 } from 'lucide-react';
+import { AlertTriangle, Ban, CheckCircle2, ChevronDown, ExternalLink, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { type BudgetSnapshot, formatTokenCount } from '@/lib/agent/budget';
 import { cn } from '@/lib/utils';
+import { parseVfsUri } from '@/lib/vfs/paths';
+import { openVfsPage } from '../lib/open-vfs';
 import type { ToolItem } from '../lib/runs';
 import { describeRun, formatDuration, formatElapsed, type RunView, toolLabel } from '../lib/runs';
 
@@ -99,6 +101,11 @@ function StepRow({
   const detailId = `step-detail-${tool.id}`;
   const artifact = (tool.details as { artifact?: { chars?: number } } | undefined)?.artifact;
   const summary = artifact ? `${tool.summary} · 原文已外置` : tool.summary;
+  // write_file 的 details 带 vfs:// 句柄，能直接定位到文件页，不用再从会话 id 猜。
+  const written =
+    tool.status === 'ok'
+      ? parseVfsUri((tool.details as { uri?: string } | undefined)?.uri ?? '')
+      : null;
 
   return (
     <li className="relative pb-1 pl-[26px] last:pb-0 before:absolute before:bottom-0 before:left-[8px] before:top-0 before:w-px before:bg-line before:content-[''] last:before:bottom-[calc(50%-1px)]">
@@ -152,6 +159,18 @@ function StepRow({
           id={detailId}
           className="mb-1.5 mt-1 space-y-2 rounded-[9px] border border-line bg-surface px-2.5 py-2"
         >
+          {written && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 w-full justify-start gap-1.5 rounded-md px-2 text-[10px] font-normal"
+              aria-label={`在文件页打开 ${written.path}`}
+              onClick={() => openVfsPage(written.sessionId, written.path)}
+            >
+              <ExternalLink size={11} className="flex-shrink-0" />
+              <span className="truncate">在文件页打开 {written.path}</span>
+            </Button>
+          )}
           <div>
             <div className="mb-1 text-[8px] font-bold uppercase tracking-[0.08em] text-ink-faint">
               参数

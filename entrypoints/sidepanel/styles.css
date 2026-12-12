@@ -256,6 +256,24 @@ textarea {
   text-underline-offset: 2px;
 }
 
+/* 正文里的文件路径：保持代码块的观感，但可点。 */
+.ph-file-link {
+  border-radius: 4px;
+  background: rgb(228 87 46 / 8%);
+  padding: 0.1em 0.35em;
+  color: var(--color-brand-strong);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.92em;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.ph-file-link:hover {
+  background: rgb(228 87 46 / 15%);
+  text-decoration-style: solid;
+}
+
 .ph-markdown table {
   margin: 0 0 0.75em;
   width: 100%;

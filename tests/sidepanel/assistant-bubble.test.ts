@@ -1,0 +1,63 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { AssistantBubble } from '@/entrypoints/sidepanel/components/AssistantBubble';
+
+const files = [{ path: 'files/peppa-pig.excalidraw' }, { path: 'files/攻略.md' }];
+
+function render(text: string, withFiles = true) {
+  return renderToStaticMarkup(
+    createElement(AssistantBubble, {
+      item: { kind: 'assistant', id: 'a1', text, status: 'done' },
+      files: withFiles ? files : [],
+      sessionId: 's-1',
+    }),
+  );
+}
+
+describe('回答里的文件链接', () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+    vi.spyOn(fakeBrowser.runtime, 'getURL').mockImplementation((path: string) => {
+      return `chrome-extension://test${path}`;
+    });
+  });
+
+  it('反引号里的会话文件变成文件页链接', () => {
+    const html = render('文件：`files/peppa-pig.excalidraw`');
+    expect(html).toContain('ph-file-link');
+    expect(html).toContain('chrome-extension://test/vfs.html#/s/s-1/files/peppa-pig.excalidraw');
+  });
+
+  it('只写文件名也能认，前提是会话里唯一', () => {
+    const html = render('看 `peppa-pig.excalidraw`');
+    expect(html).toContain('files/peppa-pig.excalidraw');
+  });
+
+  it('对不上文件的代码保持普通 code，不变成链接', () => {
+    expect(render('`read_file`')).not.toContain('ph-file-link');
+    expect(render('`files/missing.md`')).not.toContain('ph-file-link');
+  });
+
+  it('没有当前会话文件清单时不做猜测', () => {
+    expect(render('`files/peppa-pig.excalidraw`', false)).not.toContain('ph-file-link');
+  });
+
+  it('markdown 链接形式的 vfs 句柄也能打开', () => {
+    const html = render('[佩奇](vfs://s-2/files/攻略.md)');
+    expect(html).toContain('chrome-extension://test/vfs.html#/s/s-2/files/');
+  });
+
+  it('外部链接仍然是普通外链', () => {
+    const html = render('[官网](https://example.com/a)');
+    expect(html).toContain('href="https://example.com/a"');
+    expect(html).toContain('target="_blank"');
+    expect(html).not.toContain('ph-file-link');
+  });
+
+  it('javascript: 之类危险协议仍然被清空', () => {
+    const html = render('[坏](javascript:alert(1))');
+    expect(html).not.toContain('javascript:');
+  });
+});
