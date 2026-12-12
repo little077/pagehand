@@ -669,6 +669,14 @@ export class AgentSession {
     const guard = this.repeatGuard;
     if (!guard || !result.content || result.content.length === 0) return null;
     const outcome = guard.apply({ tool, args, blocks: result.content });
+    if (outcome.stuck) {
+      // 连续多次读到逐字相同的内容：继续跑只是重复烧 token，直接收轮。
+      // 先写 stopReason 再 abort，abort 的回调才不会把原因覆盖成 aborted。
+      this.budgetRunner?.markStuck();
+      this.pushTrace('run', '连续没有新进展，已停止', `${tool} · 第 ${outcome.repeat} 次相同结果`);
+      this.agent?.abort();
+      return outcome.blocks;
+    }
     if (outcome.action === 'none') return null;
     // read_page 自己已经用「与上次读取完全一致」说明过同一次重复，别再说第二遍。
     const alreadyExplained =

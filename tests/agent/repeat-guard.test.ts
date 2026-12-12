@@ -124,4 +124,38 @@ describe('重复调用护栏', () => {
     expect(outcome.action).toBe('none');
     expect(outcome.repeat).toBe(1);
   });
+
+  it('只读结果连续 5 次逐字相同，判定卡住', () => {
+    const repeated = guard();
+    const body = '正文'.repeat(300);
+    let last = repeated.apply({
+      tool: 'read_page',
+      args: { mode: 'text' },
+      blocks: [text(body)],
+    });
+    for (let index = 2; index <= 5; index += 1) {
+      last = repeated.apply({ tool: 'read_page', args: { mode: 'text' }, blocks: [text(body)] });
+    }
+    expect(last.repeat).toBe(5);
+    expect(last.stuck).toBe(true);
+    expect((last.blocks[0] as TextContent).text).toContain('已停止');
+  });
+
+  it('写操作重复同样参数不算卡住（可能是连续翻页）', () => {
+    const repeated = guard((tool) => tool === 'read_page');
+    let last = repeated.apply({
+      tool: 'interact',
+      args: { action: 'click', ref: 'e1' },
+      blocks: [text('点击后页面没有变化')],
+    });
+    for (let index = 2; index <= 6; index += 1) {
+      last = repeated.apply({
+        tool: 'interact',
+        args: { action: 'click', ref: 'e1' },
+        blocks: [text('点击后页面没有变化')],
+      });
+    }
+    expect(last.repeat).toBe(6);
+    expect(last.stuck).toBe(false);
+  });
 });

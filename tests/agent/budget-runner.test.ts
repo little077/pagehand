@@ -173,4 +173,11 @@ describe('终止原因', () => {
       elapsedMs: 5_000,
     });
   });
+
+  it('标记卡住后 stopReason 是 stuck，且不会被随后的 abort 覆盖', () => {
+    const { value } = runner();
+    value.markStuck();
+    value.markAborted();
+    expect(value.result().reason).toBe('stuck');
+  });
 });

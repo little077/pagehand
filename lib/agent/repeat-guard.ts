@@ -21,6 +21,11 @@ const DEFAULT_DEDUPE_MIN_CHARS = 400;
 const DEFAULT_NOTICE_AT = 2;
 /** 到这一次之后，提示升级为“停下来向用户说明”。 */
 const STUCK_HINT_AT = 5;
+/**
+ * 连续这么多次「只读工具 + 逐字相同的结果」判定为没有进展，由调用方收轮。
+ * 只读结果相同就是真的没有新信息；写操作重复同样参数可能是合法翻页，不在此列。
+ */
+const STUCK_STOP_AT = 5;
 const MAX_ENTRIES = 64;
 
 export type ToolBlock = TextContent | ImageContent;
@@ -41,6 +46,8 @@ export interface RepeatInput {
 export interface RepeatOutcome {
   blocks: ToolBlock[];
   action: 'none' | 'dedupe' | 'notice';
+  /** 只读工具连续返回逐字相同的结果，判定本轮没有进展。 */
+  stuck: boolean;
   /** 第几次出现同样的工具 + 参数（1 = 首次）。 */
   repeat: number;
   firstStep: number;
@@ -103,6 +110,18 @@ function repeatNotice(input: {
   return `${head}\n已经连续 ${input.repeat} 次没有产生新信息：停下来向用户说明卡在哪里，比继续重试更有用。`;
 }
 
+function stuckNotice(input: {
+  tool: string;
+  repeat: number;
+  firstStep: number;
+  chars: number;
+}): string {
+  return [
+    `【已停止：连续没有进展】${input.tool} 连续 ${input.repeat} 次返回了逐字相同的内容（${input.chars} 字，第一次在第 ${input.firstStep} 步），本轮已结束。`,
+    '继续用同样的参数只会重复同样的结果。换一种问法、换一个页面，或直接告诉用户页面里没有这个信息。',
+  ].join('\n');
+}
+
 export class RepeatGuard {
   private readonly options: RepeatGuardOptions;
   private readonly calls = new Map<string, Entry>();
@@ -124,11 +143,12 @@ export class RepeatGuard {
     const readOnly = this.options.isReadOnly(input.tool);
     const dedupeMinChars = this.options.dedupeMinChars ?? DEFAULT_DEDUPE_MIN_CHARS;
     const noticeAt = this.options.noticeAt ?? DEFAULT_NOTICE_AT;
+    const identical = previous !== undefined && previous.text === text;
 
     let blocks: ToolBlock[] = input.blocks;
     let action: RepeatOutcome['action'] = 'none';
 
-    if (readOnly && previous?.text === text && text.length >= dedupeMinChars) {
+    if (readOnly && identical && text.length >= dedupeMinChars) {
       const rest = input.blocks.filter((block) => block.type !== 'text');
       blocks = [
         {
@@ -149,10 +169,20 @@ export class RepeatGuard {
       action = 'notice';
     }
 
+    const stuck = readOnly && identical && repeat >= STUCK_STOP_AT;
+    if (stuck) {
+      blocks = [
+        {
+          type: 'text',
+          text: stuckNotice({ tool: input.tool, repeat, firstStep, chars: text.length }),
+        },
+      ];
+    }
+
     this.calls.delete(key);
     this.calls.set(key, { count: repeat, firstStep, text });
     this.evict();
-    return { blocks, action, repeat, firstStep, chars: text.length };
+    return { blocks, action, stuck, repeat, firstStep, chars: text.length };
   }
 
   /** 换会话 / 新一轮任务时清零；否则上一轮的「第 N 步」会误导这一轮。 */

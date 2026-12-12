@@ -36,7 +36,7 @@ export class RunBudgetRunner {
   private readonly onUpdate?: (snapshot: BudgetSnapshot) => void;
   private readonly onTimeout?: () => void;
   private timer: ReturnType<typeof setInterval> | null = null;
-  private stop: { reason: StopReason; detail: BudgetStopDetail } | null = null;
+  private stop: { reason: StopReason; detail?: BudgetStopDetail } | null = null;
   private aborted = false;
   private failed = false;
   private blockedCalls = 0;
@@ -147,6 +147,14 @@ export class RunBudgetRunner {
 
   markAborted(): void {
     if (!this.stop) this.aborted = true;
+  }
+
+  /**
+   * 连续没有新进展时由重复调用护栏触发。它不是预算维度（不是 calls/tokens/time），
+   * 所以只记 reason、不带 detail；判定依据见 repeat-guard 的 STUCK_STOP_AT。
+   */
+  markStuck(): void {
+    if (!this.stop) this.stop = { reason: 'stuck' };
   }
 
   markFailed(): void {
