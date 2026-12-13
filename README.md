@@ -144,6 +144,7 @@ docs/iterations/         每次迭代的设计、取舍与验收
 ## 文档与版本
 
 - 变更记录：[CHANGELOG.md](./CHANGELOG.md)
+- 迭代路线与当时的判断：[docs/agent-roadmap.md](./docs/agent-roadmap.md)
 - 每次迭代的设计与取舍：[docs/iterations/](./docs/iterations/)
 - 商店上架文案与素材：`docs/store-listing.md`、`store-assets/`
 - 界面与目录规范：`AGENTS.md`、`docs/ui-guidelines.md`
