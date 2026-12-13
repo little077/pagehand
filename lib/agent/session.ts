@@ -40,6 +40,7 @@ import type {
   UserFileRef,
 } from '@/lib/ipc/protocol';
 import { getPdfInfo } from '@/lib/page/offscreen';
+import { forkTitleOf, planFork, trimMessages } from '@/lib/sessions/fork';
 import {
   createSessionTitle,
   renameTitle,
@@ -64,7 +65,7 @@ import { setImageSupport, setReadScope } from '@/lib/tools/runtime';
 import { getTasks, normalizeTasks, renderTasksForPrompt, setTasks } from '@/lib/tools/task-board';
 import { extractToolImages } from '@/lib/tools/tool-images';
 import { joinPath, sanitizeFilename } from '@/lib/vfs/paths';
-import { putBinaryFile, putTextFile, removeSessionFiles } from '@/lib/vfs/store';
+import { copySessionFiles, putBinaryFile, putTextFile, removeSessionFiles } from '@/lib/vfs/store';
 import { ContextRunner } from './context-runner';
 import { InteractionBridge, type InteractionRequest, type InteractionStatus } from './interactions';
 import { RuntimeKeepAlive } from './keepalive';
@@ -249,6 +250,66 @@ export class AgentSession {
     this.applyRecord(record);
     await saveCurrentSessionId(id);
     this.emitSessionSwitched();
+  }
+
+  /**
+   * 从当前会话的某个位置分叉：复制到该条为止的对话 + 交付文件，然后切到新分支。
+   * `include=false` 表示「从这一条之前重来」（用户消息上用它）。
+   */
+  async forkSession(atItemId: string, include: boolean): Promise<void> {
+    if (!this.sessionId) {
+      this.emit({ type: 'error', message: '还没有可以分叉的会话。' });
+      return;
+    }
+    if (this.busy || this.bridge.pendingCount > 0) {
+      this.emit({ type: 'error', message: '这一轮还在处理，等它停下来再分叉。' });
+      return;
+    }
+
+    const source = await readSession(this.sessionId);
+    if (!source) {
+      this.emit({ type: 'error', message: '这个会话已经不在了，可能刚被删除。' });
+      return;
+    }
+
+    const plan = planFork(source, atItemId, include);
+    if (!plan || plan.items.length === 0) {
+      this.emit({ type: 'error', message: '这个位置之前没有可复制的对话。' });
+      return;
+    }
+
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    const record: SessionRecord = {
+      id,
+      createdAt: now,
+      updatedAt: now,
+      title: forkTitleOf(source.title),
+      model: source.model,
+      items: structuredClone(plan.items),
+      messages: structuredClone(trimMessages(source.messages, plan.keptUserCount)),
+    };
+
+    try {
+      await writeSession(record);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      this.emit({ type: 'error', message: `分叉失败：${detail}` });
+      return;
+    }
+
+    // 文件跟着分支走。复制失败不该把已经写好的对话丢掉，只记一条运行记录。
+    try {
+      const copied = await copySessionFiles(this.sessionId, id);
+      if (copied > 0) this.pushTrace('run', '分叉会话', `复制 ${copied} 个文件`);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      this.pushTrace('run', '分叉会话', `文件复制失败：${detail}`);
+    }
+
+    await this.openSession(id);
+    // 会话列表由后台维护：不刷新的话新分支要等下次打开抽屉才出现。
+    await this.emitSessions();
   }
 
   /**

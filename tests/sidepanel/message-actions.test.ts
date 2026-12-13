@@ -3,12 +3,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { MessageActions } from '@/entrypoints/sidepanel/components/MessageActions';
 
-function render(align?: 'start' | 'end') {
+function render(align?: 'start' | 'end', onFork?: () => void) {
   return renderToStaticMarkup(
     createElement(MessageActions, {
       getPlainText: () => '渲染后的正文',
       markdown: '# 标题\n\n正文',
       align,
+      onFork,
     }),
   );
 }
@@ -41,5 +42,19 @@ describe('消息复制按钮', () => {
   it('靠左时提示框改成左对齐，避免往左溢出', () => {
     expect(render('start')).toContain('left-[-4px]');
     expect(render('end')).toContain('right-[-4px]');
+  });
+});
+
+describe('分叉入口', () => {
+  it('不传回调时不出现，普通复制条不受影响', () => {
+    const html = render();
+    expect(html).not.toContain('aria-label="在此分叉"');
+    expect(html).not.toContain('GitFork');
+  });
+
+  it('传了回调才出现，并说明分叉会带走什么', () => {
+    const html = render('start', () => {});
+    expect(html).toContain('aria-label="在此分叉"');
+    expect(html).toContain('复制到这条回答为止');
   });
 });

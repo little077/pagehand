@@ -13,7 +13,7 @@ export const VFS_DIR_MIME = 'inode/directory';
 
 /** 命名空间记录：路径 → 内容。内容本体在 vfsBlobs，按 contentId 去重。 */
 export interface VfsEntry {
-  /** `${sessionId}\0${path}`；路径是会话内唯一命名。 */
+  /** `${sessionId}\0${path}`；路径是会话内唯一命名 */
   key: string;
   sessionId: string;
   path: string;
@@ -24,6 +24,11 @@ export interface VfsEntry {
   source: VfsSource;
   createdAt: number;
   updatedAt: number;
+  /**
+   * 这个文件以前用过的路径（改名后旧路径→当前路径的别名）。
+   * 回答里的旧链接靠它继续能打开；只保留最近若干条，避免无限增长。
+   */
+  previousPaths?: string[];
 }
 
 /** 内容记录：同一段文本 / 同一份字节无论被几个路径引用都只存一份。 */
@@ -45,6 +50,8 @@ export interface VfsFileInfo {
   source: VfsSource;
   createdAt: number;
   updatedAt: number;
+  /** 改名后仍可解析的旧路径，见 `VfsEntry.previousPaths`。 */
+  previousPaths?: string[];
 }
 
 export type VfsErrorCode =
@@ -76,6 +83,7 @@ export function toFileInfo(entry: VfsEntry): VfsFileInfo {
     source: entry.source,
     createdAt: entry.createdAt,
     updatedAt: entry.updatedAt,
+    ...(entry.previousPaths?.length ? { previousPaths: entry.previousPaths } : {}),
   };
 }
 

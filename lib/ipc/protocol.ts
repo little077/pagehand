@@ -304,8 +304,10 @@ export interface VfsFileView {
   mime: string;
   bytes: number;
   updatedAt: number;
-  /** 文件来源；UI 据此把抓取内容算作工作文件，而不是成果。 */
+  /** 文件来源；UI 据此把抓取内容归到工作文件，不当成成果。 */
   source?: 'fetch' | 'model' | 'tool' | 'upload';
+  /** 改名前的旧路径：回答里的旧链接靠它继续能打开。 */
+  previousPaths?: string[];
 }
 
 /** 其他会话的文件分组；展开“其他会话”时才请求。 */
@@ -342,6 +344,8 @@ export type UiToBg =
   | { type: 'list_models'; requestId: string; baseUrl: string; apiKey: string }
   | { type: 'list_sessions' }
   | { type: 'open_session'; id: string }
+  /** 从当前会话的某条消息分叉；include 表示是否保留这一条。 */
+  | { type: 'fork_session'; atItemId: string; include: boolean }
   | { type: 'rename_session'; id: string; title: string }
   | { type: 'delete_session'; id: string }
   | { type: 'list_grants' }
@@ -444,7 +448,14 @@ export type BgToUi =
   /** 会话文件发生变化（写入 / 删除 / 抓取落盘），UI 据此刷新列表与角标。 */
   | { type: 'vfs_changed'; sessionId: string | null }
   | { type: 'sessions'; sessions: SessionSummary[] }
-  | { type: 'vfs_files'; sessionId: string | null; files: VfsFileView[]; others?: VfsSessionView[] }
+  | {
+      type: 'vfs_files';
+      sessionId: string | null;
+      files: VfsFileView[];
+      /** 已删除的路径：正文里提到时渲染成灰字。 */
+      deleted?: string[];
+      others?: VfsSessionView[];
+    }
   | { type: 'vfs_preview'; sessionId: string; path: string; text: string; truncated: boolean }
   | { type: 'vfs_preview_error'; sessionId: string; path: string; message: string }
   /** 导出用的整份文本（预览只给前 2000 字，导出要全文）；转换在侧边栏完成。 */

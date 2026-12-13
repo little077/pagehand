@@ -1,13 +1,16 @@
 import type { Root } from 'mdast';
-import { resolveFileToken } from '@/lib/vfs/link';
+import { resolveFileRef } from '@/lib/vfs/link';
 
 interface FileRef {
   path: string;
+  previousPaths?: string[];
 }
 
 interface FileLinksOptions {
   files: readonly FileRef[];
   sessionId: string | null;
+  /** 删过且没再写回来的路径：渲染成灰字「已删除」，不再是链接。 */
+  deleted?: readonly string[];
 }
 
 /** 路径两侧的分隔符：空白和中英文标点。句点留给扩展名，不当分隔符。 */
@@ -39,12 +42,12 @@ function toNodes(value: string, options: FileLinksOptions): MarkdownNode[] | nul
   let cursor = 0;
   TOKEN.lastIndex = 0;
   for (let match = TOKEN.exec(value); match; match = TOKEN.exec(value)) {
-    const path = resolveFileToken(match[0], options.files);
-    if (!path) continue;
+    const ref = resolveFileRef(match[0], options.files, options.deleted ?? []);
+    if (!ref) continue;
     if (match.index > cursor) {
       nodes.push({ type: 'text', value: value.slice(cursor, match.index) });
     }
-    nodes.push(linkNode(match[0], path, options.sessionId));
+    nodes.push(linkNode(match[0], ref, options.sessionId));
     cursor = match.index + match[0].length;
   }
   if (nodes.length === 0) return null;
@@ -52,10 +55,16 @@ function toNodes(value: string, options: FileLinksOptions): MarkdownNode[] | nul
   return nodes;
 }
 
-function linkNode(label: string, path: string, sessionId: string): MarkdownNode {
+function linkNode(
+  label: string,
+  ref: { path: string; deleted: boolean },
+  sessionId: string,
+): MarkdownNode {
+  // 删掉的文件也留一条「链接」，交给 a 组件渲染成灰字，比凭空消失更容易理解。
+  const url = ref.deleted ? `vfs-deleted://${ref.path}` : `vfs://${sessionId}/${ref.path}`;
   return {
     type: 'link',
-    url: `vfs://${sessionId}/${path}`,
+    url,
     children: [{ type: 'text', value: label }],
   };
 }
@@ -71,8 +80,8 @@ function rewrite(parent: MarkdownNode, options: FileLinksOptions): void {
     }
     // 行内代码整段就是一个路径时才换；代码块（code）保持原样，不碰用户的代码。
     if (node.type === 'inlineCode' && node.value && options.sessionId) {
-      const path = resolveFileToken(node.value, options.files);
-      next.push(path ? linkNode(node.value, path, options.sessionId) : node);
+      const ref = resolveFileRef(node.value, options.files, options.deleted ?? []);
+      next.push(ref ? linkNode(node.value, ref, options.sessionId) : node);
       continue;
     }
     if (!OPAQUE.has(node.type)) rewrite(node, options);
@@ -90,7 +99,8 @@ function rewrite(parent: MarkdownNode, options: FileLinksOptions): void {
  */
 export function remarkFileLinks(options: FileLinksOptions) {
   return () => (tree: Root) => {
-    if (options.files.length === 0) return;
+    // 全删光的会话里 files 是空的，但正文里的旧引用还要能标成「已删除」。
+    if (options.files.length === 0 && (options.deleted?.length ?? 0) === 0) return;
     rewrite(tree, options);
   };
 }

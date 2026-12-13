@@ -92,6 +92,8 @@ export default function App() {
   const [skillSavedTick, setSkillSavedTick] = useState(0);
   const [skillError, setSkillError] = useState<string | null>(null);
   const [files, setFiles] = useState<VfsFileView[]>([]);
+  /** 已删除的路径：回答里提到时渲染成灰字，而不是点不开的链接。 */
+  const [deletedPaths, setDeletedPaths] = useState<string[]>([]);
   const [otherFiles, setOtherFiles] = useState<VfsSessionView[] | null>(null);
   const [filesLoading, setFilesLoading] = useState(false);
   const [othersLoading, setOthersLoading] = useState(false);
@@ -474,6 +476,7 @@ export default function App() {
           return;
         case 'vfs_files':
           setFiles(message.files);
+          setDeletedPaths(message.deleted ?? []);
           setFilesLoading(false);
           if (message.others) {
             setOtherFiles(message.others);
@@ -860,6 +863,11 @@ export default function App() {
     setSessionsOpen(false);
   }
 
+  /** 分叉由后台落盘并切换会话：切完会收到 session_switched，UI 不需要自己拼记录。 */
+  function forkSession(atItemId: string, include: boolean) {
+    portRef.current?.postMessage({ type: 'fork_session', atItemId, include } satisfies UiToBg);
+  }
+
   function renameSession(id: string, title: string) {
     portRef.current?.postMessage({ type: 'rename_session', id, title } satisfies UiToBg);
   }
@@ -990,6 +998,8 @@ export default function App() {
                 progress={runProgress}
                 contextRatio={context?.ratio ?? null}
                 files={files}
+                deleted={deletedPaths}
+                onFork={forkSession}
                 sessionId={sessionId}
               />
             </div>

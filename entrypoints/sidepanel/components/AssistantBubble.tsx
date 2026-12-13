@@ -3,7 +3,7 @@ import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markd
 import remarkGfm from 'remark-gfm';
 import type { ChatItem } from '@/lib/ipc/protocol';
 import { cn } from '@/lib/utils';
-import { resolveFileToken } from '@/lib/vfs/link';
+import { resolveFileRef } from '@/lib/vfs/link';
 import { parseVfsUri } from '@/lib/vfs/paths';
 import { remarkFileLinks } from '../lib/file-links';
 import { FileLink } from './FileLink';
@@ -12,7 +12,7 @@ import { MessageActions } from './MessageActions';
 type AssistantItem = Extract<ChatItem, { kind: 'assistant' }>;
 
 /** 允许 vfs 句柄通过 URL 白名单；其余仍走 defaultUrlTransform，javascript: 之类照旧被清空。 */
-const SAFE_HREF = /^(?:https?:|mailto:|tel:|vfs:)/i;
+const SAFE_HREF = /^(?:https?:|mailto:|tel:|vfs:|vfs-deleted:)/i;
 
 function transformUrl(url: string, key: string): string {
   if (key === 'href' && SAFE_HREF.test(url.trim())) return url;
@@ -29,10 +29,16 @@ function decodeHref(href: string): string {
   }
 }
 
+const DELETED_PREFIX = 'vfs-deleted:';
+
 interface AssistantBubbleProps {
   item: AssistantItem;
   /** 当前会话的文件清单；正文里提到的路径要能认成文件，加在参数里而不是靠正则猜。 */
-  files?: readonly { path: string }[];
+  files?: readonly { path: string; previousPaths?: string[] }[];
+  /** 已删除的路径：正文里提到时渲染成灰字，而不是点不开的链接。 */
+  deleted?: readonly string[];
+  /** 有值才出现「在此分叉」：保留到这条回答为止，复制成一个新会话。 */
+  onFork?: () => void;
   sessionId?: string | null;
 }
 
@@ -46,7 +52,7 @@ export function TypingDots() {
   );
 }
 
-export function AssistantBubble({ item, files, sessionId }: AssistantBubbleProps) {
+export function AssistantBubble({ item, files, deleted, onFork, sessionId }: AssistantBubbleProps) {
   const empty = item.text.trim().length === 0;
   const bodyRef = useRef<HTMLDivElement>(null);
 
@@ -63,21 +69,38 @@ export function AssistantBubble({ item, files, sessionId }: AssistantBubbleProps
       const uri = parseVfsUri(raw);
       if (uri) return uri;
       if (!sessionId) return null;
-      const path = resolveFileToken(raw, files ?? []);
-      return path ? { sessionId, path } : null;
+      const match = resolveFileRef(raw, files ?? [], deleted ?? []);
+      return match && !match.deleted ? { sessionId, path: match.path } : null;
     },
-    [files, sessionId],
+    [deleted, files, sessionId],
   );
 
   // 正文里写成普通文本、加粗或表格的路径，在 AST 层统一换成链接，不用模型配合。
   const remarkPlugins = useMemo(
-    () => [remarkGfm, remarkFileLinks({ files: files ?? [], sessionId: sessionId ?? null })],
-    [files, sessionId],
+    () => [
+      remarkGfm,
+      remarkFileLinks({
+        files: files ?? [],
+        sessionId: sessionId ?? null,
+        deleted: deleted ?? [],
+      }),
+    ],
+    [deleted, files, sessionId],
   );
 
   const components = useMemo<Components>(
     () => ({
       a: ({ href, children }) => {
+        if (href?.startsWith(DELETED_PREFIX)) {
+          return (
+            <span
+              className="cursor-not-allowed text-ink-faint line-through decoration-ink-faint/50"
+              title="文件已删除"
+            >
+              {children}
+            </span>
+          );
+        }
         const target = href ? linkOf(decodeHref(href)) : null;
         if (target) {
           return (
@@ -118,7 +141,16 @@ export function AssistantBubble({ item, files, sessionId }: AssistantBubbleProps
         </div>
       )}
       {item.error && <p className="mt-2 text-[10px] leading-relaxed text-danger">{item.error}</p>}
-      {!empty && <MessageActions align="start" getPlainText={getPlainText} markdown={item.text} />}
+      {!empty && (
+        <MessageActions
+          align="start"
+          getPlainText={getPlainText}
+          markdown={item.text}
+          onFork={item.status === 'done' ? onFork : undefined}
+          forkLabel="在此分叉"
+          forkDesc="保留到这条回答为止，开一个带同样文件的新会话"
+        />
+      )}
     </div>
   );
 }

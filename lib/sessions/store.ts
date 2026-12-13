@@ -8,7 +8,7 @@ import {
 } from './record';
 
 const DB_NAME = 'pagehand-sessions';
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 const SESSION_STORE = 'sessions';
 const ATTACHMENT_STORE = 'attachments';
 const META_STORE = 'sessionMeta';
@@ -16,6 +16,8 @@ const LINK_STORE = 'sessionAttachments';
 const ARTIFACT_STORE = 'artifacts';
 const VFS_STORE = 'vfs';
 const VFS_BLOB_STORE = 'vfsBlobs';
+/** 会话文件的「已删除」记号：只留路径，用来让历史回答里的旧链接显示成已删除而不是凭空消失。 */
+export const VFS_TOMBSTONE_STORE = 'vfsTombstones';
 const CURRENT_KEY = 'pagehand.sessions.current.v1';
 
 interface AttachmentLink {
@@ -109,6 +111,11 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(VFS_BLOB_STORE)) {
         db.createObjectStore(VFS_BLOB_STORE, { keyPath: 'id' });
+      }
+      // v5 → v6：文件删除记号。只记路径与时间，不存内容；同名文件重新写出来时清掉。
+      if (!db.objectStoreNames.contains(VFS_TOMBSTONE_STORE)) {
+        const tombstones = db.createObjectStore(VFS_TOMBSTONE_STORE, { keyPath: 'key' });
+        tombstones.createIndex('sessionId', 'sessionId');
       }
       // v1 → v2：回填列表元数据；旧记录的图片仍是内联，读取时兼容。
       if (event.oldVersion < 2 && tx) {

@@ -8,14 +8,23 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { browser } from 'wxt/browser';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/dialog';
 import { downloadBase64, downloadBytes } from '@/lib/export/download';
 import { listSessions } from '@/lib/sessions/store';
 import { cn } from '@/lib/utils';
 import { VFS_FORMAT_LABELS, VFS_FORMATS, type VfsFormatId, vfsFormatOf } from '@/lib/vfs/group';
 import { parseVfsPageHash, vfsPageHash } from '@/lib/vfs/link';
 import { basename } from '@/lib/vfs/paths';
-import { listAllFiles, readBinaryFile, readTextFile } from '@/lib/vfs/store';
+import {
+  listAllFiles,
+  movePath,
+  readBinaryFile,
+  readTextFile,
+  removeFile,
+  resolvePathStatus,
+} from '@/lib/vfs/store';
 import { isDeliverableFile, VfsError, type VfsFileInfo } from '@/lib/vfs/types';
 import { FileList, formatSize, type VfsEntry } from './FileList';
 import { FileViewer, type VfsPageFile } from './FileViewer';
@@ -53,6 +62,9 @@ export function VfsPage() {
   const [file, setFile] = useState<VfsPageFile | null>(null);
   const [fileLoading, setFileLoading] = useState(false);
   const [error, setError] = useState('');
+  /** 改名 / 删除的回执与失败原因，单独一行，不盖掉文件加载错误。 */
+  const [notice, setNotice] = useState('');
+  const [pendingDelete, setPendingDelete] = useState<VfsEntry | null>(null);
   const listTicket = useRef(0);
   const fileTicket = useRef(0);
 
@@ -91,6 +103,19 @@ export function VfsPage() {
     const alive = () => fileTicket.current === ticket;
 
     try {
+      // 旧链接可能是改名前的路径：先解析到当前路径，删掉的直接说明。
+      const status = await resolvePathStatus(id, path);
+      if (!alive()) return;
+      if (status?.deleted) {
+        setFile(null);
+        setError('这个文件已经删除了。');
+        return;
+      }
+      if (status && status.path !== path) {
+        window.location.hash = vfsPageHash(id, status.path);
+        return;
+      }
+
       const text = await readTextFile(id, path);
       if (!alive()) return;
       if (!text) {
@@ -240,6 +265,48 @@ export function VfsPage() {
 
   function openFile(entry: VfsEntry) {
     window.location.hash = vfsPageHash(entry.sessionId, entry.file.path);
+  }
+
+  /** 文件页是独立扩展页面：改完让侧边栏重新拉一次清单，回答里的链接也跟着更新。 */
+  function notifyChanged(id: string) {
+    void browser.runtime.sendMessage({ type: 'vfs_mutated', sessionId: id });
+  }
+
+  async function renameEntry(entry: VfsEntry, nextPath: string) {
+    setNotice('');
+    try {
+      await movePath(entry.sessionId, entry.file.path, nextPath);
+      await loadGroups();
+      notifyChanged(entry.sessionId);
+      setNotice(`已重命名为 ${nextPath}`);
+      if (sessionId === entry.sessionId && activePath === entry.file.path) {
+        window.location.hash = vfsPageHash(entry.sessionId, nextPath);
+      }
+    } catch (cause) {
+      setNotice(cause instanceof Error ? cause.message : String(cause));
+    }
+  }
+
+  function askDelete(entry: VfsEntry) {
+    setNotice('');
+    setPendingDelete(entry);
+  }
+
+  async function confirmDelete() {
+    const entry = pendingDelete;
+    if (!entry) return;
+    setPendingDelete(null);
+    try {
+      await removeFile(entry.sessionId, entry.file.path);
+      await loadGroups();
+      notifyChanged(entry.sessionId);
+      setNotice(`已删除 ${entry.file.path}`);
+      if (sessionId === entry.sessionId && activePath === entry.file.path) {
+        window.location.hash = vfsPageHash(entry.sessionId);
+      }
+    } catch (cause) {
+      setNotice(cause instanceof Error ? cause.message : String(cause));
+    }
   }
 
   function selectGroup(id: string) {
@@ -460,6 +527,8 @@ export function VfsPage() {
                         entries={block.entries}
                         showSource={mode === 'format'}
                         onOpen={openFile}
+                        onRename={renameEntry}
+                        onDelete={askDelete}
                         empty="这个分组下还没有文件。"
                       />
                     </div>
@@ -473,6 +542,22 @@ export function VfsPage() {
           </main>
         </div>
       </div>
+
+      {notice ? (
+        <p className="fixed bottom-4 left-1/2 z-40 -translate-x-1/2 rounded-lg border border-line bg-surface px-3 py-2 text-[10.5px] text-ink shadow-[0_10px_24px_rgb(58_42_24_/_16%)]">
+          {notice}
+        </p>
+      ) : null}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={`要删除「${pendingDelete ? basename(pendingDelete.file.path) : ''}」吗？`}
+        description="删除后不能恢复；回答里提到它时会显示成「已删除」，不会再是链接。"
+        confirmLabel="删除"
+        destructive
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 }

@@ -95,3 +95,47 @@ describe('回答里的文件链接', () => {
     expect(html).not.toContain('javascript:');
   });
 });
+
+describe('改名与删除后的正文引用', () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+    vi.spyOn(fakeBrowser.runtime, 'getURL').mockImplementation((path: string) => {
+      return `chrome-extension://test${path}`;
+    });
+  });
+
+  function renderWith(props: Record<string, unknown>) {
+    return renderToStaticMarkup(
+      createElement(AssistantBubble, {
+        item: { kind: 'assistant', id: 'a1', text: '见 files/职位汇总.md', status: 'done' },
+        sessionId: 's-1',
+        ...props,
+      } as never),
+    );
+  }
+
+  it('改名前的旧路径指向改名后的文件', () => {
+    const html = renderWith({
+      files: [{ path: 'files/职位汇总-西安.md', previousPaths: ['files/职位汇总.md'] }],
+    });
+    expect(html).toContain(
+      'chrome-extension://test/vfs.html#/s/s-1/files/%E8%81%8C%E4%BD%8D%E6%B1%87%E6%80%BB-%E8%A5%BF%E5%AE%89.md',
+    );
+  });
+
+  it('删掉的文件渲染成灰字，而不是点不开的链接', () => {
+    const html = renderWith({ files: [], deleted: ['files/职位汇总.md'] });
+    expect(html).not.toContain('ph-file-link');
+    expect(html).toContain('line-through');
+    expect(html).toContain('文件已删除');
+  });
+
+  it('同名文件重新生成后恢复成正常链接', () => {
+    const html = renderWith({
+      files: [{ path: 'files/职位汇总.md' }],
+      deleted: ['files/职位汇总.md'],
+    });
+    expect(html).toContain('ph-file-link');
+    expect(html).not.toContain('文件已删除');
+  });
+});

@@ -1,4 +1,4 @@
-import { idbDone, idbRequest, openSessionDb } from '@/lib/sessions/store';
+import { idbDone, idbRequest, openSessionDb, VFS_TOMBSTONE_STORE } from '@/lib/sessions/store';
 import { isUnderPath, LIBRARY_SCOPE, normalizeVfsPath, vfsKey } from './paths';
 import {
   toFileInfo,
@@ -12,6 +12,16 @@ import {
 
 const VFS_STORE = 'vfs';
 const VFS_BLOB_STORE = 'vfsBlobs';
+
+/** 改名最多保留多少条旧路径别名；再多就没意义了，键也只会无限增长。 */
+const ALIAS_LIMIT = 10;
+
+interface VfsTombstone {
+  key: string;
+  sessionId: string;
+  path: string;
+  deletedAt: number;
+}
 
 /** 单个文本文件上限；超出要求调用方先拆分，不要靠静默截断。 */
 export const VFS_MAX_TEXT_CHARS = 1_000_000;
@@ -118,6 +128,7 @@ async function commit(input: {
     db.transaction(VFS_STORE, 'readonly').objectStore(VFS_STORE).get(key),
   );
   const now = Date.now();
+  const aliases = isVfsEntry(existing) ? existing.previousPaths : undefined;
   const entry: VfsEntry = {
     key,
     sessionId: input.sessionId,
@@ -129,11 +140,14 @@ async function commit(input: {
     source: input.source,
     createdAt: isVfsEntry(existing) ? existing.createdAt : now,
     updatedAt: now,
+    ...(aliases?.length ? { previousPaths: aliases } : {}),
   };
 
-  const tx = db.transaction([VFS_STORE, VFS_BLOB_STORE], 'readwrite');
+  const tx = db.transaction([VFS_STORE, VFS_BLOB_STORE, VFS_TOMBSTONE_STORE], 'readwrite');
   tx.objectStore(VFS_BLOB_STORE).put(input.blob);
   tx.objectStore(VFS_STORE).put(entry);
+  // 同一个路径重新写出来了，之前的「已删除」记号就作废。
+  tx.objectStore(VFS_TOMBSTONE_STORE).delete(key);
   await idbDone(tx);
   return toFileInfo(entry);
 }
@@ -467,8 +481,9 @@ export async function movePath(
 
   const now = Date.now();
   const db = await openSessionDb();
-  const tx = db.transaction(VFS_STORE, 'readwrite');
+  const tx = db.transaction([VFS_STORE, VFS_TOMBSTONE_STORE], 'readwrite');
   const store = tx.objectStore(VFS_STORE);
+  const tombstones = tx.objectStore(VFS_TOMBSTONE_STORE);
   for (const dirPath of missingDirs) {
     store.put({
       key: vfsKey(sessionId, dirPath),
@@ -484,13 +499,21 @@ export async function movePath(
     } satisfies VfsEntry);
   }
   for (const { entry, path } of plan) {
+    // 把旧路径记成别名：回答里改名前的链接还能打开这个文件。
+    // 目录只搬子树，别名留给文件本身。
+    const aliases =
+      entry.kind === 'dir'
+        ? entry.previousPaths
+        : [...new Set([...(entry.previousPaths ?? []), entry.path])].slice(-ALIAS_LIMIT);
     store.delete(entry.key);
     store.put({
       ...entry,
       key: vfsKey(sessionId, path),
       path,
       updatedAt: now,
+      ...(aliases?.length ? { previousPaths: aliases } : {}),
     } satisfies VfsEntry);
+    tombstones.delete(vfsKey(sessionId, path));
   }
   await idbDone(tx);
 
@@ -575,8 +598,16 @@ export async function removeFile(sessionId: string, path: string): Promise<boole
   }
 
   const db = await openSessionDb();
-  const tx = db.transaction(VFS_STORE, 'readwrite');
+  const tx = db.transaction([VFS_STORE, VFS_TOMBSTONE_STORE], 'readwrite');
   tx.objectStore(VFS_STORE).delete(entry.key);
+  if (entry.kind !== 'dir') {
+    tx.objectStore(VFS_TOMBSTONE_STORE).put({
+      key: entry.key,
+      sessionId,
+      path: normalized,
+      deletedAt: Date.now(),
+    } satisfies VfsTombstone);
+  }
   await idbDone(tx);
 
   if (entry.contentId) await dropBlobIfUnused(db, entry.contentId);
@@ -593,6 +624,21 @@ export async function removeSessionFiles(sessionId: string): Promise<void> {
       .getAll(sessionId),
   );
   const entries = values.filter(isVfsEntry);
+
+  const tombstoneKeys = await idbRequest<IDBValidKey[]>(
+    db
+      .transaction(VFS_TOMBSTONE_STORE, 'readonly')
+      .objectStore(VFS_TOMBSTONE_STORE)
+      .index('sessionId')
+      .getAllKeys(sessionId),
+  );
+  if (tombstoneKeys.length > 0) {
+    const tx = db.transaction(VFS_TOMBSTONE_STORE, 'readwrite');
+    const store = tx.objectStore(VFS_TOMBSTONE_STORE);
+    for (const key of tombstoneKeys) store.delete(key);
+    await idbDone(tx);
+  }
+
   if (entries.length === 0) return;
 
   const tx = db.transaction(VFS_STORE, 'readwrite');
@@ -601,4 +647,113 @@ export async function removeSessionFiles(sessionId: string): Promise<void> {
 
   const contentIds = new Set(entries.map((entry) => entry.contentId));
   for (const contentId of contentIds) await dropBlobIfUnused(db, contentId);
+}
+
+function isTombstone(value: unknown): value is VfsTombstone {
+  if (!value || typeof value !== 'object') return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.key === 'string' &&
+    typeof record.sessionId === 'string' &&
+    typeof record.path === 'string' &&
+    typeof record.deletedAt === 'number'
+  );
+}
+
+/** 该会话里删过、之后没有再写回来的路径；回答里的旧链接据此显示成「已删除」。 */
+export async function listDeletedPaths(sessionId: string): Promise<string[]> {
+  if (!sessionId) return [];
+  const db = await openSessionDb();
+  const values = await idbRequest<unknown[]>(
+    db
+      .transaction(VFS_TOMBSTONE_STORE, 'readonly')
+      .objectStore(VFS_TOMBSTONE_STORE)
+      .index('sessionId')
+      .getAll(sessionId),
+  );
+  return values.filter(isTombstone).map((item) => item.path);
+}
+
+export interface VfsPathStatus {
+  /** 现在真正的路径：改过名时是改名后的。 */
+  path: string;
+  deleted: boolean;
+}
+
+/**
+ * 把历史文本里提到的路径解析到当前文件：
+ * 1. 现在就叫这个名字 → 直接命中；
+ * 2. 是某个文件改名前的旧路径（别名）→ 返回它的新路径；
+ * 3. 删过且没再写回来 → `deleted: true`，调用方据此渲染成「已删除」；
+ * 4. 都不是 → null。
+ */
+export async function resolvePathStatus(
+  sessionId: string,
+  rawPath: string,
+): Promise<VfsPathStatus | null> {
+  let normalized: string;
+  try {
+    normalized = normalizeVfsPath(rawPath);
+  } catch {
+    return null;
+  }
+
+  const entry = await getEntry(sessionId, normalized);
+  if (entry) return { path: entry.path, deleted: false };
+
+  const entries = await readSessionEntries(sessionId);
+  const renamed = entries.find((item) => item.previousPaths?.includes(normalized));
+  if (renamed) return { path: renamed.path, deleted: false };
+
+  const db = await openSessionDb();
+  const tombstone = await idbRequest<unknown>(
+    db
+      .transaction(VFS_TOMBSTONE_STORE, 'readonly')
+      .objectStore(VFS_TOMBSTONE_STORE)
+      .get(vfsKey(sessionId, normalized)),
+  );
+  return isTombstone(tombstone) ? { path: normalized, deleted: true } : null;
+}
+
+/**
+ * fork 时把整个会话的文件复制到新分支。
+ *
+ * 带上工作材料（`cache/`）而不只是交付物：回答里引用的页面正文、截图都在那边，
+ * 只复制 `files/` 会让新分支的旧链接变成死链。
+ * 内容按 hash 去重（blob 键是内容 id），复制只多几条路径记录，不重复占空间。
+ */
+export async function copySessionFiles(
+  fromSessionId: string,
+  toSessionId: string,
+): Promise<number> {
+  if (!fromSessionId || !toSessionId || fromSessionId === toSessionId) return 0;
+  const entries = (await readSessionEntries(fromSessionId)).filter((entry) => entry.kind !== 'dir');
+
+  let copied = 0;
+  for (const entry of entries) {
+    if (entry.kind === 'text') {
+      const read = await readTextFile(fromSessionId, entry.path);
+      if (!read) continue;
+      await putTextFile({
+        sessionId: toSessionId,
+        path: entry.path,
+        text: read.text,
+        mime: entry.mime,
+        source: entry.source,
+      });
+      copied += 1;
+      continue;
+    }
+    const binary = await readBinaryFile(fromSessionId, entry.path);
+    if (!binary) continue;
+    await putBinaryFile({
+      sessionId: toSessionId,
+      path: entry.path,
+      data: binary.data,
+      mime: entry.mime,
+      source: entry.source,
+    });
+    copied += 1;
+  }
+  return copied;
 }

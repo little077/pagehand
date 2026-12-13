@@ -17,11 +17,23 @@ interface MessageListProps {
   /** 本轮上下文占用比例，运行块的进度条按它推进，与底部上下文指示器同一口径。 */
   contextRatio?: number | null;
   /** 当前会话文件清单与 id，用来把回答里提到的文件渲染成可点链接。 */
-  files?: readonly { path: string }[];
+  files?: readonly { path: string; previousPaths?: string[] }[];
+  /** 已删除的路径：正文里提到时渲染成灰字。 */
+  deleted?: readonly string[];
+  /** 在某条消息处分叉：`include` 为 true 保留这一条，false 从这一条之前重来。 */
+  onFork?: (itemId: string, include: boolean) => void;
   sessionId?: string | null;
 }
 
-function UserBubble({ item, sessionId }: { item: UserItem; sessionId?: string | null }) {
+function UserBubble({
+  item,
+  sessionId,
+  onFork,
+}: {
+  item: UserItem;
+  sessionId?: string | null;
+  onFork?: () => void;
+}) {
   const images = item.attachments ?? [];
   const files = item.files ?? [];
   const skills = item.skills ?? [];
@@ -78,7 +90,14 @@ function UserBubble({ item, sessionId }: { item: UserItem; sessionId?: string | 
           <div className="rounded-[16px] rounded-br-[4px] bg-bubble px-3.5 py-2.5 text-[12.5px] leading-[1.7] text-ink">
             <p className="m-0 whitespace-pre-wrap">{item.text}</p>
           </div>
-          <MessageActions align="end" getPlainText={() => plainText} markdown={plainText} />
+          <MessageActions
+            align="end"
+            getPlainText={() => plainText}
+            markdown={plainText}
+            onFork={onFork}
+            forkLabel="从这里重来"
+            forkDesc="只带这条之前的对话，换一种问法重新开始"
+          />
         </div>
       ) : null}
     </div>
@@ -92,6 +111,8 @@ export function MessageList({
   progress,
   contextRatio,
   files,
+  deleted,
+  onFork,
   sessionId,
 }: MessageListProps) {
   const blocks = useMemo(() => groupConversation(items, { busy }), [items, busy]);
@@ -99,13 +120,21 @@ export function MessageList({
     <div ref={contentRef} className="space-y-4 px-3.5 py-3.5 pb-6">
       {blocks.map((block) => {
         if (block.kind === 'user') {
-          return <UserBubble key={block.item.id} item={block.item} sessionId={sessionId} />;
+          return (
+            <UserBubble
+              key={block.item.id}
+              item={block.item}
+              sessionId={sessionId}
+              onFork={onFork ? () => onFork(block.item.id, false) : undefined}
+            />
+          );
         }
         if (block.kind === 'divider') {
           return <ContextDivider key={block.item.id} item={block.item} />;
         }
 
         const { run } = block;
+        const answer = run.answer;
         const liveProgress = run.userId === progress?.userId ? progress : null;
         // 没有工具调用的纯问答不套运行块，保持简单对话的阅读节奏。
         if (run.tools.length === 0) {
@@ -123,10 +152,22 @@ export function MessageList({
           return (
             <div key={run.id} className="space-y-3.5">
               {run.notes.map((note) => (
-                <AssistantBubble key={note.id} item={note} files={files} sessionId={sessionId} />
+                <AssistantBubble
+                  key={note.id}
+                  item={note}
+                  files={files}
+                  deleted={deleted}
+                  sessionId={sessionId}
+                />
               ))}
-              {run.answer && (
-                <AssistantBubble item={run.answer} files={files} sessionId={sessionId} />
+              {answer && (
+                <AssistantBubble
+                  item={answer}
+                  files={files}
+                  deleted={deleted}
+                  onFork={onFork ? () => onFork(answer.id, true) : undefined}
+                  sessionId={sessionId}
+                />
               )}
             </div>
           );
@@ -135,8 +176,14 @@ export function MessageList({
         return (
           <div key={run.id} className="space-y-3.5">
             <AgentRun run={run} progress={liveProgress} contextRatio={contextRatio} />
-            {run.answer && (
-              <AssistantBubble item={run.answer} files={files} sessionId={sessionId} />
+            {answer && (
+              <AssistantBubble
+                item={answer}
+                files={files}
+                deleted={deleted}
+                onFork={onFork ? () => onFork(answer.id, true) : undefined}
+                sessionId={sessionId}
+              />
             )}
           </div>
         );

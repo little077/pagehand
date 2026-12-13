@@ -90,20 +90,59 @@ function cleanToken(input: string): string {
  *
  * 只做白名单匹配：文字必须正好是一个已存在文件的路径，或正好是某个文件的
  * 文件名且该文件名在会话里唯一。这样普通单词、命令、URL 都不会被误判成链接。
+ * 改名后的旧路径（别名）同样命中，返回当前路径。
  */
-export function resolveFileToken(input: string, files: readonly { path: string }[]): string | null {
+export function resolveFileToken(input: string, files: readonly FileTokenTarget[]): string | null {
+  return resolveFileRef(input, files)?.path ?? null;
+}
+
+/** 文件在正文匹配时最少需要知道的字段：当前路径 + 改名前的别名。 */
+export interface FileTokenTarget {
+  path: string;
+  previousPaths?: string[];
+}
+
+export interface FileRefMatch {
+  /** 当前路径；改过名时是改名后的。 */
+  path: string;
+  deleted: boolean;
+}
+
+/**
+ * 比 `resolveFileToken` 多一层「已删除」：
+ * 命中删除记号时返回 `deleted: true`，调用方渲染成灰字而不是链接。
+ */
+export function resolveFileRef(
+  input: string,
+  files: readonly FileTokenTarget[],
+  deleted: readonly string[] = [],
+): FileRefMatch | null {
   const token = cleanToken(input);
   if (!token || token.length > 400) return null;
 
   const uri = parseVfsUri(token);
-  if (uri) return uri.path;
+  if (uri) return { path: uri.path, deleted: false };
 
   const exact = files.find((file) => file.path === token);
-  if (exact) return exact.path;
+  if (exact) return { path: exact.path, deleted: false };
+
+  const renamed = files.find((file) => file.previousPaths?.includes(token));
+  if (renamed) return { path: renamed.path, deleted: false };
+
+  if (deleted.includes(token)) return { path: token, deleted: true };
 
   // 带目录的文字对不上就不猜，避免 `2026/报告.md` 命中别的目录下的同名文件。
   if (token.includes('/')) return null;
 
-  const matches = files.filter((file) => basename(file.path) === token);
-  return matches.length === 1 ? (matches[0]?.path ?? null) : null;
+  // 文件名匹配要把改名前的名字也算上，否则「只写文件名」的旧写法会在改名后失效。
+  const matches = files.filter(
+    (file) =>
+      basename(file.path) === token ||
+      file.previousPaths?.some((path) => basename(path) === token) === true,
+  );
+  if (matches.length === 1) return { path: matches[0]?.path ?? token, deleted: false };
+  if (matches.length > 1) return null;
+
+  const deletedMatches = deleted.filter((path) => basename(path) === token);
+  return deletedMatches.length === 1 ? { path: deletedMatches[0] as string, deleted: true } : null;
 }

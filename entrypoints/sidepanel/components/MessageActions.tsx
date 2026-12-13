@@ -1,4 +1,4 @@
-import { Check, Copy, FileCode } from 'lucide-react';
+import { Check, Copy, FileCode, GitFork } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { TopTip } from '@/components/ui/top-tip';
@@ -14,6 +14,11 @@ interface MessageActionsProps {
   markdown: string;
   /** 跟随消息方向：回答靠左，操作条也在左；用户消息靠右，操作条在右。 */
   align?: 'start' | 'end';
+  /** 有值才出现「分叉」按钮：回答上表示保留到此条，用户消息上表示从这条重来。 */
+  onFork?: () => void;
+  /** 分叉按钮的说明；两种落点语义不同，文案跟着传。 */
+  forkLabel?: string;
+  forkDesc?: string;
   className?: string;
 }
 
@@ -23,6 +28,9 @@ export function MessageActions({
   getPlainText,
   markdown,
   align = 'end',
+  onFork,
+  forkLabel = '在此分叉',
+  forkDesc = '复制到这条回答为止，文件和对话一起带走',
   className,
 }: MessageActionsProps) {
   const [copied, setCopied] = useState<CopyKind | null>(null);
@@ -100,6 +108,20 @@ export function MessageActions({
           desc={copied === 'markdown' ? 'Markdown 已在剪贴板' : '保留标题、代码块和链接写法'}
         />
       </Button>
+
+      {onFork ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={forkLabel}
+          className="group relative text-ink-faint hover:text-ink"
+          onClick={onFork}
+        >
+          <GitFork size={12} strokeWidth={1.9} />
+          <TopTip side="top" align={tipAlign} label={forkLabel} desc={forkDesc} />
+        </Button>
+      ) : null}
     </div>
   );
 }

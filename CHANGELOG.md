@@ -10,6 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### 新增 / Added
 
+- 文件页能改名和删除了：列表行 hover 出「⋯」、右键同一菜单，改名是行内输入（回车保存、Esc 取消），删除要二次确认。只对 `files/` 下的交付物开放，`cache/` 的工作材料不给入口。改名不靠「让模型重新写一遍」——旧路径记成别名、删除记成删除记号，回答正文、工具步骤卡、已经打开的文件页 URL 里的旧路径都会解析到当前文件；删掉的文件在正文里显示成灰色删除线，而不是一个点不开的链接。历史消息的文本一个字都不改。
+- 会话可以分叉了：每条回答下有「在此分叉」，每条用户消息下有「从这里重来」，复制出一个新会话并自动切过去。切点固定在下一条用户消息之前，`toolCall` 与 `toolResult` 天然成对，不需要再修一遍上下文；末尾跑到一半的工具、正在流式输出的回答、还没回答的提问都会退掉。新分支的文件整份复制（blob 按内容 hash 共享，只多几条路径记录），标题记成「原标题 · 分叉」；`tasks` / `checkpoints` / `trace` 不带过去，它们属于原来那条分支。
+- Files can now be renamed and deleted from the file page: hover a row for the "⋯" menu, or right-click it for the same menu. Renaming is inline (Enter saves, Esc cancels) and deleting asks for confirmation. Only deliverables under `files/` are editable; `cache/` holds the agent's working material and stays read-only. Renaming does not depend on the model rewriting anything — old paths are kept as aliases and deletions as tombstones, so stale paths in answer text, tool step cards and already-open file-page URLs all resolve to the current file, while deleted files render as struck-through grey text instead of a dead link. Historical message text is never rewritten.
+- Sessions can be forked: "在此分叉" under each answer and "从这里重来" under each user message copy a new session and switch to it. The cut always lands before the next user message, so `toolCall` and `toolResult` stay paired and no context repair is needed; a half-finished tool, a streaming answer, or an unanswered question at the tail is dropped. Files are copied in full (blobs are shared by content hash, so a copy only adds path records) and the title becomes "原标题 · 分叉"; `tasks` / `checkpoints` / `trace` stay with the original branch.
+
 - 新增 `chrome_api`：把浏览器自身的数据接进来——书签（读树、搜索、新建 / 改名 / 移动 / 删除）、浏览历史、下载、窗口、最近关闭的会话、常访问站点、按条件查标签页。一个工具配一张白名单，`help` 按需返回签名与示例；参数个数和首参类型先校验，失败按 `not_allowed` / `invalid_args` / `permission_missing` / `not_found` / `unsupported` / `api_error` 分别给出下一步。读结果按方法裁剪字段、限制条数，书签树按缩进带 id 渲染，模型能拿 id 做后续操作。
 - 整理类任务用 `batch` 一次提交：同一命名空间的写方法最多 50 个顺序执行，只弹一次确认；回执给成功数并逐条列出失败项，模型能对回自己发的那条操作。没有它，「整理书签」会变成二十多张确认卡。
 - 写操作（删除 / 移动 / 新建 / 关闭窗口 / 取消下载）每次确认、不提供「始终允许」，卡片写具体对象（书签标题、窗口里几个标签页、下载文件名）；目标已经不存在时不弹卡片，交给工具报 `not_found`。

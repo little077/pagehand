@@ -27,6 +27,7 @@ import type { SkillMeta } from '@/lib/skills/types';
 import { SkillError } from '@/lib/skills/types';
 import { basename } from '@/lib/vfs/paths';
 import {
+  listDeletedPaths,
   listFiles,
   readBinaryFile,
   readTextFile,
@@ -208,6 +209,10 @@ export default defineBackground(() => {
         await session.openSession(message.id);
         return;
       }
+      case 'fork_session': {
+        await session.forkSession(message.atItemId, message.include);
+        return;
+      }
       case 'rename_session': {
         await session.renameSession(message.id, message.title);
         return;
@@ -240,8 +245,10 @@ export default defineBackground(() => {
                 bytes: file.bytes,
                 updatedAt: file.updatedAt,
                 source: file.source,
+                ...(file.previousPaths?.length ? { previousPaths: file.previousPaths } : {}),
               }))
             : [];
+          const deleted = message.sessionId ? await listDeletedPaths(message.sessionId) : [];
           const others = message.withOthers
             ? await collectOtherSessions(message.sessionId)
             : undefined;
@@ -249,6 +256,7 @@ export default defineBackground(() => {
             type: 'vfs_files',
             sessionId: message.sessionId,
             files,
+            ...(deleted.length > 0 ? { deleted } : {}),
             ...(others ? { others } : {}),
           } satisfies BgToUi);
         } catch (error) {
@@ -573,6 +581,18 @@ export default defineBackground(() => {
       }
     }
   }
+
+  // 独立文件页（vfs.html）改名 / 删除后走这条消息，让侧边栏重新拉清单：
+  // 回答里的文件链接是按「当前清单」渲染的，不刷新就会指回旧路径。
+  browser.runtime.onMessage.addListener((message: unknown) => {
+    if (!message || typeof message !== 'object') return;
+    const record = message as { type?: unknown; sessionId?: unknown };
+    if (record.type !== 'vfs_mutated') return;
+    port?.postMessage({
+      type: 'vfs_changed',
+      sessionId: typeof record.sessionId === 'string' ? record.sessionId : null,
+    } satisfies BgToUi);
+  });
 
   browser.runtime.onConnect.addListener((incoming) => {
     if (incoming.name !== PORT_NAME) return;
