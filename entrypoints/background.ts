@@ -15,9 +15,9 @@ import {
   type VfsSessionView,
 } from '@/lib/ipc/protocol';
 import { clearAllSessions, listSessions } from '@/lib/sessions/store';
-import { invalidateSkillCatalog } from '@/lib/skills/catalog';
 import {
   listSkills,
+  onSkillLibraryChanged,
   readSkill,
   removeSkill,
   setSkillEnabled,
@@ -119,6 +119,17 @@ export default defineBackground(() => {
     if (!port) return;
     try {
       port.postMessage(message);
+    } catch {
+      port = null;
+    }
+  });
+
+  // 技能库是全局面板资源：模型用 skill 工具、界面保存、以后的导入或同步都从 store 写入，
+  // 统一在这里转成一次「重拉列表」。否则 `/` 菜单会停在打开面板时的旧快照上。
+  onSkillLibraryChanged(() => {
+    if (!port) return;
+    try {
+      port.postMessage({ type: 'skills_changed' } satisfies BgToUi);
     } catch {
       port = null;
     }
@@ -465,13 +476,11 @@ export default defineBackground(() => {
             origin: 'user',
             session: '',
           });
-          invalidateSkillCatalog();
           port?.postMessage({
             type: 'skill_saved',
             name: message.name,
             created: result.created,
           } satisfies BgToUi);
-          port?.postMessage({ type: 'skills', skills: await skillViews() } satisfies BgToUi);
         } catch (error) {
           port?.postMessage({
             type: 'skill_error',
@@ -484,8 +493,6 @@ export default defineBackground(() => {
       case 'toggle_skill': {
         try {
           await setSkillEnabled(message.name, message.enabled);
-          invalidateSkillCatalog();
-          port?.postMessage({ type: 'skills', skills: await skillViews() } satisfies BgToUi);
         } catch (error) {
           port?.postMessage({
             type: 'skill_error',
@@ -506,8 +513,6 @@ export default defineBackground(() => {
             } satisfies BgToUi);
             return;
           }
-          invalidateSkillCatalog();
-          port?.postMessage({ type: 'skills', skills: await skillViews() } satisfies BgToUi);
         } catch (error) {
           port?.postMessage({
             type: 'skill_error',

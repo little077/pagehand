@@ -466,6 +466,8 @@ export type BgToUi =
   | { type: 'vfs_deleted'; sessionId: string; path: string; ok: boolean; message?: string }
   /** 技能列表；写入、删除、启停后都会重发一份。 */
   | { type: 'skills'; skills: SkillView[] }
+  /** 技能库被写入（模型用 skill 工具、界面保存或以后的其他入口），UI 据此重拉列表。 */
+  | { type: 'skills_changed' }
   | { type: 'skill_text'; skill: SkillView & { body: string } }
   | { type: 'skill_saved'; name: string; created: boolean }
   | {

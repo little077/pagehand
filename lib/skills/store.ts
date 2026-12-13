@@ -24,6 +24,39 @@ import {
   type SkillMeta,
 } from './types';
 
+type SkillLibraryListener = () => void;
+
+let revision = 0;
+const listeners = new Set<SkillLibraryListener>();
+
+/**
+ * 库的修订号：每次成功写入 +1。系统提示的技能索引按它判断缓存是否过期——
+ * 失效由写入口自己发布，调用方不必记得手动标脏。
+ */
+export function skillsRevision(): number {
+  return revision;
+}
+
+/** 订阅库变更（写入 / 启停 / 删除）。返回取消订阅函数。 */
+export function onSkillLibraryChanged(listener: SkillLibraryListener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function publishChange(): void {
+  revision += 1;
+  for (const listener of listeners) {
+    try {
+      listener();
+    } catch (error) {
+      // 订阅方（如往已断开的 Port 推送）失败不能反过来让写库失败。
+      console.error('[pagehand] skill library listener failed', error);
+    }
+  }
+}
+
 /** 库作用域里的固定路径：`skills/<name>/SKILL.md`。 */
 export function skillPath(name: string): string {
   return `${SKILLS_DIR}/${name}/${SKILL_FILE}`;
@@ -135,6 +168,7 @@ export async function writeSkill(draft: SkillDraft): Promise<WriteSkillResult> {
     mime: 'text/markdown',
     source: draft.origin === 'model' ? 'model' : 'tool',
   });
+  publishChange();
 
   return { path, created: !existing, chars: text.length };
 }
@@ -152,6 +186,7 @@ export async function setSkillEnabled(name: string, enabled: boolean): Promise<S
     mime: 'text/markdown',
     source: document.origin === 'model' ? 'model' : 'tool',
   });
+  publishChange();
 
   return { ...document, enabled, updatedAt: Date.now() };
 }
@@ -166,5 +201,6 @@ export async function removeSkill(name: string): Promise<boolean> {
   } catch {
     // 目录里还有 references/ 之类的文件，留着比强删安全。
   }
+  publishChange();
   return true;
 }

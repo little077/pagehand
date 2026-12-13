@@ -1,6 +1,6 @@
 import { estimateTextTokens } from '@/lib/context/tokens';
 import { renderIndexLine } from './parse';
-import { listSkills } from './store';
+import { listSkills, skillsRevision } from './store';
 import type { SkillMeta } from './types';
 
 /** 索引里最多列 30 条：再多就不是「按需加载」，而是把技能正文搬进系统提示。 */
@@ -38,22 +38,23 @@ export function renderSkillSection(skills: SkillMeta[]): string {
 }
 
 let section = '';
-let loaded = false;
-let stale = true;
+/** 缓存对应的库修订号；-1 表示还没读过。 */
+let cachedRevision = -1;
 
 /**
- * 每个 Service Worker 生命周期只读一次库；写入后由 `invalidateSkillCatalog` 标脏。
+ * 索引缓存按库的修订号失效：每个 Service Worker 生命周期只读一次库，
+ * 任何写入口写入后修订号自然变化，下一次进入这里就会重读，不需要调用方标脏。
  * 读失败不抛给调用方——技能读不出来不应该让整轮对话起不来，沿用上一份索引即可。
  */
 export async function ensureSkillCatalog(): Promise<string> {
-  if (loaded && !stale) return section;
+  const revision = skillsRevision();
+  if (revision === cachedRevision) return section;
   try {
     section = renderSkillSection(await listSkills());
   } catch (error) {
     console.error('[pagehand] failed to load skill catalog', error);
   }
-  loaded = true;
-  stale = false;
+  cachedRevision = revision;
   return section;
 }
 
@@ -61,17 +62,12 @@ export function currentSkillSection(): string {
   return section;
 }
 
-export function invalidateSkillCatalog(): void {
-  stale = true;
-}
-
 /** 索引是否落后于库内容；会话据此决定要不要重建 Agent 换系统提示。 */
 export function skillCatalogStale(): boolean {
-  return stale;
+  return cachedRevision !== skillsRevision();
 }
 
 export function resetSkillCatalog(): void {
   section = '';
-  loaded = false;
-  stale = true;
+  cachedRevision = -1;
 }

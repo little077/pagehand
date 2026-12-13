@@ -1,6 +1,5 @@
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core';
 import { Type } from 'typebox';
-import { invalidateSkillCatalog } from '@/lib/skills/catalog';
 import { listSkills, readSkill, removeSkill, writeSkill } from '@/lib/skills/store';
 import {
   SKILL_BODY_MAX_CHARS,
@@ -217,7 +216,6 @@ export const skillTool: AgentTool<typeof parameters, SkillDetails> = {
           origin: 'model',
           session,
         });
-        invalidateSkillCatalog();
         return {
           content: [
             {
@@ -257,7 +255,6 @@ export const skillTool: AgentTool<typeof parameters, SkillDetails> = {
         code: 'not_found',
       });
     }
-    invalidateSkillCatalog();
     return {
       content: [
         {

@@ -74,6 +74,11 @@ const RECONNECT_MAX_DELAY_MS = 15_000;
 const MODEL_LIST_TIMEOUT_MS = 20_000;
 const CAPTURE_TIMEOUT_MS = 70_000;
 
+/** 重拉技能列表；放在模块级，好让 `applyMessage` 调它而不重建回调。 */
+function requestSkills(port: Browser.runtime.Port | null): void {
+  port?.postMessage({ type: 'list_skills' } satisfies UiToBg);
+}
+
 export default function App() {
   const [connection, setConnection] = useState<Connection>('connecting');
   const [config, setConfig] = useState<ProviderConfig | null>(null);
@@ -544,6 +549,10 @@ export default function App() {
           setSkills(message.skills);
           setSkillsLoading(false);
           return;
+        case 'skills_changed':
+          // 模型用 skill 工具写了库，或别的入口改了库：重拉一份，`/` 菜单才不会停在旧快照。
+          requestSkills(portRef.current);
+          return;
         case 'skill_text':
           setSkillDetail(message.skill);
           setSkillDetailLoading(false);
@@ -835,7 +844,7 @@ export default function App() {
       return;
     }
     setSkillsLoading(true);
-    port.postMessage({ type: 'list_skills' } satisfies UiToBg);
+    requestSkills(port);
   }
 
   function readSkill(name: string) {

@@ -5,7 +5,6 @@ import { estimateTextTokens } from '@/lib/context/tokens';
 import {
   currentSkillSection,
   ensureSkillCatalog,
-  invalidateSkillCatalog,
   MAX_INDEX_SKILLS,
   MAX_INDEX_TOKENS,
   renderSkillSection,
@@ -80,7 +79,7 @@ describe('技能索引', () => {
     expect(section).toContain('未列出');
   });
 
-  it('写入后索引变脏，重新加载能带上新技能', async () => {
+  it('写入后索引自动变脏，重新加载能带上新技能', async () => {
     expect(await ensureSkillCatalog()).toBe('');
     expect(skillCatalogStale()).toBe(false);
 
@@ -92,7 +91,7 @@ describe('技能索引', () => {
       origin: 'model',
       session: 's',
     });
-    invalidateSkillCatalog();
+    // 写入口自己发布变更，不许调用方额外标脏：漏掉一次就会让新技能永远进不了索引。
     expect(skillCatalogStale()).toBe(true);
 
     const section = await ensureSkillCatalog();

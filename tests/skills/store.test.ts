@@ -2,10 +2,12 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import {
   listSkills,
+  onSkillLibraryChanged,
   readSkill,
   removeSkill,
   setSkillEnabled,
   skillPath,
+  skillsRevision,
   writeSkill,
 } from '@/lib/skills/store';
 import { SKILL_BODY_MAX_CHARS, SkillError } from '@/lib/skills/types';
@@ -108,5 +110,25 @@ describe('技能库读写', () => {
     const groups = await listAllFiles();
     expect(groups.map((group) => group.sessionId)).not.toContain(LIBRARY_SCOPE);
     expect(groups.map((group) => group.sessionId)).toContain('real-session');
+  });
+});
+
+describe('技能库变更通知', () => {
+  it('写入、启停、删除各通知一次；失败或没删到东西不通知', async () => {
+    const revisions: number[] = [];
+    const unsubscribe = onSkillLibraryChanged(() => revisions.push(skillsRevision()));
+
+    await writeSkill(draft('notify-write'));
+    await setSkillEnabled('notify-write', false);
+    await expect(writeSkill(draft('Bad Name'))).rejects.toBeInstanceOf(SkillError);
+    await expect(removeSkill('notify-missing')).resolves.toBe(false);
+    await removeSkill('notify-write');
+
+    expect(revisions).toHaveLength(3);
+    expect(revisions[2]).toBeGreaterThan(revisions[0] ?? 0);
+
+    unsubscribe();
+    await writeSkill(draft('notify-after-unsubscribe'));
+    expect(revisions).toHaveLength(3);
   });
 });
