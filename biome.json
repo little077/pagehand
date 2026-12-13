@@ -13,7 +13,8 @@
       "**/*.json",
       "**/*.jsonc",
       "**/*.css",
-      "!evals/runs"
+      "!evals/runs",
+      "!store-assets/source"
     ]
   },
   "formatter": {

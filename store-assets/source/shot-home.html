@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body>
+    <div class="site">
+      <header class="nav">
+        <span class="brand"><i></i>Harbor</span>
+        <nav><span>产品</span><span>定价</span><b>更新日志</b><span>文档</span></nav>
+        <span class="spacer"></span>
+        <span class="btn">订阅更新</span>
+      </header>
+
+      <article class="article">
+        <p class="kicker">产品日志 · 2026 年 11 月</p>
+        <h1>把部署时间砍掉一半：这一季我们改了三个地方</h1>
+        <div class="byline"><span class="avatar"></span><span>工程团队</span><span>·</span><span>8 分钟阅读</span></div>
+
+        <p>
+          这一季的重点只有一个：让第一次部署从「读三天文档」变成「十分钟跑通」。
+          我们删掉了两个必填配置项，把环境接管改成默认开启，并把错误提示从状态码翻译成了一句人话。
+        </p>
+
+        <h2>一、默认配置取代必填项</h2>
+        <p>
+          过去新建项目要填 11 个字段，其中 7 个在 90% 的项目里都是同一个值。现在只有项目名和仓库地址是必填的，
+          其余按团队模板预填，随时可以改。
+        </p>
+
+        <h2>二、失败时告诉你下一步</h2>
+        <p>
+          构建失败不再只给一行退出码。现在会指出是依赖、测试还是镜像层出问题，并给出可以直接复制的命令。
+        </p>
+
+        <p>
+          过去一个月里，「看不懂报错」是第一大工单来源，占到了 38%。改完之后，同样的工单下降了七成，
+          剩下的多数是权限和网络问题——那本来就不该由构建日志来解释。
+        </p>
+
+        <h2>三、把环境接管改成默认开启</h2>
+        <p>
+          新项目默认继承团队的环境变量，不再要求每个人手动复制一遍。敏感值仍然走密文，不会出现在日志里。
+        </p>
+
+        <blockquote>
+          下一个季度我们会处理另一件事：让回滚变快。现在的回滚要重新构建一次镜像，理想情况下它应该只是切换一个指针。
+        </blockquote>
+      </article>
+    </div>
+
+    <iframe class="panel-frame" src="v3/index.html?clean=1&scene=home"></iframe>
+  </body>
+</html>

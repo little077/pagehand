@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        width: 1280px;
+        height: 800px;
+        display: flex;
+        overflow: hidden;
+        font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .promo {
+        width: 860px;
+        height: 800px;
+        padding: 76px 76px 54px;
+        display: flex;
+        flex-direction: column;
+        background: #fbf7ef;
+        background-image: radial-gradient(120% 80% at 6% 0%, #f5ecdf 0%, #fbf7ef 62%);
+        color: #1b1f26;
+      }
+      .wordmark {
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.3em;
+        color: #a29889;
+      }
+      .eyebrow {
+        margin-top: 52px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.18em;
+        color: #c94822;
+      }
+      .eyebrow::before {
+        content: '';
+        width: 22px;
+        height: 1px;
+        background: #c94822;
+        opacity: 0.6;
+      }
+      h2 {
+        margin-top: 18px;
+        font-family: 'Palatino Linotype', 'Songti SC', 'SimSun', serif;
+        font-size: 44px;
+        font-weight: 400;
+        line-height: 1.36;
+        letter-spacing: 0.01em;
+      }
+      .list {
+        margin-top: 38px;
+        display: grid;
+        gap: 22px;
+        max-width: 610px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 24px 1fr;
+        gap: 14px;
+      }
+      .num {
+        font-family: 'Palatino Linotype', serif;
+        font-size: 13px;
+        color: #c94822;
+        padding-top: 2px;
+      }
+      .row b {
+        display: block;
+        font-size: 14.5px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+      }
+      .row span {
+        display: block;
+        margin-top: 5px;
+        font-size: 12.5px;
+        line-height: 1.8;
+        color: #6f6a61;
+      }
+      .spacer {
+        flex: 1;
+      }
+      .chips {
+        display: flex;
+        gap: 8px;
+      }
+      .chip {
+        padding: 5px 11px;
+        border: 1px solid rgba(27, 31, 38, 0.14);
+        border-radius: 999px;
+        font-size: 11px;
+        letter-spacing: 0.04em;
+        color: #6f6a61;
+      }
+      .foot {
+        margin-top: 20px;
+        padding-top: 16px;
+        border-top: 1px solid rgba(27, 31, 38, 0.1);
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        letter-spacing: 0.05em;
+        color: #a29889;
+      }
+      .panel-frame {
+        display: block;
+        width: 420px;
+        height: 800px;
+        border: 0;
+        box-shadow: -20px 0 46px rgba(58, 42, 24, 0.11);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="promo">
+      <div class="wordmark">PAGEHAND</div>
+      <p class="eyebrow">隐私默认</p>
+      <h2>没有服务器。<br />密钥只在这台电脑上。</h2>
+
+      <div class="list">
+        <div class="row">
+          <span class="num">01</span>
+          <div>
+            <b>页面内容只发给你配置的模型</b>
+            <span>你在设置里填的那个端点之外，页面文本、截图和会话都不会发往任何地方。</span>
+          </div>
+        </div>
+        <div class="row">
+          <span class="num">02</span>
+          <div>
+            <b>密码、验证码、银行卡不读也不填</b>
+            <span>提取正文时主动跳过这些字段，写操作也不会碰它们。</span>
+          </div>
+        </div>
+        <div class="row">
+          <span class="num">03</span>
+          <div>
+            <b>读别的标签页之前先问你</b>
+            <span>授权按站点和工具分别记录，随时可以在这里撤销。</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="spacer"></div>
+
+      <div class="chips">
+        <span class="chip">无账号体系</span>
+        <span class="chip">无遥测</span>
+        <span class="chip">会话只存在本机</span>
+        <span class="chip">自带密钥</span>
+      </div>
+      <p class="foot"><span>Manifest V3 · 侧边栏</span><span>MIT · v0.1.0</span></p>
+    </div>
+
+    <iframe class="panel-frame" src="v3/index.html?clean=1&scene=settings&sec=privacy"></iframe>
+  </body>
+</html>

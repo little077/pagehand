@@ -1,0 +1,128 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        width: 1400px;
+        height: 560px;
+        overflow: hidden;
+        font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .marquee {
+        position: relative;
+        width: 1400px;
+        height: 560px;
+        padding: 52px 76px 44px;
+        display: flex;
+        background: #fbf7ef;
+        background-image:
+          radial-gradient(80% 120% at 96% 4%, #f3e3d3 0%, #fbf7ef 58%),
+          radial-gradient(60% 90% at 0% 100%, #f4ede2 0%, rgba(251, 247, 239, 0) 60%);
+        color: #1b1f26;
+        overflow: hidden;
+      }
+      .copy {
+        width: 640px;
+        display: flex;
+        flex-direction: column;
+      }
+      .mark {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-size: 9.5px;
+        font-weight: 650;
+        letter-spacing: 0.3em;
+        color: #8a7f72;
+      }
+      .mark i {
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        background: #e4572e;
+      }
+      h1 {
+        margin-top: 34px;
+        font-family: 'Palatino Linotype', 'Songti SC', 'SimSun', serif;
+        font-size: 54px;
+        font-weight: 400;
+        line-height: 1.3;
+        letter-spacing: 0.01em;
+      }
+      p.lede {
+        margin-top: 22px;
+        max-width: 560px;
+        font-size: 14px;
+        line-height: 1.9;
+        color: #6f6a61;
+      }
+      .spacer { flex: 1; }
+      .chips {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 0;
+      }
+      .chip {
+        padding: 6px 12px;
+        border: 1px solid rgba(27, 31, 38, 0.14);
+        border-radius: 999px;
+        font-size: 11.5px;
+        letter-spacing: 0.03em;
+        color: #6f6a61;
+      }
+      .src {
+        margin-top: 12px;
+        font-size: 10.5px;
+        letter-spacing: 0.05em;
+        color: #a29889;
+      }
+      .chip b {
+        color: #1b1f26;
+        font-weight: 600;
+      }
+      .shot {
+        position: absolute;
+        right: 76px;
+        bottom: 40px;
+        width: 252px;
+        height: 480px;
+        border-radius: 14px;
+        overflow: hidden;
+        box-shadow: 0 30px 70px rgba(58, 42, 24, 0.2), 0 2px 6px rgba(58, 42, 24, 0.07);
+        border: 1px solid rgba(27, 31, 38, 0.08);
+      }
+      .shot img {
+        display: block;
+        width: 252px;
+        height: 480px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="marquee">
+      <div class="copy">
+        <div class="mark"><i></i>PAGEHAND</div>
+        <h1>在你已经登录的<br />浏览器里干活。</h1>
+        <p class="lede">
+          侧边栏里的网页 Agent：读正文、列元素、批量抓取列表，再把结果整理成文、表格或文件。
+          模型用你自己的 API Key，页面内容只发给你填的那个端点。
+        </p>
+        <div class="spacer"></div>
+        <div class="chips">
+          <span class="chip"><b>自带模型 Key</b></span>
+          <span class="chip">无账号 · 无遥测</span>
+          <span class="chip">高风险动作每次确认</span>
+        </div>
+        <p class="src">MIT 开源 · github.com/little077/pagehand</p>
+      </div>
+      <div class="shot"><img src="shots/panel-task.png" alt="" /></div>
+    </div>
+  </body>
+</html>
+
+
+
+

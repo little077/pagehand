@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pagehand · 输入框居中 → 底部（完整交互稿）</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="shot.css" />
+  </head>
+  <body>
+    <div class="stage">
+      <div class="panel" id="panel" data-state="home">
+        <!-- 空状态照片 -->
+        <div class="hero" id="hero">
+          <img src="../assets/hero.jpg" alt="" />
+          <div class="topbar">
+            <div class="brandline">
+              <span class="wordmark">PAGEHAND</span>
+              <span class="conn" id="homeConn"><i></i><span id="homeConnText">已连接</span></span>
+            </div>
+            <div class="topbar-actions">
+              <button class="icon-btn has-tip" data-action="sessions" aria-label="历史会话" aria-describedby="tip-sessions">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></svg>
+                <span class="tip" id="tip-sessions" role="tooltip">
+                  <span class="tip-label">历史会话</span>
+                  <span class="tip-desc">存在这台电脑，接着上次的活</span>
+                  <span class="tip-caret" aria-hidden="true"></span>
+                </span>
+              </button>
+              <button class="icon-btn has-tip" data-action="trace" aria-label="运行记录" aria-describedby="tip-trace">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 12h3.2l2-5 3.1 10 2.3-6h6.4"/></svg>
+                <span class="tip" id="tip-trace" role="tooltip">
+                  <span class="tip-label">运行记录</span>
+                  <span class="tip-desc">每一步调了什么，可导出</span>
+                  <span class="tip-caret" aria-hidden="true"></span>
+                </span>
+              </button>
+              <button class="icon-btn has-tip" data-action="settings" aria-label="设置" aria-describedby="tip-settings">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2M12 18.5v2M4.6 7.8l1.7 1M17.7 15.2l1.7 1M4.6 16.2l1.7-1M17.7 8.8l1.7-1"/></svg>
+                <span class="tip" id="tip-settings" role="tooltip">
+                  <span class="tip-label">设置</span>
+                  <span class="tip-desc">模型、授权与隐私边界</span>
+                  <span class="tip-caret" aria-hidden="true"></span>
+                </span>
+              </button>
+            </div>
+          </div>
+          <div class="hero-copy">
+            <div class="greet" id="greet">12 月 6 日 · 周六</div>
+            <h1 id="heroTitle">早上好。把这一页的<br />体力活交给我。</h1>
+          </div>
+        </div>
+
+        <!-- 输入框：空状态居中，任务态吸底，同一个 DOM -->
+        <div class="composer" id="composer">
+          <div class="composer-toolbar">
+            <button class="cap-btn" id="captureBtn" type="button" title="拖动选择截图区域">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5V6a2 2 0 0 1 2-2h2.5"/><path d="M15.5 4H18a2 2 0 0 1 2 2v2.5"/><path d="M20 15.5V18a2 2 0 0 1-2 2h-2.5"/><path d="M8.5 20H6a2 2 0 0 1-2-2v-2.5"/><circle cx="12" cy="12" r="2.6"/></svg>
+              截屏
+            </button>
+            <span class="page-chip" id="pageChip">
+              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>
+              <span id="pageChipText">当前页 · 定价方案 v3</span>
+            </span>
+            <span class="model-badge" id="modelBadge"><i></i><span id="modelBadgeText">视觉模型</span></span>
+          </div>
+
+          <div class="composer-editor">
+            <div class="attachments" id="attachments"></div>
+            <textarea id="composerInput" rows="2" aria-label="输入消息" placeholder="问问这一页，或让它整理成表…"></textarea>
+          </div>
+
+          <div class="composer-foot">
+            <span class="composer-hint" id="composerHint">Enter 发送 · Shift + Enter 换行</span>
+            <div class="ctx" id="ctx" data-level="ok">
+              <button
+                class="ctx-meter"
+                id="ctxMeter"
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded="false"
+                aria-controls="ctxCard"
+                title="查看上下文占用"
+              >
+                <span class="ctx-track" aria-hidden="true"><i id="ctxSpark"></i></span>
+                <span class="ctx-value"><b id="ctxValue">45</b><span>%</span></span>
+              </button>              <div class="ctx-card" id="ctxCard" role="dialog" aria-label="上下文窗口">
+                <div class="ctx-head">
+                  <b>上下文窗口</b>
+                  <span id="ctxCardPct">45%</span>
+                </div>
+                <p class="ctx-desc" id="ctxCardDesc">展示这一轮任务的上下文占用。超过 80% 会提示压缩，早期消息会换成摘要。</p>
+                <div class="ctx-bar">
+                  <i id="ctxCardFill"></i>
+                  <span class="ctx-mark" aria-hidden="true"></span>
+                </div>
+                <div class="ctx-meta">
+                  <span>已用 <b id="ctxUsed">90k</b> tokens</span>
+                  <span id="ctxCap">上限 200k</span>
+                </div>
+                <button class="ctx-action" id="ctxAction" type="button">
+                  <svg class="ctx-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v5.5M8.8 5.8 12 9l3.2-3.2"/><path d="M12 21v-5.5M8.8 18.2 12 15l3.2 3.2"/></svg>
+                  <svg class="ctx-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 6.5"/></svg>
+                  <span class="ctx-spin" aria-hidden="true"></span>
+                  <span id="ctxActionText">压缩上下文</span>
+                </button>
+                <p class="ctx-note" id="ctxNote">压缩后保留最近 6 条消息和当前页快照</p>
+                <span class="ctx-caret" aria-hidden="true"></span>
+              </div>
+            </div>
+            <button class="send-btn" id="sendBtn" type="button" aria-label="发送" title="发送" disabled>
+              <svg id="sendIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- 未配置模型 -->
+        <button class="config-card" id="configCard" type="button">
+          <span class="cc-icon">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="15" r="3.2"/><path d="M10.4 12.6 20 3l1 1-9.6 9.6"/></svg>
+          </span>
+          <span class="cc-text">
+            <b>先接上你的模型 <span style="color: var(--accent)">↗</span></b>
+            <p>填入任一 OpenAI 兼容服务的 API Key，密钥只保存在本机。</p>
+          </span>
+        </button>
+
+        <!-- 常用词 -->
+        <div class="suggest" id="suggest">
+          <div class="suggest-label">常用</div>
+          <button class="suggest-row" type="button" data-prompt="读取当前页面，用 5 条要点总结主要内容，最后用一句话给出你的总体判断。">
+            <span class="s-text"><b>总结这一页</b><i>5 条要点，最后给一句判断</i></span>
+            <span class="chev">›</span>
+          </button>
+          <button class="suggest-row" type="button" data-prompt="读取当前页面，把标题层级整理成大纲，并指出信息最密集的部分。">
+            <span class="s-text"><b>整理页面大纲</b><i>看清结构，再决定读哪里</i></span>
+            <span class="chev">›</span>
+          </button>
+          <button class="suggest-row" type="button" data-prompt="列出我当前窗口打开的网页标签页，挑两个主题相近的页面读取正文，对比它们的核心结论。">
+            <span class="s-text"><b>对比打开的两个页面</b><i>先列标签，再挑两页读正文</i></span>
+            <span class="chev">›</span>
+          </button>
+          <button class="suggest-row" type="button" data-prompt="把这一页的表单按我的信息填好，提交前先问我。">
+            <span class="s-text"><b>把这一页填完</b><i>高风险动作会先问你</i></span>
+            <span class="chev">›</span>
+          </button>
+        </div>
+
+        <div class="home-foot">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v6c0 4-3 7-7 8-4-1-7-4-7-8V6z"/></svg>
+          页面内容只发给你配置的模型 · 高风险动作会先问你
+        </div>
+
+        <!-- 任务层 -->
+        <div class="task-layer" id="taskLayer">
+          <header class="task-head">
+            <span class="task-logo" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M6 3.5h7l4 4v13H6z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M13 3.5v4h4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m9 12 1.1 4.4 1.2-1.6 1.9.8-1.2-1.8 1.8-.8L9 12Z" fill="currentColor"/></svg>
+            </span>
+            <div class="task-title">
+              <b id="taskTitle">新任务</b>
+              <div class="task-meta"><i id="taskDot"></i><span id="taskMeta">已连接</span></div>
+            </div>
+            <div class="task-actions">
+              <button class="icon-btn has-tip" id="newThreadBtn" type="button" aria-label="开始新会话" aria-describedby="tip-new">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5V6a1 1 0 0 1 1-1h4.5"/><path d="M4 13.5V18a1 1 0 0 0 1 1h4.5"/><path d="M20 10.5V6a1 1 0 0 0-1-1h-4.5"/><path d="M20 13.5V18a1 1 0 0 1-1 1h-4.5"/><path d="M9 12h6"/></svg>
+                <span class="tip" id="tip-new" role="tooltip">
+                  <span class="tip-label">新会话</span>
+                  <span class="tip-desc">结束这一轮，重新开始</span>
+                  <span class="tip-caret" aria-hidden="true"></span>
+                </span>
+              </button>
+              <button class="icon-btn has-tip" data-action="sessions" type="button" aria-label="历史会话" aria-describedby="tip-sessions-task">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></svg>
+                <span class="tip" id="tip-sessions-task" role="tooltip">
+                  <span class="tip-label">历史会话</span>
+                  <span class="tip-desc">存在这台电脑，接着上次的活</span>
+                  <span class="tip-caret" aria-hidden="true"></span>
+                </span>
+              </button>
+              <button class="icon-btn has-tip" data-action="trace" type="button" aria-label="运行记录" aria-describedby="tip-trace-task">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 12h3.2l2-5 3.1 10 2.3-6h6.4"/></svg>
+                <span class="tip" id="tip-trace-task" role="tooltip">
+                  <span class="tip-label">运行记录</span>
+                  <span class="tip-desc">每一步调了什么，可导出</span>
+                  <span class="tip-caret" aria-hidden="true"></span>
+                </span>
+              </button>
+              <button class="icon-btn has-tip" data-action="settings" type="button" aria-label="设置" aria-describedby="tip-settings-task">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2M12 18.5v2M4.6 7.8l1.7 1M17.7 15.2l1.7 1M4.6 16.2l1.7-1M17.7 8.8l1.7-1"/></svg>
+                <span class="tip" id="tip-settings-task" role="tooltip">
+                  <span class="tip-label">设置</span>
+                  <span class="tip-desc">模型、授权与隐私边界</span>
+                  <span class="tip-caret" aria-hidden="true"></span>
+                </span>
+              </button>
+            </div>
+          </header>
+
+          <div class="offline" id="offlineBanner">
+            <span>与后台的连接已断开，正在自动重连…</span>
+            <button type="button" id="reconnectBtn">立即重连</button>
+          </div>
+
+          <div class="thread" id="thread"></div>
+          <div class="scroll-fade"></div>
+          <button class="scroll-latest" id="scrollLatest" type="button" title="回到最新" aria-label="回到最新">
+            <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5v9"/><path d="m6.75 8.75 3.25 3.25 3.25-3.25"/><path d="M6.5 15.5h7" opacity=".42"/></svg>
+          </button>
+        </div>
+
+        <!-- 待处理卡片 -->
+        <div class="pending-layer" id="pendingLayer"></div>
+
+        <!-- Toast -->
+        <div class="toast" id="toast" role="status">
+          <span class="t-dot"></span>
+          <span class="t-text" id="toastText"></span>
+          <button type="button" id="toastClose" aria-label="关闭提示">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+
+        <!-- 历史会话 -->
+        <div class="sheet-backdrop" id="sessionsSheet" role="presentation">
+          <div class="sheet" role="dialog" aria-modal="true" aria-label="历史会话">
+            <div class="sheet-grip"></div>
+            <div class="sheet-head">
+              <div>
+                <h2>历史会话</h2>
+                <p>存在这台电脑的浏览器里，只记模型名称，不记 API Key。</p>
+              </div>
+              <button class="icon-btn" type="button" data-close="sessions" aria-label="关闭历史会话">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+              </button>
+            </div>
+            <div id="sessionsBody">
+              <p class="sheet-empty">正在读取本机历史…</p>
+            </div>
+            <p class="sheet-foot">标题默认取第一条任务的前 20 个字；改名后一直用你写的名字。</p>
+          </div>
+        </div>
+
+        <!-- 运行记录 -->
+        <div class="sheet-backdrop" id="traceSheet" role="presentation">
+          <div class="sheet" role="dialog" aria-modal="true" aria-label="运行记录">
+            <div class="sheet-grip"></div>
+            <div class="sheet-head">
+              <div>
+                <h2>运行记录</h2>
+                <p>这一轮 Agent 收到的任务、调用的工具和错误，按时间倒序。</p>
+              </div>
+              <div style="display: flex; gap: 4px; flex: none">
+                <button class="btn btn-outline" type="button" id="exportTraceBtn" style="height: 27px">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>
+                  导出
+                </button>
+                <button class="icon-btn" type="button" data-close="trace" aria-label="关闭运行记录">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                </button>
+              </div>
+            </div>
+            <div id="traceBody"></div>
+          </div>
+        </div>
+
+        <!-- 设置 -->
+        <div class="settings-page" id="settingsPage">
+          <div class="settings-head">
+            <div class="settings-head-top">
+              <button class="icon-btn" type="button" id="settingsBack" aria-label="返回聊天" title="返回聊天">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+              </button>
+              <div class="settings-title">
+                <h2>设置</h2>
+                <p>浏览器侧边栏 · 个人空间</p>
+              </div>
+              <span class="badge">页工</span>
+            </div>
+            <nav class="settings-nav" id="settingsNav" aria-label="设置分区"></nav>
+          </div>
+          <main class="settings-main" id="settingsMain"></main>
+          <footer class="settings-foot">
+            <div class="foot-note">
+              <b id="settingsNotice">所有更改已保存</b>
+              <span>v0.1.0 · 本地优先</span>
+            </div>
+            <button class="btn btn-primary" type="button" id="settingsDone" style="min-width: 92px">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 6.5"/></svg>
+              完成
+            </button>
+          </footer>
+        </div>
+
+        <!-- 确认弹窗 -->
+        <div class="confirm-backdrop" id="confirmBackdrop">
+          <div class="confirm-box" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+            <h3 id="confirmTitle">清除所有会话？</h3>
+            <p id="confirmText">本机保存的会话历史、附件和页面快照会被永久删除，此操作无法撤销。站点授权与模型配置会保留。</p>
+            <div class="confirm-actions">
+              <button class="btn btn-ghost" type="button" id="confirmCancel">取消</button>
+              <button class="btn btn-primary" type="button" id="confirmOk" style="background: var(--danger); box-shadow: none">确认清除</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="caption">420 × 880 · 空状态居中，发送后落到最底部</p>
+    </div>
+
+    <!-- 演示导航（不属于产品界面） -->
+    <aside class="demo" id="demo">
+      <div class="demo-label">演示 · 不属于界面</div>
+      <button type="button" data-scene="home" class="active">空状态</button>
+      <button type="button" data-scene="task">任务完成</button>
+      <button type="button" data-scene="context">上下文接近上限</button>
+      <button type="button" data-scene="permission">等待授权</button>
+      <button type="button" data-scene="ask">等待回答</button>
+      <div class="demo-sep"></div>
+      <button type="button" data-scene="sessions">历史会话</button>
+      <button type="button" data-scene="trace">运行记录</button>
+      <button type="button" data-scene="settings">设置</button>
+      <div class="demo-sep"></div>
+      <button type="button" data-scene="unconfigured">未配置模型</button>
+      <button type="button" data-scene="offline">连接断开</button>
+      <button type="button" data-scene="reset">重置演示</button>
+      <p class="demo-hint">点常用词会填入输入框；按发送看输入框从中间落到底部。任务态把鼠标移到输入框右下角的百分比，看上下文卡片。</p>
+    </aside>
+
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,80 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        width: 440px;
+        height: 280px;
+        overflow: hidden;
+        font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .tile {
+        position: relative;
+        width: 440px;
+        height: 280px;
+        padding: 28px 30px 24px;
+        display: flex;
+        flex-direction: column;
+        background: #fbf7ef;
+        background-image:
+          radial-gradient(96% 120% at 100% 0%, #f6e7da 0%, #fbf7ef 56%),
+          radial-gradient(70% 90% at 0% 100%, #f3ece1 0%, rgba(251, 247, 239, 0) 62%);
+        color: #1b1f26;
+      }
+      .mark {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 8.5px;
+        font-weight: 650;
+        letter-spacing: 0.28em;
+        color: #8a7f72;
+      }
+      .mark i {
+        width: 7px;
+        height: 7px;
+        border-radius: 2px;
+        background: #e4572e;
+      }
+      h1 {
+        margin-top: 24px;
+        font-family: 'Palatino Linotype', 'Songti SC', 'SimSun', serif;
+        font-size: 31px;
+        font-weight: 400;
+        line-height: 1.42;
+        letter-spacing: 0.01em;
+      }
+      .spacer { flex: 1; }
+      .rule {
+        width: 34px;
+        height: 1px;
+        background: #c94822;
+        opacity: 0.55;
+      }
+      .foot {
+        margin-top: 12px;
+        font-size: 10px;
+        line-height: 1.7;
+        letter-spacing: 0.03em;
+        color: #6f6a61;
+      }
+      .foot b {
+        color: #1b1f26;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="tile">
+      <div class="mark"><i></i>PAGEHAND</div>
+      <h1>把这一页的<br />体力活交给我。</h1>
+      <div class="spacer"></div>
+      <div class="rule"></div>
+      <p class="foot"><b>浏览器侧边栏里的网页 Agent</b><br />读页面 · 点按钮 · 批量抓取 · 整理成文</p>
+    </div>
+  </body>
+</html>
+
