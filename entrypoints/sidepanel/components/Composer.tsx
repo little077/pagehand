@@ -17,7 +17,7 @@ import {
   Square,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TopTip } from '@/components/ui/top-tip';
 import type { ContextSnapshot } from '@/lib/context/types';
@@ -25,6 +25,7 @@ import type { CaptureResult, FileAttachment, ImageAttachment, SkillRef } from '@
 import { attachmentIdFor } from '@/lib/sessions/attachments';
 import { needsSeparator } from '@/lib/speech/transcript';
 import { cn } from '@/lib/utils';
+import { draftToDoc } from '../editor/draft-doc';
 import {
   applyResolvedDrafts,
   collectImageAttachments,
@@ -66,6 +67,11 @@ export interface SkillOption {
   enabled: boolean;
 }
 
+/** 首页场景卡往外暴露的入口：只把草稿填进输入框，不直接发送。 */
+export interface ComposerHandle {
+  fill(text: string): void;
+}
+
 interface ComposerProps {
   busy: boolean;
   configured: boolean;
@@ -83,6 +89,7 @@ interface ComposerProps {
   onOpenSettings: () => void;
   context: ContextSnapshot | null;
   onCompact: () => void;
+  ref?: Ref<ComposerHandle>;
 }
 
 const EMPTY_STATS: ImageDocStats = { count: 0, preparing: 0, error: 0, bytes: 0 };
@@ -184,6 +191,7 @@ export function Composer({
   onOpenSettings,
   context,
   onCompact,
+  ref,
 }: ComposerProps) {
   const [empty, setEmpty] = useState(true);
   const [stats, setStats] = useState<ImageDocStats>(EMPTY_STATS);
@@ -413,6 +421,19 @@ export function Composer({
   });
 
   editorRef.current = editor;
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      fill(text: string) {
+        const current = editorRef.current;
+        if (!current || current.isDestroyed) return;
+        current.commands.setContent(draftToDoc(text), { emitUpdate: true });
+        current.commands.focus('end');
+      },
+    }),
+    [],
+  );
 
   /**
    * 光标前是否是「段首或空格 + / + 非空白关键词」。只看当前段落，

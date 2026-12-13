@@ -33,7 +33,7 @@ import type { SessionSummary } from '@/lib/sessions/record';
 import { cn } from '@/lib/utils';
 import { isDeliverableFile } from '@/lib/vfs/types';
 import { ChromePermissionBanner } from './components/ChromePermissionBanner';
-import { Composer } from './components/Composer';
+import { Composer, type ComposerHandle } from './components/Composer';
 import { DebugNotch } from './components/DebugNotch';
 import { DebugView } from './components/DebugView';
 import { FilesSheet, fileKey, type VfsPreview } from './components/FilesSheet';
@@ -132,6 +132,7 @@ export default function App() {
   const viewportRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
+  const composerApi = useRef<ComposerHandle>(null);
   const lastComposerRectRef = useRef<DOMRect | null>(null);
   const wasHomeRef = useRef(true);
   const flipTimerRef = useRef<number | null>(null);
@@ -994,7 +995,7 @@ export default function App() {
           >
             <Home
               configured={Boolean(config)}
-              onPick={(text) => send(text, [], [], [])}
+              onPick={(text) => composerApi.current?.fill(text)}
               onOpenSettings={openSettings}
             />
           </div>
@@ -1040,6 +1041,7 @@ export default function App() {
         ) : null}
         <TaskBoard tasks={tasks} />
         <Composer
+          ref={composerApi}
           busy={busy && pendingInteractions.length === 0}
           configured={Boolean(config)}
           supportsImages={config?.supportsImages === true}
