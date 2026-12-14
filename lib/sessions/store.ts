@@ -8,7 +8,7 @@ import {
 } from './record';
 
 const DB_NAME = 'pagehand-sessions';
-const DB_VERSION = 8;
+const DB_VERSION = 9;
 const SESSION_STORE = 'sessions';
 const ATTACHMENT_STORE = 'attachments';
 const META_STORE = 'sessionMeta';
@@ -131,6 +131,13 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains('memoryLogs')) {
         const logs = db.createObjectStore('memoryLogs', { keyPath: 'id' });
         logs.createIndex('at', 'at');
+      }
+      // v8 → v9：流程记录（强制流程的每个阶段产出、用户确认与事件时间线）。
+      // 跨会话保留供回访；删除会话时由 deleteFlowsForSession 清掉，清除本地数据整库删除。
+      if (!db.objectStoreNames.contains('flows')) {
+        const flows = db.createObjectStore('flows', { keyPath: 'id' });
+        flows.createIndex('sessionId', 'sessionId');
+        flows.createIndex('updatedAt', 'updatedAt');
       }
       // v1 → v2：回填列表元数据；旧记录的图片仍是内联，读取时兼容。
       if (event.oldVersion < 2 && tx) {

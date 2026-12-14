@@ -6,6 +6,7 @@ export type TabErrorCode =
   | 'no_tab'
   | 'unsupported_scheme'
   | 'window_gone'
+  | 'too_many_tabs'
   | 'permission_target_missing'
   | 'permission_target_mismatch';
 

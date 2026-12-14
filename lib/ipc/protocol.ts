@@ -3,6 +3,7 @@ import type { AskQuestion, InteractionStatus } from '@/lib/agent/interactions';
 import type { RunStopInfo, StopReason } from '@/lib/agent/run-stop';
 import type { UiSettings } from '@/lib/config/ui-settings';
 import type { ContextSnapshot, ContextTraceEvent, WorkingMemory } from '@/lib/context/types';
+import type { FlowRun, FlowSummary } from '@/lib/flow/types';
 import type {
   MemoryAutoInfo,
   MemoryKind,
@@ -10,6 +11,7 @@ import type {
   MemoryOrigin,
   MemoryScope,
 } from '@/lib/memory/types';
+import type { ProfileMeta, ProfileRecord } from '@/lib/profile/types';
 import type { SessionSummary, SessionTitle } from '@/lib/sessions/record';
 
 export interface ProviderConfig {
@@ -126,12 +128,24 @@ export type ChatItem =
       kind: 'interaction';
       id: string;
       toolCallId: string;
-      mode: 'ask' | 'permission';
+      mode: 'ask' | 'permission' | 'gate' | 'upload';
       title: string;
       questions?: AskQuestion[];
       reason?: string;
       /** 有值才允许「始终允许」这个站点。 */
       grantOrigin?: string | null;
+      /** gate 模式：流程节点确认卡片的内容。 */
+      flowTitle?: string;
+      stageTitle?: string;
+      stepLabel?: string;
+      isLast?: boolean;
+      summary?: string;
+      highlights?: string[];
+      output?: string;
+      /** upload 模式：文件上传卡片的说明、允许的扩展名与最多文件数。 */
+      uploadMessage?: string;
+      accept?: string[];
+      maxFiles?: number;
       status: 'pending' | InteractionStatus;
       answers?: Record<string, string>;
       startedAt: number;
@@ -303,6 +317,8 @@ export interface SessionSnapshot {
   context?: ContextSnapshot | null;
   /** 会话级任务清单；侧边栏重连时用它恢复进度条。 */
   tasks?: TaskItem[];
+  /** 当前会话最近一条强制流程（优先进行中）；没有就是 null。 */
+  flow?: FlowRun | null;
 }
 
 /** 产物抽屉里的单个文件；只给 UI 展示，不含内容。 */
@@ -329,6 +345,8 @@ export interface SkillView {
   name: string;
   title: string;
   description: string;
+  /** 绑定的强制流程 id；绑定后读正文会要求用 flow 工具按阶段走。 */
+  flow?: string;
   enabled: boolean;
   origin: 'user' | 'model' | 'import';
   updatedAt: number;
@@ -383,12 +401,20 @@ export type UiToBg =
       title: string;
       description: string;
       body: string;
+      /** 可选：绑定强制流程 id（例如 delivery）；不传时覆盖已有技能会保留原绑定。 */
+      flow?: string;
       /** 覆盖已有同名技能时才传 true；不传时同名会被拒绝。 */
       overwrite?: boolean;
     }
   | { type: 'toggle_skill'; name: string; enabled: boolean }
   | { type: 'delete_skill'; name: string }
   | { type: 'list_memories' }
+  | { type: 'list_flows' }
+  | { type: 'read_flow'; id: string }
+  | { type: 'delete_flow'; id: string }
+  | { type: 'list_profiles' }
+  | { type: 'read_profile'; name: string }
+  | { type: 'delete_profile'; name: string }
   | {
       type: 'save_memory';
       /** 传入表示编辑已有记忆；不传表示新建。 */
@@ -416,6 +442,8 @@ export type UiToBg =
       status: 'answered' | 'denied';
       always?: boolean;
       values?: Record<string, string>;
+      /** 上传卡片带回的文件（base64），只走内存与 Port，后台落进会话文件。 */
+      files?: FileAttachment[];
     };
 
 export type BgToUi =
@@ -459,6 +487,16 @@ export type BgToUi =
   | { type: 'debug_trace'; trace: DebugTrace }
   | { type: 'context'; snapshot: ContextSnapshot | null }
   | { type: 'tasks'; tasks: TaskItem[] }
+  /** 当前会话的流程快照更新（开始 / 提交 / 确认 / 终止 / reopen）。 */
+  | { type: 'flow'; flow: FlowRun | null }
+  /** 全部流程记录摘要，按更新时间倒序（「流程记录」回访列表）。 */
+  | { type: 'flows'; flows: FlowSummary[] }
+  /** 某条流程记录的完整内容（阶段产出与事件时间线）。 */
+  | { type: 'flow_detail'; flow: FlowRun | null }
+  | { type: 'flow_error'; message: string }
+  | { type: 'profiles'; profiles: ProfileMeta[] }
+  | { type: 'profile_text'; profile: ProfileRecord | null }
+  | { type: 'profile_error'; message: string }
   | { type: 'context_checkpoint'; item: ContextDividerItem }
   | { type: 'run_end'; userId: string; info: RunStopInfo }
   /** 运行中的轻量进度：模型请求次数、token 用量与可选的迭代上限（关闭时为 null）。 */
@@ -480,6 +518,7 @@ export type BgToUi =
       debugTrace: DebugTrace | null;
       context: ContextSnapshot | null;
       tasks?: TaskItem[];
+      flow?: FlowRun | null;
     }
   /** 首条任务才创建会话 ID；创建后立即同步，否则 UI 会用 null 去查文件。 */
   | { type: 'session_id'; sessionId: string | null }

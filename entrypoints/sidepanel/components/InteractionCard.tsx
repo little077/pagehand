@@ -12,7 +12,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { AskQuestion } from '@/lib/agent/interactions';
-import type { InteractionItem } from '@/lib/ipc/protocol';
+import type { FileAttachment, InteractionItem } from '@/lib/ipc/protocol';
 import { cn } from '@/lib/utils';
 import { type AskCursor, activeOptionIndex, moveAskCursor, NO_CURSOR } from '../lib/ask-cursor';
 
@@ -22,7 +22,13 @@ export interface InteractionCardProps {
   queue?: string;
   onRespond: (
     toolCallId: string,
-    payload: { status: 'answered' | 'denied'; always?: boolean; values?: Record<string, string> },
+    payload: {
+      status: 'answered' | 'denied';
+      always?: boolean;
+      values?: Record<string, string>;
+      /** 上传卡片带回的文件（base64）；提问与授权卡片不用。 */
+      files?: FileAttachment[];
+    },
   ) => void;
   /** 收起卡片、把输入框露出来；不传就不显示收起按钮。 */
   onCollapse?: () => void;

@@ -11,6 +11,7 @@ import {
   parseDebugHash,
 } from '@/lib/debug/routes';
 import { downloadBase64 } from '@/lib/export/download';
+import type { FlowRun, FlowSummary } from '@/lib/flow/types';
 import {
   type BgToUi,
   type CaptureResult,
@@ -31,6 +32,7 @@ import {
   type VfsSessionView,
 } from '@/lib/ipc/protocol';
 import type { MemoryLogEntry } from '@/lib/memory/types';
+import type { ProfileMeta, ProfileRecord } from '@/lib/profile/types';
 import type { SessionSummary } from '@/lib/sessions/record';
 import { cn } from '@/lib/utils';
 import { isDeliverableFile } from '@/lib/vfs/types';
@@ -39,6 +41,8 @@ import { Composer, type ComposerHandle } from './components/Composer';
 import { DebugNotch } from './components/DebugNotch';
 import { DebugView } from './components/DebugView';
 import { FilesSheet, fileKey, type VfsPreview } from './components/FilesSheet';
+import { FlowBar } from './components/FlowBar';
+import { FlowSheet } from './components/FlowSheet';
 import { Header } from './components/Header';
 import { Home } from './components/Home';
 import type { InteractionCardProps } from './components/InteractionCard';
@@ -134,6 +138,18 @@ export default function App() {
     limit?: number | null;
   } | null>(null);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
+  const [flow, setFlow] = useState<FlowRun | null>(null);
+  const [flows, setFlows] = useState<FlowSummary[]>([]);
+  const [flowsLoading, setFlowsLoading] = useState(false);
+  const [flowDetail, setFlowDetail] = useState<FlowRun | null>(null);
+  const [flowDetailLoading, setFlowDetailLoading] = useState(false);
+  const [flowError, setFlowError] = useState<string | null>(null);
+  const [flowSheetOpen, setFlowSheetOpen] = useState(false);
+  const [profiles, setProfiles] = useState<ProfileMeta[]>([]);
+  const [profilesLoading, setProfilesLoading] = useState(false);
+  const [profileDetail, setProfileDetail] = useState<ProfileRecord | null>(null);
+  const [profileDetailLoading, setProfileDetailLoading] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
   // chrome_api 缺浏览器权限时，记录缺哪一项，在输入框上方给一条就地授权的提示。
   const [chromePermission, setChromePermission] = useState<string | null>(null);
   const [homeScrolled, setHomeScrolled] = useState(false);
@@ -313,6 +329,7 @@ export default function App() {
           setContext(message.context ?? null);
           setSessionId(message.sessionId);
           setTasks(message.tasks ?? []);
+          setFlow(message.flow ?? null);
           setConnection('ready');
           reconnectAttemptRef.current = 0;
           cancelReconnect();
@@ -440,6 +457,38 @@ export default function App() {
         case 'tasks':
           setTasks(message.tasks);
           return;
+        case 'flow':
+          setFlow(message.flow);
+          return;
+        case 'flows':
+          setFlows(message.flows);
+          setFlowsLoading(false);
+          setFlowDetail((current) =>
+            current && !message.flows.some((item) => item.id === current.id) ? null : current,
+          );
+          return;
+        case 'flow_detail':
+          setFlowDetail(message.flow);
+          setFlowDetailLoading(false);
+          return;
+        case 'flow_error':
+          setFlowsLoading(false);
+          setFlowDetailLoading(false);
+          setFlowError(message.message);
+          return;
+        case 'profiles':
+          setProfiles(message.profiles);
+          setProfilesLoading(false);
+          return;
+        case 'profile_text':
+          setProfileDetail(message.profile);
+          setProfileDetailLoading(false);
+          return;
+        case 'profile_error':
+          setProfilesLoading(false);
+          setProfileDetailLoading(false);
+          setProfileError(message.message);
+          return;
         case 'context_checkpoint':
           setItems((previous) => [...previous, message.item]);
           return;
@@ -473,6 +522,7 @@ export default function App() {
           setContext(message.context ?? null);
           setSessionId(message.sessionId);
           setTasks(message.tasks ?? []);
+          setFlow(message.flow ?? null);
           setPreview(null);
           setOtherFiles(null);
           setFiles([]);
@@ -627,6 +677,11 @@ export default function App() {
           setMemories([]);
           setMemoryLogs([]);
           setMemoryNotice(null);
+          setFlow(null);
+          setFlows([]);
+          setFlowDetail(null);
+          setProfiles([]);
+          setProfileDetail(null);
           setToast('本地会话数据已清除');
           return;
         case 'models': {
@@ -954,6 +1009,57 @@ export default function App() {
     portRef.current?.postMessage({ type: 'organize_memories' } satisfies UiToBg);
   }
 
+  function openFlowSheet() {
+    setFlowError(null);
+    setFlowSheetOpen(true);
+  }
+
+  function refreshFlows() {
+    const port = portRef.current;
+    if (!port) {
+      setFlowsLoading(false);
+      return;
+    }
+    setFlowsLoading(true);
+    port.postMessage({ type: 'list_flows' } satisfies UiToBg);
+  }
+
+  function openFlowRun(id: string) {
+    const port = portRef.current;
+    if (!port) return;
+    setFlowDetailLoading(true);
+    setFlowError(null);
+    port.postMessage({ type: 'read_flow', id } satisfies UiToBg);
+  }
+
+  function deleteFlowRun(id: string) {
+    portRef.current?.postMessage({ type: 'delete_flow', id } satisfies UiToBg);
+  }
+
+  function refreshProfiles() {
+    const port = portRef.current;
+    if (!port) {
+      setProfilesLoading(false);
+      return;
+    }
+    setProfilesLoading(true);
+    setProfileError(null);
+    port.postMessage({ type: 'list_profiles' } satisfies UiToBg);
+  }
+
+  function readProfile(name: string) {
+    const port = portRef.current;
+    if (!port) return;
+    setProfileDetail(null);
+    setProfileDetailLoading(true);
+    setProfileError(null);
+    port.postMessage({ type: 'read_profile', name } satisfies UiToBg);
+  }
+
+  function deleteProfile(name: string) {
+    portRef.current?.postMessage({ type: 'delete_profile', name } satisfies UiToBg);
+  }
+
   function openSession(id: string) {
     portRef.current?.postMessage({ type: 'open_session', id } satisfies UiToBg);
     setSessionsOpen(false);
@@ -1125,6 +1231,7 @@ export default function App() {
             onDismiss={() => setChromePermission(null)}
           />
         ) : null}
+        {flow && <FlowBar flow={flow} onOpen={openFlowSheet} />}
         <TaskBoard tasks={tasks} />
         <Composer
           ref={composerApi}
@@ -1148,6 +1255,19 @@ export default function App() {
         items={items}
         debugEnabled={debugEnabled}
         onClose={() => setTraceOpen(false)}
+      />
+      <FlowSheet
+        open={flowSheetOpen}
+        currentFlow={flow}
+        flows={flows}
+        flowsLoading={flowsLoading}
+        detail={flowDetail}
+        detailLoading={flowDetailLoading}
+        error={flowError}
+        onClose={() => setFlowSheetOpen(false)}
+        onRefresh={refreshFlows}
+        onOpenRun={openFlowRun}
+        onDeleteRun={deleteFlowRun}
       />
       <SessionsSheet
         open={sessionsOpen}
@@ -1194,6 +1314,14 @@ export default function App() {
             onSaveSkill={saveSkill}
             onToggleSkill={toggleSkill}
             onDeleteSkill={deleteSkill}
+            profiles={profiles}
+            profilesLoading={profilesLoading}
+            profileDetail={profileDetail}
+            profileDetailLoading={profileDetailLoading}
+            profileError={profileError}
+            onRefreshProfiles={refreshProfiles}
+            onReadProfile={readProfile}
+            onDeleteProfile={deleteProfile}
             memories={memories}
             memoriesLoading={memoriesLoading}
             memorySavedTick={memorySavedTick}

@@ -1,3 +1,4 @@
+import { getFlowDef, listFlowDefs } from '@/lib/flow/defs';
 import { LIBRARY_SCOPE, SKILLS_DIR } from '@/lib/vfs/paths';
 import {
   listFiles,
@@ -145,10 +146,18 @@ export async function writeSkill(draft: SkillDraft): Promise<WriteSkillResult> {
   }
 
   // 覆盖时沿用原来的来源、创建会话与启用状态：改一次内容不该改写这条技能的出身，
-  // 也不该把用户停用的技能悄悄打开。
+  // 也不该把用户停用的技能悄悄打开。绑定流程同理：调用方没传 flow 时保留原绑定。
   const previous = existing ? await readSkill(draft.name) : null;
+  const flow = draft.flow === undefined ? previous?.flow : draft.flow.trim() || undefined;
+  if (flow && !getFlowDef(flow)) {
+    const available = listFlowDefs()
+      .map((def) => def.id)
+      .join('、');
+    throw new SkillError(`没有流程「${flow}」。可绑定的流程：${available}。`, 'invalid_flow');
+  }
   const text = renderSkillFile({
     ...draft,
+    flow,
     origin: previous?.origin ?? draft.origin,
     session: previous?.session ?? draft.session,
     enabled: draft.enabled ?? previous?.enabled ?? true,

@@ -60,4 +60,45 @@ describe('搜索结果规范化', () => {
     expect(hits).toHaveLength(5);
     expect(hits[0]?.url).toBe('https://example.com/0');
   });
+
+  it('还原 Bing / DuckDuckGo / Google 的跳转链接，并按目标地址去重', () => {
+    const target = 'https://aiqicha.baidu.com/company_detail_123';
+    const bingU = `a1${Buffer.from(target, 'utf8').toString('base64url')}`;
+    const hits = normalizeHits(
+      [
+        {
+          title: '爱企查',
+          url: `https://www.bing.com/ck/a?!&&p=abc&u=${bingU}&ntb=1`,
+          snippet: '公司简介',
+        },
+        {
+          title: '同一目标的重复结果',
+          url: 'https://aiqicha.baidu.com/company_detail_123#top',
+          snippet: '',
+        },
+        {
+          title: 'DuckDuckGo 结果',
+          url: 'https://duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fpage',
+          snippet: '',
+        },
+        {
+          title: 'Google 结果',
+          url: 'https://www.google.com/url?q=https://example.com/other&sa=U',
+          snippet: '',
+        },
+        {
+          title: '非法跳转目标保持原样',
+          url: 'https://www.google.com/url?q=javascript:alert(1)',
+          snippet: '',
+        },
+      ],
+      10,
+    );
+    expect(hits.map((hit) => hit.url)).toEqual([
+      target,
+      'https://example.com/page',
+      'https://example.com/other',
+      'https://www.google.com/url?q=javascript:alert(1)',
+    ]);
+  });
 });

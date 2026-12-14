@@ -27,6 +27,8 @@ export const WORK_DIR = 'cache';
 export const LIBRARY_SCOPE = 'library';
 /** 技能固定放在库作用域的 `skills/` 下，路径形如 `skills/<slug>/SKILL.md`。 */
 export const SKILLS_DIR = 'skills';
+/** 跨会话档案放在库作用域的 `profile/` 下，路径形如 `profile/<name>.md`。 */
+export const PROFILE_DIR = 'profile';
 
 /** 会话文件工具（read_file / write_file）不得读写技能库，避免两套作用域混在一条路径上。 */
 export function isSkillLibraryPath(path: string): boolean {

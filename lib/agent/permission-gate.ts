@@ -3,6 +3,7 @@ import { type Browser, browser } from 'wxt/browser';
 import { shortenMemoryContent, validateMemoryDraft } from '@/lib/memory/retrieve';
 import { findMemoryByContent, readMemory } from '@/lib/memory/store';
 import type { InteractAction } from '@/lib/page/interact';
+import { readProfile } from '@/lib/profile/store';
 import { readSkill } from '@/lib/skills/store';
 import { describeCall } from '@/lib/tools/chrome-api-format';
 import {
@@ -378,6 +379,47 @@ const memoryGate: ToolGate = {
 };
 
 /**
+ * 档案是跨会话长期保存的用户资料：write / delete 每次确认，不给「始终允许」。
+ * 工具自己会拒绝的输入（缺 name、非法名字）不弹卡片。
+ */
+const profileGate: ToolGate = {
+  toolName: 'profile',
+  async resolve(args) {
+    const record = args as { action?: unknown; name?: unknown; content?: unknown };
+    if (record.action !== 'write' && record.action !== 'delete') return EMPTY_RESOLUTION;
+    const name = typeof record.name === 'string' ? record.name.trim() : '';
+    if (!name) return EMPTY_RESOLUTION;
+
+    if (record.action === 'delete') {
+      const existing = await readProfile(name);
+      if (!existing) return EMPTY_RESOLUTION;
+      return {
+        requirement: {
+          title: `要删除档案「${name}」吗？`,
+          reason: `这份档案有 ${existing.content.length} 字（更新于 ${new Date(existing.updatedAt).toLocaleString('zh-CN')}）。删除后不能恢复，以后的新会话读不到它。`,
+          grant: null,
+        },
+        target: null,
+      };
+    }
+
+    const content = typeof record.content === 'string' ? record.content.trim() : '';
+    if (!content || [...content].length > 12_000) return EMPTY_RESOLUTION;
+    const flat = content.replace(/\s+/g, ' ');
+    const preview = flat.length > 120 ? `${flat.slice(0, 120)}…` : flat;
+    const existed = (await readProfile(name)) !== null;
+    return {
+      requirement: {
+        title: existed ? `要覆盖档案「${name}」吗？` : `要保存档案「${name}」吗？`,
+        reason: `内容摘要：${preview}。档案保存在本机，以后的新会话可以读取；它会随请求发给你配置的模型，可以随时在设置页「档案」里查看或删除。`,
+        grant: null,
+      },
+      target: null,
+    };
+  },
+};
+
+/**
  * 页面脚本不做执行前确认：模型可以在任意站点直接跑代码。
  * 这一条 gate 只做目标绑定（记录实际执行的 tab），不再弹卡片。
  */
@@ -637,6 +679,7 @@ export const TOOL_GATES: ToolGate[] = [
   vfsDeleteGate,
   skillGate,
   memoryGate,
+  profileGate,
   executeJsGate,
   chromeApiGate,
 ];

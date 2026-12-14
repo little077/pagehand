@@ -201,7 +201,9 @@ export function SearchSettingsPanel({ settings, onUpdate }: SearchSettingsPanelP
         <div className="min-w-0">
           <div className="text-[10.5px] font-medium text-ink">搜索后关闭标签页</div>
           <p className="mt-0.5 text-[9px] leading-relaxed text-ink-soft">
-            {settings.closeTab ? '搜索完成后关闭' : '保留一个后台标签页复用'}
+            {settings.closeTab
+              ? '每次搜索现开现关（同时最多 3 个）'
+              : '保留最多 3 个后台标签页复用（可并行搜索）'}
           </p>
         </div>
         <Switch

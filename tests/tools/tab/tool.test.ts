@@ -461,3 +461,64 @@ describe('tab 等待加载', () => {
     expect(create).not.toHaveBeenCalled();
   });
 });
+
+describe('tab open 同站点标签页上限', () => {
+  it('同一站点已有 2 个标签页时拒绝新开，并提示复用 / 当前页点列表项', async () => {
+    vi.spyOn(browser.tabs, 'query').mockResolvedValue([
+      tab({ id: 1, url: 'https://www.zhipin.com/web/geek/jobs?query=a' }),
+      tab({ id: 2, url: 'https://www.zhipin.com/job_detail/xyz.html' }),
+      tab({ id: 3, url: 'https://other.example.com/page' }),
+    ] as never);
+    const create = vi.spyOn(browser.tabs, 'create');
+
+    const result = await tabTool.execute(
+      'call-cap',
+      { action: 'open', url: 'https://www.zhipin.com/job_detail/abc.html' },
+      undefined,
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.details).toMatchObject({ code: 'too_many_tabs' });
+    const text = (result.content[0] as { text: string }).text;
+    expect(text).toContain('已经有 2 个 https://www.zhipin.com 的标签页');
+    expect(text).toContain('list_tabs');
+    expect(text).toContain('点击列表项');
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('同站点只有 1 个标签页时仍允许再开一个；不同站点不受影响', async () => {
+    vi.spyOn(browser.tabs, 'query').mockResolvedValue([
+      tab({ id: 1, url: 'https://www.zhipin.com/web/geek/jobs' }),
+      tab({ id: 2, url: 'https://other.example.com/a' }),
+      tab({ id: 3, url: 'https://other.example.com/b' }),
+    ] as never);
+    const created = tab({ id: 9, url: 'https://www.zhipin.com/job_detail/abc.html' });
+    const create = vi.spyOn(browser.tabs, 'create').mockResolvedValue(created as never);
+    vi.spyOn(browser.tabs, 'get').mockResolvedValue(created as never);
+
+    const result = await tabTool.execute(
+      'call-room',
+      { action: 'open', url: created.url },
+      undefined,
+    );
+
+    expect(result.isError).not.toBe(true);
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('查询标签页失败时不拦新开（上限只是保护，不是故障点）', async () => {
+    vi.spyOn(browser.tabs, 'query').mockRejectedValue(new Error('no permission'));
+    const created = tab({ id: 10, url: 'https://example.com/x' });
+    const create = vi.spyOn(browser.tabs, 'create').mockResolvedValue(created as never);
+    vi.spyOn(browser.tabs, 'get').mockResolvedValue(created as never);
+
+    const result = await tabTool.execute(
+      'call-query-fail',
+      { action: 'open', url: created.url },
+      undefined,
+    );
+
+    expect(result.isError).not.toBe(true);
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+});

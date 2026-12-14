@@ -2,7 +2,9 @@ import { ChevronUp, MessageCircleQuestion } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { InteractionItem } from '@/lib/ipc/protocol';
+import { FlowGateCard } from './FlowGateCard';
 import { InteractionCard, type InteractionCardProps } from './InteractionCard';
+import { UploadCard } from './UploadCard';
 
 interface PendingDeckProps {
   /** 按调用顺序排好的待处理卡片。 */
@@ -50,13 +52,31 @@ export function PendingDeck({ items, onRespond }: PendingDeckProps) {
 
   return (
     <div className="absolute inset-x-0 bottom-0 z-30 max-h-[78vh] overflow-y-auto bg-app/95 px-3.5 pb-3.5 pt-2 backdrop-blur">
-      <InteractionCard
-        key={head.toolCallId}
-        item={head}
-        queue={queue}
-        onRespond={onRespond}
-        onCollapse={() => setCollapsedId(head.toolCallId)}
-      />
+      {head.mode === 'gate' ? (
+        <FlowGateCard
+          key={head.toolCallId}
+          item={head}
+          queue={queue}
+          onRespond={onRespond}
+          onCollapse={() => setCollapsedId(head.toolCallId)}
+        />
+      ) : head.mode === 'upload' ? (
+        <UploadCard
+          key={head.toolCallId}
+          item={head}
+          queue={queue}
+          onRespond={onRespond}
+          onCollapse={() => setCollapsedId(head.toolCallId)}
+        />
+      ) : (
+        <InteractionCard
+          key={head.toolCallId}
+          item={head}
+          queue={queue}
+          onRespond={onRespond}
+          onCollapse={() => setCollapsedId(head.toolCallId)}
+        />
+      )}
     </div>
   );
 }

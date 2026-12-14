@@ -8,6 +8,8 @@ export interface SkillMeta {
   /** 中文显示名，索引和列表里用它；缺省时回落到 name。 */
   title: string;
   description: string;
+  /** 绑定的强制流程 id（目前只有 delivery）；绑定的技能必须用 flow 工具逐阶段执行。 */
+  flow?: string;
   origin: SkillOrigin;
   /** 创建它的会话；`import` 或手写时为空串。 */
   session: string;
@@ -24,6 +26,7 @@ export interface SkillDocument extends SkillMeta {
 export type SkillErrorCode =
   | 'not_found'
   | 'invalid_name'
+  | 'invalid_flow'
   | 'exists'
   | 'too_large'
   | 'parse_failed'

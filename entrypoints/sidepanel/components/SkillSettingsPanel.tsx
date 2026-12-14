@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import type { SkillView } from '@/lib/ipc/protocol';
 import { formatRelativeTime } from '@/lib/sessions/record';
+import { SKILL_TEMPLATES, templateProblem } from '@/lib/skills/templates';
 import { cn } from '@/lib/utils';
 
 const ORIGIN_LABEL: Record<SkillView['origin'], string> = {
@@ -20,6 +21,8 @@ export interface SkillDraftInput {
   title: string;
   description: string;
   body: string;
+  /** 可选：绑定强制流程 id；内置模板用它，手写/编辑时不传。 */
+  flow?: string;
   overwrite?: boolean;
 }
 
@@ -257,6 +260,7 @@ export function SkillSettingsPanel({
   }
 
   const now = Date.now();
+  const installed = new Set(skills.map((skill) => skill.name));
 
   return (
     <Panel
@@ -264,6 +268,62 @@ export function SkillSettingsPanel({
       description="把跑通的流程存成技能；以后遇到同类任务，或你在输入框里用 / 引用它时，它会先读这份说明再做。"
       icon={<Sparkles size={15} />}
     >
+      {SKILL_TEMPLATES.length > 0 && (
+        <div className="space-y-2 pb-2">
+          {SKILL_TEMPLATES.map((template) => {
+            const problem = templateProblem(template);
+            const isInstalled = installed.has(template.name);
+            return (
+              <div
+                key={template.name}
+                className="rounded-[11px] border border-brand/25 bg-brand/[0.04] px-2.5 py-2"
+              >
+                <div className="flex items-start gap-2">
+                  <Sparkles size={13} className="mt-0.5 flex-shrink-0 text-brand" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-semibold text-ink">
+                      内置模板 · {template.title}
+                      <span className="ml-1.5 rounded-full border border-brand/25 bg-surface px-1.5 py-px text-[8px] font-normal text-brand-strong">
+                        绑定流程
+                      </span>
+                      {isInstalled && (
+                        <span className="ml-1 text-[8px] font-normal text-ink-faint">已安装</span>
+                      )}
+                    </p>
+                    <p className="mt-0.5 text-[9.5px] leading-relaxed text-ink-soft">
+                      澄清 → 方案 → 规划 → 执行 →
+                      交付，每个节点都要你在确认卡片上通过才继续。上传卡片收 PDF / Word / 文字 /
+                      图片简历，先读简历再问意向；每次筛岗或投递都会留流程记录。
+                    </p>
+                    {problem && <p className="mt-1 text-[9.5px] text-danger">{problem}</p>}
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-7 flex-none px-2 text-[10px]"
+                    disabled={Boolean(problem)}
+                    aria-label={`${isInstalled ? '覆盖更新' : '安装'}内置技能模板 ${template.title}`}
+                    onClick={() => {
+                      if (problem) return;
+                      onSave({
+                        name: template.name,
+                        title: template.title,
+                        description: template.description,
+                        body: template.body,
+                        flow: template.flow,
+                        ...(isInstalled ? { overwrite: true } : {}),
+                      });
+                    }}
+                  >
+                    {isInstalled ? '覆盖更新' : '安装'}
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <div className="flex items-center gap-2 pb-2">
         <Button
           size="sm"
@@ -312,6 +372,11 @@ export function SkillSettingsPanel({
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[11.5px] font-semibold text-ink" title={skill.name}>
                     {skill.title}
+                    {skill.flow && (
+                      <span className="ml-1.5 rounded-full border border-brand/25 bg-brand/[0.06] px-1.5 py-px text-[8px] font-normal text-brand-strong">
+                        流程技能
+                      </span>
+                    )}
                     {!skill.enabled && (
                       <span className="ml-1 text-[9px] text-ink-faint">已停用</span>
                     )}

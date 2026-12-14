@@ -292,6 +292,51 @@ textarea {
   background: var(--color-surface-soft);
 }
 
+/* 流程确认卡片与流程记录里的完整产出：比正文更紧凑，避免在 380px 卡片里占满屏。 */
+.ph-markdown-compact {
+  font-size: 10.5px;
+  line-height: 1.65;
+}
+
+.ph-markdown-compact h1 {
+  margin: 0.8em 0 0.35em;
+  font-size: 13px;
+}
+
+.ph-markdown-compact h2 {
+  margin: 0.8em 0 0.35em;
+  font-size: 12.5px;
+}
+
+.ph-markdown-compact h3,
+.ph-markdown-compact h4 {
+  margin: 0.8em 0 0.35em;
+  font-size: 12px;
+}
+
+.ph-markdown-compact ul,
+.ph-markdown-compact ol {
+  margin-bottom: 0.5em;
+}
+
+.ph-markdown-compact table {
+  font-size: 10px;
+}
+
+.ph-markdown-compact th,
+.ph-markdown-compact td {
+  padding: 4px 6px;
+  white-space: nowrap;
+}
+
+.ph-markdown-compact pre {
+  padding: 8px 10px;
+}
+
+.ph-markdown-compact pre code {
+  font-size: 10px;
+}
+
 .composer-editor .ProseMirror {
   flex: 1;
   height: 100%;

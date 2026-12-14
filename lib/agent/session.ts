@@ -23,6 +23,10 @@ import {
   markLlmStalled,
   setRunAnswer,
 } from '@/lib/debug/trace';
+import { renderFlowForPrompt } from '@/lib/flow/engine';
+import { bindFlowChangeListener } from '@/lib/flow/publisher';
+import { deleteFlowsForSession, latestFlowRunForSession } from '@/lib/flow/store';
+import { FLOW_EVENT_LABEL, type FlowEvent, type FlowRun } from '@/lib/flow/types';
 import type {
   BgToUi,
   ChatItem,
@@ -148,6 +152,8 @@ export class AgentSession {
   private title: SessionTitle = createSessionTitle();
   /** 会话级任务清单；跟着会话落盘，压缩也不会动它。 */
   private tasks: TaskItem[] = [];
+  /** 当前会话最近一条强制流程（优先进行中）；流程记录本体在 IndexedDB 的 flows 仓库。 */
+  private flow: FlowRun | null = null;
   /** 从 IndexedDB 恢复、但还没回填给 Agent 的上下文。 */
   private restoredMessages: unknown[] | null = null;
   /** 落盘串行执行，避免一次长任务里并发写同一条记录。 */
@@ -217,6 +223,7 @@ export class AgentSession {
       settle: (id, status, values) => this.settleInteraction(id, status, values),
     });
     bindInteractionBridge(this.bridge);
+    bindFlowChangeListener((run, event) => this.handleFlowChange(run, event));
   }
 
   snapshot(): SessionSnapshot {
@@ -230,6 +237,7 @@ export class AgentSession {
       title: this.title,
       context: this.contextSnapshot,
       tasks: this.tasks,
+      flow: this.flow,
     };
   }
 
@@ -271,7 +279,7 @@ export class AgentSession {
       await saveCurrentSessionId(null);
       return;
     }
-    this.applyRecord(record);
+    await this.applyRecord(record);
   }
 
   async openSession(id: string): Promise<void> {
@@ -287,7 +295,7 @@ export class AgentSession {
       this.emit({ type: 'error', message: '这个会话已经不在了，可能刚被删除。' });
       return;
     }
-    this.applyRecord(record);
+    await this.applyRecord(record);
     await saveCurrentSessionId(id);
     this.emitSessionSwitched();
   }
@@ -378,6 +386,7 @@ export class AgentSession {
     this.restoredMessages = null;
     this.tasks = [];
     setTasks([]);
+    this.flow = null;
     this.syncKeepAlive();
     await saveCurrentSessionId(null);
     this.emitSessionSwitched();
@@ -395,9 +404,13 @@ export class AgentSession {
 
   async deleteSession(id: string): Promise<void> {
     await removeSession(id);
-    // 会话删了，它名下的文件也一起清掉；否则会在抽屉里留下没有归属的产物。
+    // 会话删了，它名下的文件与流程记录也一起清掉；否则会在抽屉/流程记录里留下没有归属的产物。
     await removeSessionFiles(id);
-    if (id === this.sessionId) await this.newSession();
+    await deleteFlowsForSession(id);
+    if (id === this.sessionId) {
+      this.flow = null;
+      await this.newSession();
+    }
     await this.emitSessions();
   }
 
@@ -513,6 +526,8 @@ export class AgentSession {
     if (storedFiles.length > 0) promptParts.push(this.describeUserFiles(storedFiles));
     const taskHint = renderTasksForPrompt(this.tasks);
     if (taskHint) promptParts.push(taskHint);
+    const flowHint = this.flow ? renderFlowForPrompt(this.flow) : '';
+    if (flowHint) promptParts.push(flowHint);
     const promptText = promptParts.filter(Boolean).join('\n\n');
     if (userArtifact) {
       this.pushTrace('run', '用户消息过长，已外置原文', `${text.length} 字`);
@@ -640,11 +655,13 @@ export class AgentSession {
     status: 'answered' | 'denied';
     always?: boolean;
     values?: Record<string, string>;
+    files?: FileAttachment[];
   }): void {
     this.bridge.respond(input.toolCallId, {
       status: input.status,
       always: input.always,
       values: input.values,
+      files: input.files,
     });
   }
 
@@ -1064,7 +1081,7 @@ export class AgentSession {
     return null;
   }
 
-  private applyRecord(record: SessionRecord): void {
+  private async applyRecord(record: SessionRecord): Promise<void> {
     clearToolTargets();
     this.bridge.cancelAll();
     this.agent?.abort();
@@ -1080,6 +1097,7 @@ export class AgentSession {
     this.checkpoints = Array.isArray(record.checkpoints) ? record.checkpoints : [];
     this.tasks = normalizeTasks(record.tasks);
     setTasks(this.tasks);
+    this.flow = await latestFlowRunForSession(record.id).catch(() => null);
     this.contextRunner = null;
     this.contextSnapshot = null;
     this.repeatGuard = null;
@@ -1115,12 +1133,41 @@ export class AgentSession {
       debugTrace: this.debugTrace,
       context: this.contextRunner?.snapshot() ?? null,
       tasks: this.tasks,
+      flow: this.flow,
     });
+  }
+
+  /**
+   * 流程库变化（工具写入后发布）：只同步当前会话的流程快照，同时把事件记进
+   * 运行 trace 与诊断备注——「流程记录」看业务过程，trace 看它发生在哪一轮哪一步。
+   */
+  private handleFlowChange(run: FlowRun, event: FlowEvent | null): void {
+    if (!this.sessionId || run.sessionId !== this.sessionId) return;
+    this.flow = run;
+    this.emit({ type: 'flow', flow: run });
+    if (event) {
+      this.pushTrace('run', `流程：${FLOW_EVENT_LABEL[event.type]}`, event.text);
+      this.addDebugNote(`流程「${run.title}」：${event.text}`);
+    }
+  }
+
+  /** 界面删掉了一条流程记录（流程记录面板）：如果是当前会话正在显示的，清空状态栏。 */
+  flowRunDeleted(id: string): void {
+    if (this.flow?.id !== id) return;
+    this.flow = null;
+    this.emit({ type: 'flow', flow: null });
   }
 
   /** 写文件类工具执行完，让侧边栏立即重拉列表和角标；不靠用户手动刷新。 */
   private notifyVfsIfChanged(toolName: string): void {
-    if (toolName !== 'write_file' && toolName !== 'delete_file' && toolName !== 'fetch_url') return;
+    if (
+      toolName !== 'write_file' &&
+      toolName !== 'delete_file' &&
+      toolName !== 'fetch_url' &&
+      toolName !== 'ask_file'
+    ) {
+      return;
+    }
     this.emit({ type: 'vfs_changed', sessionId: this.sessionId });
   }
 
@@ -1576,7 +1623,32 @@ export class AgentSession {
     const item: InteractionItem =
       request.kind === 'ask'
         ? { ...base, mode: 'ask', questions: request.questions }
-        : { ...base, mode: 'permission', reason: request.reason, grantOrigin: request.grantOrigin };
+        : request.kind === 'permission'
+          ? {
+              ...base,
+              mode: 'permission',
+              reason: request.reason,
+              grantOrigin: request.grantOrigin,
+            }
+          : request.kind === 'gate'
+            ? {
+                ...base,
+                mode: 'gate',
+                flowTitle: request.flowTitle,
+                stageTitle: request.stageTitle,
+                stepLabel: request.stepLabel,
+                isLast: request.isLast,
+                summary: request.summary,
+                highlights: request.highlights ?? [],
+                output: request.output,
+              }
+            : {
+                ...base,
+                mode: 'upload',
+                uploadMessage: request.message,
+                accept: request.accept,
+                maxFiles: request.maxFiles,
+              };
 
     if (this.runPausedAt === null) this.runPausedAt = Date.now();
     this.items.push(item);
@@ -1588,7 +1660,18 @@ export class AgentSession {
       });
       this.emitDebugTrace();
     }
-    this.pushTrace('run', request.kind === 'ask' ? '等你补充信息' : '等你授权', request.title);
+    const waitingTitle =
+      request.kind === 'ask'
+        ? '等你补充信息'
+        : request.kind === 'permission'
+          ? '等你授权'
+          : request.kind === 'gate'
+            ? '等你确认流程节点'
+            : '等你上传文件';
+    this.pushTrace('run', waitingTitle, request.title);
+    if (request.kind === 'gate') {
+      this.addDebugNote(`流程节点确认：${request.title}（${request.summary}）`);
+    }
     this.emit({ type: 'interaction_open', item });
     this.syncKeepAlive();
     this.schedulePersist();
@@ -1786,6 +1869,14 @@ export class AgentSession {
       const answers = details.answers as Record<string, unknown> | undefined;
       const count = answers ? Object.keys(answers).length : 0;
       return count > 0 ? `已收到 ${count} 个回答` : '你没回答这个问题';
+    }
+    if ((name === 'flow' || name === 'profile') && details) {
+      const summary = typeof details.summary === 'string' ? details.summary : '';
+      if (summary) return summary;
+    }
+    if (name === 'ask_file' && details) {
+      const summary = typeof details.summary === 'string' ? details.summary : '';
+      return summary || '没有收到文件';
     }
     return firstContentText(result).slice(0, 160) || `${name} 完成`;
   }

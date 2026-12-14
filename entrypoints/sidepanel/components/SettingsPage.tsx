@@ -3,6 +3,7 @@ import {
   Brain,
   Check,
   ExternalLink,
+  FileText,
   FolderOpen,
   Info,
   KeyRound,
@@ -38,12 +39,14 @@ import {
 } from '@/lib/config/ui-settings';
 import type { MemoryView, ProviderConfig, SkillView } from '@/lib/ipc/protocol';
 import type { MemoryLogEntry } from '@/lib/memory/types';
+import type { ProfileMeta, ProfileRecord } from '@/lib/profile/types';
 import { cn } from '@/lib/utils';
 import { openAllVfsPage } from '../lib/open-vfs';
 import { AboutSettingsPanel } from './AboutSettingsPanel';
 import { BrowserPermissionsPanel } from './BrowserPermissionsPanel';
 import { type MemoryDraftInput, MemorySettingsPanel } from './MemorySettingsPanel';
 import { ModelSettingsPanel } from './ModelSettingsPanel';
+import { ProfileSettingsPanel } from './ProfileSettingsPanel';
 import { SearchSettingsPanel } from './SearchSettingsPanel';
 import { type SkillDraftInput, SkillSettingsPanel } from './SkillSettingsPanel';
 
@@ -51,6 +54,7 @@ type SectionId =
   | 'general'
   | 'model'
   | 'skills'
+  | 'profile'
   | 'memory'
   | 'permissions'
   | 'files'
@@ -88,7 +92,18 @@ interface MemoryPanelProps {
   onClearMemories: () => void;
 }
 
-interface SettingsPageProps extends SkillPanelProps, MemoryPanelProps {
+interface ProfilePanelProps {
+  profiles: ProfileMeta[];
+  profilesLoading: boolean;
+  profileDetail: ProfileRecord | null;
+  profileDetailLoading: boolean;
+  profileError: string | null;
+  onRefreshProfiles: () => void;
+  onReadProfile: (name: string) => void;
+  onDeleteProfile: (name: string) => void;
+}
+
+interface SettingsPageProps extends SkillPanelProps, MemoryPanelProps, ProfilePanelProps {
   config: ProviderConfig | null;
   grants: GrantKey[];
   uiSettings: UiSettings | null;
@@ -104,6 +119,7 @@ const SECTIONS: { id: SectionId; label: string; icon: typeof SlidersHorizontal }
   { id: 'general', label: '通用', icon: SlidersHorizontal },
   { id: 'model', label: '模型', icon: KeyRound },
   { id: 'skills', label: '技能', icon: Sparkles },
+  { id: 'profile', label: '档案', icon: FileText },
   { id: 'memory', label: '记忆', icon: Brain },
   { id: 'permissions', label: '浏览器权限', icon: Lock },
   { id: 'files', label: '文件', icon: FolderOpen },
@@ -230,6 +246,14 @@ export function SettingsPage({
   onSaveSkill,
   onToggleSkill,
   onDeleteSkill,
+  profiles,
+  profilesLoading,
+  profileDetail,
+  profileDetailLoading,
+  profileError,
+  onRefreshProfiles,
+  onReadProfile,
+  onDeleteProfile,
   memories,
   memoriesLoading,
   memorySavedTick,
@@ -573,6 +597,26 @@ export function SettingsPage({
               onSave={onSaveSkill}
               onToggle={onToggleSkill}
               onDelete={onDeleteSkill}
+            />
+          </>
+        )}
+
+        {section === 'profile' && (
+          <>
+            <PageHead
+              kicker="跨会话的长期资料"
+              title="档案"
+              description="求职这类流程会用到的长期资料（例如简历档案）存在这里；每次写入都先让你确认，随时可以查看或删除。"
+            />
+            <ProfileSettingsPanel
+              profiles={profiles}
+              loading={profilesLoading}
+              detail={profileDetail}
+              detailLoading={profileDetailLoading}
+              error={profileError}
+              onRefresh={onRefreshProfiles}
+              onRead={onReadProfile}
+              onDelete={onDeleteProfile}
             />
           </>
         )}

@@ -141,6 +141,46 @@ function requireWebUrl(url: string | undefined): string {
   return url;
 }
 
+/** 同一站点同时最多开这么多个标签页（已有的也算）。 */
+export const SAME_ORIGIN_TAB_LIMIT = 2;
+
+function originOf(url: string | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+async function sameOriginTabCount(origin: string): Promise<number> {
+  try {
+    const tabs = await browser.tabs.query({});
+    return tabs.filter((tab) => originOf(tab.url) === origin).length;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * 同站点标签页上限：防止 Agent 把搜索结果里的每一条都「新开标签页」去读。
+ * 反复新开同站点标签页既会弄乱用户的浏览器，也容易触发招聘/电商等站点风控；
+ * 被拦住时把「为什么」和「怎么做」写清楚，让模型改用已有页面或当前页点列表项。
+ */
+async function assertSameOriginTabRoom(url: string): Promise<void> {
+  const origin = originOf(url);
+  if (!origin) return;
+  const count = await sameOriginTabCount(origin);
+  if (count < SAME_ORIGIN_TAB_LIMIT) return;
+  throw new TabToolError(
+    `浏览器里已经有 ${count} 个 ${origin} 的标签页（同一站点最多 ${SAME_ORIGIN_TAB_LIMIT} 个），这次没有新开。` +
+      '下一步：先用 list_tabs 找到已有标签页并用 tab action="switch" 复用；同一站点里的下一条内容（搜索结果里的岗位详情、商品、帖子等）就在当前标签页里点击列表项读取，不要逐条新开标签页。' +
+      '反复为同一站点新开标签页容易触发站点风控。',
+    'too_many_tabs',
+  );
+}
+
 async function findTab(tabId: number): Promise<Browser.tabs.Tab | null> {
   try {
     return (await browser.tabs.get(tabId)) ?? null;
@@ -309,6 +349,7 @@ async function openTab(
   signal?: AbortSignal,
 ): Promise<TabSuccessDetails> {
   const url = requireWebUrl(params.url);
+  await assertSameOriginTabRoom(url);
   const windowId = await requireWindow(params.window_id);
   throwIfAborted(signal);
 
@@ -399,7 +440,7 @@ export const tabTool: AgentTool<typeof parameters, TabDetails> = {
   name: 'tab',
   label: '管理标签页',
   description:
-    '打开、切换或刷新网页标签页。open 默认在后台打开 http/https 地址；switch 激活 list_tabs/read_page 返回的标签页并使其窗口获得焦点；reload 刷新指定标签页。地址和 tab_id 必须来自用户、当前页面或工具结果，不要猜。只负责换页面，不读正文、不找元素、不点击填写、不执行任意脚本、不关闭标签页。刷新可能丢失未保存内容，跨窗口切换会打断用户；只有任务明确需要时才调用。',
+    '打开、切换或刷新网页标签页。open 默认在后台打开 http/https 地址（同一站点的标签页最多 2 个，已有的也算：超了会返回 too_many_tabs 并拒绝新开，先 list_tabs 复用已有标签页，或在当前页点击列表项读下一条）；switch 激活 list_tabs/read_page 返回的标签页并使其窗口获得焦点；reload 刷新指定标签页。地址和 tab_id 必须来自用户、当前页面或工具结果，不要猜。只负责换页面，不读正文、不找元素、不点击填写、不执行任意脚本、不关闭标签页。刷新可能丢失未保存内容，跨窗口切换会打断用户；只有任务明确需要时才调用。',
   parameters,
   replay: 'never',
   executionMode: 'sequential',

@@ -52,6 +52,12 @@ export const TOOL_LABELS: Record<string, string> = {
   fetch_url: '抓取网页文件',
   execute_js: '执行页面脚本',
   ask_user: '向你提问',
+  ask_file: '请你上传文件',
+  skill: '技能',
+  memory: '记忆',
+  flow: '流程',
+  profile: '档案',
+  todo: '任务清单',
 };
 
 export function toolLabel(name: string): string {

@@ -64,7 +64,8 @@ describe('文件抽屉', () => {
     );
 
     expect(html).toContain('第一行正文');
-    expect(html).toContain('只显示开头 2000 字');
+    expect(html).toContain('预览只显示开头 2000 字');
+    expect(html).toContain('在文件页打开');
   });
 
   it('预览文本文件时给出导出入口，二进制文件没有', () => {

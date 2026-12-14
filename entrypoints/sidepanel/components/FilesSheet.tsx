@@ -159,7 +159,9 @@ function FileRow({
             </pre>
           )}
           {preview.truncated && !preview.error && !preview.loading && (
-            <p className="mt-1 text-[9px] text-ink-faint">只显示开头 2000 字，完整内容请下载。</p>
+            <p className="mt-1 text-[9px] leading-relaxed text-ink-faint">
+              预览只显示开头 2000 字；完整内容点上方「在文件页打开」看全文，或下载 / 导出。
+            </p>
           )}
         </div>
       )}

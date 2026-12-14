@@ -14,7 +14,7 @@ export const MAX_CUSTOM_ENGINES = 10;
 
 export interface SearchSettings {
   engine: SearchEngineId;
-  /** true 表示每次搜索完成后关闭后台标签页；关闭后下次搜索会重新开。 */
+  /** true 表示每次搜索完成后关闭后台标签页（现开现关）；false 时保留最多 3 个搜索标签页复用，支持并行搜一批查询。 */
   closeTab: boolean;
   customEngines: CustomSearchEngineConfig[];
 }

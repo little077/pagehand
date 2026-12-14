@@ -25,6 +25,11 @@ export interface SearchHit {
 export interface RawSearchPage {
   hits: SearchHit[];
   blocked: boolean;
+  /**
+   * 结果页搜索框里实际显示的查询词（能取到时）。用来确认页面确实刷新成了这次查询的结果，
+   * 而不是上一次搜索残留的旧页面；自定义引擎取不到时留空。
+   */
+  query?: string;
 }
 
 export interface SearchEngine {
@@ -66,7 +71,11 @@ export type SearchErrorCode =
   | 'tab_closed'
   | 'injection_failed'
   | 'extract_failed'
-  | 'wrong_page';
+  | 'wrong_page'
+  /** 结果页一直停在上一次查询的内容上，没等到新结果，已丢弃不返回。 */
+  | 'stale_page'
+  /** 所有引擎返回的结果都和查询明显无关（被降级或只匹配了前几个字）。 */
+  | 'irrelevant_results';
 
 /** 一次引擎尝试的结果。调用方据此决定是否换引擎重试。 */
 export interface SearchOutcome {

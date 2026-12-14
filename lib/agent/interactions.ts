@@ -28,7 +28,40 @@ export type InteractionRequest =
       reason: string;
       /** 有值才允许「始终允许」，按站点 + 工具记授权。 */
       grantOrigin: string | null;
+    }
+  | {
+      /** 流程节点确认：用户通过 / 退回修改 / 终止，是强制流程的真人卡点。 */
+      kind: 'gate';
+      toolCallId: string;
+      title: string;
+      flowTitle: string;
+      stageTitle: string;
+      /** 例如「2 / 5」。 */
+      stepLabel: string;
+      isLast: boolean;
+      summary: string;
+      /** 给卡片看的 2–5 条要点；旧流程记录可能没有。 */
+      highlights?: string[];
+      output: string;
+    }
+  | {
+      /** 文件上传：渲染一个上传卡片（拖拽或选择文件），用户传完把字节带回工具。 */
+      kind: 'upload';
+      toolCallId: string;
+      title: string;
+      message: string;
+      /** 允许的扩展名（小写，不带点）。 */
+      accept: string[];
+      maxFiles: number;
     };
+
+/** 上传卡片带回的文件字节；与协议里的 FileAttachment 同形，只走内存与 Port。 */
+export interface InteractionFile {
+  name: string;
+  mimeType: string;
+  size: number;
+  data: string;
+}
 
 export interface InteractionAnswer {
   status: InteractionStatus;
@@ -36,6 +69,8 @@ export interface InteractionAnswer {
   always?: boolean;
   /** 提问卡片的答案：问题 id → 用户选的或输入的文本。 */
   values?: Record<string, string>;
+  /** 上传卡片带回的文件（base64）；其他卡片为空。 */
+  files?: InteractionFile[];
 }
 
 export interface InteractionHost {

@@ -7,6 +7,7 @@ import { debugEnvConfig } from '@/lib/config/debug-env';
 import { fetchOpenAIModels } from '@/lib/config/models';
 import { loadConfig, saveConfig } from '@/lib/config/storage';
 import { loadUiSettings, saveUiSettings } from '@/lib/config/ui-settings';
+import { deleteFlowRun, listFlowRuns, readFlowRun } from '@/lib/flow/store';
 import {
   type BgToUi,
   type MemoryView,
@@ -25,6 +26,7 @@ import {
   setMemoryState,
 } from '@/lib/memory/store';
 import { MemoryError, type MemoryRecord } from '@/lib/memory/types';
+import { listProfiles, readProfile, removeProfile } from '@/lib/profile/store';
 import { clearAllSessions, listSessions } from '@/lib/sessions/store';
 import {
   listSkills,
@@ -107,6 +109,7 @@ function skillView(skill: SkillMeta): SkillView {
     name: skill.name,
     title: skill.title,
     description: skill.description,
+    ...(skill.flow ? { flow: skill.flow } : {}),
     enabled: skill.enabled,
     origin: skill.origin,
     updatedAt: skill.updatedAt,
@@ -538,6 +541,7 @@ export default defineBackground(() => {
             title: message.title,
             description: message.description,
             body: message.body,
+            ...(message.flow ? { flow: message.flow } : {}),
             origin: 'user',
             session: '',
           });
@@ -583,6 +587,101 @@ export default defineBackground(() => {
             type: 'skill_error',
             action: 'delete',
             message: skillFailure(error),
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'list_flows': {
+        try {
+          port?.postMessage({
+            type: 'flows',
+            flows: await listFlowRuns(),
+          } satisfies BgToUi);
+        } catch (error) {
+          port?.postMessage({
+            type: 'flow_error',
+            message: `读取流程记录失败：${error instanceof Error ? error.message : String(error)}`,
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'read_flow': {
+        try {
+          port?.postMessage({
+            type: 'flow_detail',
+            flow: await readFlowRun(message.id),
+          } satisfies BgToUi);
+        } catch (error) {
+          port?.postMessage({
+            type: 'flow_error',
+            message: `读取流程详情失败：${error instanceof Error ? error.message : String(error)}`,
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'delete_flow': {
+        try {
+          await deleteFlowRun(message.id);
+          session.flowRunDeleted(message.id);
+          port?.postMessage({
+            type: 'flows',
+            flows: await listFlowRuns(),
+          } satisfies BgToUi);
+          port?.postMessage({ type: 'flow_detail', flow: null } satisfies BgToUi);
+        } catch (error) {
+          port?.postMessage({
+            type: 'flow_error',
+            message: `删除流程记录失败：${error instanceof Error ? error.message : String(error)}`,
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'list_profiles': {
+        try {
+          port?.postMessage({
+            type: 'profiles',
+            profiles: await listProfiles(),
+          } satisfies BgToUi);
+        } catch (error) {
+          port?.postMessage({
+            type: 'profile_error',
+            message: `读取档案失败：${error instanceof Error ? error.message : String(error)}`,
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'read_profile': {
+        try {
+          port?.postMessage({
+            type: 'profile_text',
+            profile: await readProfile(message.name),
+          } satisfies BgToUi);
+        } catch (error) {
+          port?.postMessage({
+            type: 'profile_error',
+            message: `读取档案失败：${error instanceof Error ? error.message : String(error)}`,
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'delete_profile': {
+        try {
+          const removed = await removeProfile(message.name);
+          if (!removed) {
+            port?.postMessage({
+              type: 'profile_error',
+              message: '这份档案已经不在了，可能刚被删除。',
+            } satisfies BgToUi);
+          }
+          port?.postMessage({
+            type: 'profiles',
+            profiles: await listProfiles(),
+          } satisfies BgToUi);
+          port?.postMessage({ type: 'profile_text', profile: null } satisfies BgToUi);
+        } catch (error) {
+          port?.postMessage({
+            type: 'profile_error',
+            message: `删除档案失败：${error instanceof Error ? error.message : String(error)}`,
           } satisfies BgToUi);
         }
         return;

@@ -36,6 +36,60 @@ function sanitizeText(raw: unknown, max: number): string {
   return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
 }
 
+function decodeBase64Url(value: string): string | null {
+  try {
+    const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+function httpUrlOrNull(raw: string | null): URL | null {
+  if (!raw) return null;
+  try {
+    const target = new URL(raw);
+    return target.protocol === 'http:' || target.protocol === 'https:' ? target : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 把常见搜索引擎的跳转链接还原成目标地址。Bing 的 `bing.com/ck/a?...&u=a1<base64url>`、
+ * DuckDuckGo 的 `uddg=`、Google 的 `/url?q=` 在搜索结果里很常见；模型要引用来源或用
+ * fetch_url 打开原文时，跳转链接既对不上域名也没法直接抓，所以在这里换成真实地址。
+ */
+function unwrapSearchRedirect(url: URL): URL {
+  const host = url.hostname.toLowerCase();
+  if (host === 'bing.com' || host.endsWith('.bing.com')) {
+    if (url.pathname === '/ck/a') {
+      const encoded = url.searchParams.get('u');
+      if (encoded?.startsWith('a1')) {
+        const target = httpUrlOrNull(decodeBase64Url(encoded.slice(2)));
+        if (target) return target;
+      }
+    }
+  }
+  if (host === 'duckduckgo.com' || host.endsWith('.duckduckgo.com')) {
+    const target = httpUrlOrNull(url.searchParams.get('uddg'));
+    if (target) return target;
+  }
+  if (host === 'google.com' || host.endsWith('.google.com')) {
+    if (url.pathname === '/url') {
+      const target = httpUrlOrNull(url.searchParams.get('q') ?? url.searchParams.get('url'));
+      if (target) return target;
+    }
+  }
+  return url;
+}
+
 function normalizeUrl(raw: unknown): string | null {
   if (typeof raw !== 'string' || raw.length === 0) return null;
   try {
@@ -43,7 +97,9 @@ function normalizeUrl(raw: unknown): string | null {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
     // 片段对阅读没有帮助，去掉能让同一条结果的不同锚点合成一条。
     url.hash = '';
-    return url.href;
+    const unwrapped = unwrapSearchRedirect(url);
+    unwrapped.hash = '';
+    return unwrapped.href;
   } catch {
     return null;
   }

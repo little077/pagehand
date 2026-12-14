@@ -8,6 +8,19 @@
 
 import type { SearchErrorCode, SearchHit, SearchStatus } from '@/lib/search/types';
 
+/** 批量搜索（queries）里每个查询各自的结果摘要。 */
+export interface WebSearchBatchDetail {
+  query: string;
+  engine: string;
+  engine_name: string;
+  engines_tried: string[];
+  status: SearchStatus;
+  count: number;
+  duration_ms: number;
+  error?: string;
+  code?: SearchErrorCode;
+}
+
 export interface WebSearchDetails {
   query: string;
   /** 实际产出结果（或最后一次尝试）的引擎 id。 */
@@ -21,6 +34,8 @@ export interface WebSearchDetails {
   duration_ms: number;
   error?: string;
   code?: SearchErrorCode;
+  /** 批量搜索时每个查询的结果摘要；单查询没有这个字段。 */
+  batch?: WebSearchBatchDetail[];
 }
 
 function seconds(ms: number): string {
@@ -42,14 +57,21 @@ export function formatSearchForModel(details: WebSearchDetails, hits: SearchHit[
     fallback ? `${head}${fallback}` : head,
     ...list,
     '',
-    '这些只是候选入口：要引用正文，用 read_page 或先 tab open 再读取，不要只凭摘要下结论。',
-    '如果结果和问题无关，换更具体的查询词再搜一次，不要反复搜同一句。',
+    '这些只是候选入口：要引用正文或核实数字，先用 fetch_url 抓公开页面再 read_file（不要为每条结果新开标签页）；需要登录态时才用已有标签页读；不要只凭摘要下结论。',
+    '查一家公司背景可以按业务、工商状态、口碑、面试等不同维度分别搜（每家最多 10 次）；同一句查询不要原样重复，结果无关就换更具体的词。',
+    '如果结果看起来和查询对不上（只匹配了「杭州」「融」这类单个词），不要采用：把查询缩短成公司全称或「品牌名 + 一个关键词」再搜。',
   ].join('\n');
 }
 
 export function formatSearchFailure(details: WebSearchDetails): string {
   const tried =
     details.engines_tried.length > 1 ? `（试过 ${details.engines_tried.join('、')}）` : '';
+  if (details.code === 'stale_page') {
+    return [
+      `【搜索结果未刷新】${details.engine_name} 的结果页一直没刷新到这次查询${tried}，可能停在上一次搜索的结果上；已丢弃，没有当作结果返回。`,
+      '下一步：把查询缩短成公司全称或品牌名再搜一次，或换一个引擎 / 用 fetch_url 打开公开页面核实；不要使用上一次搜索的结果。',
+    ].join('\n');
+  }
   if (details.status === 'blocked') {
     return [
       `【搜索被拦截】${details.engine_name}${tried} 返回了人机验证或风控页，没有可用的搜索结果。`,

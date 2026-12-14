@@ -18,6 +18,8 @@ import type {
 function extractBing(): RawSearchPage {
   const body = document.body?.textContent ?? '';
   const blocked = /unusual traffic|captcha|verify you are human|安全验证|人机验证/i.test(body);
+  const box = document.querySelector('#sb_form_q, input[name="q"]');
+  const query = box instanceof HTMLInputElement ? box.value.trim() : '';
   const nodes = Array.from(document.querySelectorAll('#b_results > li.b_algo'));
   const hits = nodes
     .map((node) => {
@@ -30,12 +32,14 @@ function extractBing(): RawSearchPage {
       };
     })
     .filter((hit) => hit.title.length > 0 && hit.url.length > 0);
-  return { hits, blocked };
+  return { hits, blocked, ...(query ? { query } : {}) };
 }
 
 function extractBaidu(): RawSearchPage {
   const body = document.body?.textContent ?? '';
   const blocked = /百度安全验证|请输入验证码|安全验证|网络不给力/.test(body);
+  const box = document.querySelector('#kw, input[name="wd"]');
+  const query = box instanceof HTMLInputElement ? box.value.trim() : '';
   const nodes = Array.from(document.querySelectorAll('#content_left > div'));
   const hits = nodes
     .map((node) => {
@@ -50,7 +54,7 @@ function extractBaidu(): RawSearchPage {
       };
     })
     .filter((hit) => hit.title.length > 0 && hit.url.length > 0);
-  return { hits, blocked };
+  return { hits, blocked, ...(query ? { query } : {}) };
 }
 
 function extractGoogle(): RawSearchPage {
@@ -58,6 +62,9 @@ function extractGoogle(): RawSearchPage {
   const blocked = /unusual traffic|captcha|recaptcha|请先完成验证|enablejs|consent\.google/.test(
     body,
   );
+  const box = document.querySelector('textarea[name="q"], input[name="q"]');
+  const query =
+    box instanceof HTMLTextAreaElement || box instanceof HTMLInputElement ? box.value.trim() : '';
   const nodes = Array.from(document.querySelectorAll('div.g'));
   const hits = nodes
     .map((node) => {
@@ -71,13 +78,15 @@ function extractGoogle(): RawSearchPage {
       };
     })
     .filter((hit) => hit.title.length > 0 && hit.url.length > 0);
-  return { hits, blocked };
+  return { hits, blocked, ...(query ? { query } : {}) };
 }
 
 /** DuckDuckGo 走静态 HTML 端点，结构稳定、不依赖脚本渲染，适合后台标签页直接解析。 */
 function extractDdg(): RawSearchPage {
   const body = document.body?.textContent ?? '';
   const blocked = /anomaly|challenge|请完成人机验证/i.test(body);
+  const box = document.querySelector('input[name="q"]');
+  const query = box instanceof HTMLInputElement ? box.value.trim() : '';
   const nodes = Array.from(document.querySelectorAll('article, .result'));
   const hits = nodes
     .map((node) => {
@@ -90,7 +99,7 @@ function extractDdg(): RawSearchPage {
       };
     })
     .filter((hit) => hit.title.length > 0 && hit.url.length > 0);
-  return { hits, blocked };
+  return { hits, blocked, ...(query ? { query } : {}) };
 }
 
 /**
@@ -129,7 +138,9 @@ function extractGeneric(): RawSearchPage {
     hits.push({ title, url: key, snippet: '' });
     if (hits.length >= 40) break;
   }
-  return { hits, blocked };
+  const box = document.querySelector('input[name="q"], input[type="search"]');
+  const query = box instanceof HTMLInputElement ? box.value.trim() : '';
+  return { hits, blocked, ...(query ? { query } : {}) };
 }
 
 /**

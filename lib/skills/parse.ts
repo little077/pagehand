@@ -12,6 +12,7 @@ export interface SkillDraft {
   title?: string;
   description: string;
   body: string;
+  flow?: string;
   origin: SkillOrigin;
   session: string;
   enabled?: boolean;
@@ -215,6 +216,7 @@ export function parseSkillFile(raw: string, expectedName?: string): ParseSkillRe
 
   const pagehand = blocks.get('pagehand') ?? new Map<string, string>();
   const title = (pagehand.get('title') ?? top.get('title') ?? '').trim() || name;
+  const flow = (pagehand.get('flow') ?? '').trim();
 
   return {
     ok: true,
@@ -223,6 +225,7 @@ export function parseSkillFile(raw: string, expectedName?: string): ParseSkillRe
       title: truncateChars(title, SKILL_TITLE_MAX),
       description,
       body,
+      ...(flow ? { flow } : {}),
       origin: parseOrigin(pagehand.get('origin')),
       session: (pagehand.get('session') ?? '').trim(),
       enabled: parseEnabled(pagehand.get('enabled')),
@@ -246,6 +249,7 @@ export function renderSkillFile(draft: SkillDraft): string {
     indented,
     'pagehand:',
     `  title: ${JSON.stringify(truncateChars(title, SKILL_TITLE_MAX))}`,
+    ...(draft.flow ? [`  flow: ${JSON.stringify(draft.flow)}`] : []),
     `  origin: ${draft.origin}`,
     `  session: ${JSON.stringify(draft.session)}`,
     `  enabled: ${draft.enabled ?? true}`,
@@ -258,12 +262,13 @@ export function renderSkillFile(draft: SkillDraft): string {
 
 /** 索引里的一行；描述只留前 80 字，完整内容在正文里。 */
 export function renderIndexLine(
-  skill: { title: string; name: string; description: string; path: string },
+  skill: { title: string; name: string; description: string; path: string; flow?: string },
   descriptionMax = 80,
 ): string {
   const title = truncateChars(sanitizeInline(skill.title) || skill.name, SKILL_TITLE_MAX);
   const description = truncateChars(sanitizeInline(skill.description), descriptionMax);
-  return `- ${title}（${skill.path}）：${description}`;
+  const marker = skill.flow ? '［流程技能］' : '';
+  return `- ${title}（${skill.path}）：${description}${marker}`;
 }
 
 /** 写入口的字段校验；返回 null 表示通过。 */
