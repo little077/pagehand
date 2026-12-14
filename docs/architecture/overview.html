@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pagehand 架构总览</title>
+<style>
+  :root {
+    --bg: #f6f4ef;
+    --card: #fffdf9;
+    --line: #ddd6c9;
+    --ink: #2d2a24;
+    --soft: #6e675c;
+    --faint: #928a7d;
+    --accent: #b4562d;
+    --green: #3f7d5a;
+    --blue: #3f6699;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+    line-height: 1.65;
+  }
+  .wrap { max-width: 1400px; margin: 0 auto; padding: 44px 32px 80px; }
+  header { border-bottom: 2px solid var(--ink); padding-bottom: 18px; margin-bottom: 28px; }
+  .eyebrow { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  h1 { font-size: 30px; margin: 6px 0 8px; letter-spacing: -.01em; }
+  .sub { color: var(--soft); font-size: 13.5px; max-width: 860px; }
+  .meta { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill {
+    font-size: 11.5px; color: var(--soft); background: #fff;
+    border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px;
+  }
+  h2 { font-size: 18px; margin: 40px 0 6px; display: flex; align-items: center; gap: 8px; }
+  h2 .n {
+    display: inline-grid; place-items: center;
+    width: 22px; height: 22px; border-radius: 6px;
+    background: var(--ink); color: #fff; font-size: 12px; flex: none;
+  }
+  h2 + p.hint { margin: 0 0 14px; color: var(--soft); font-size: 13px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 14px 16px;
+  }
+  .card h3 { margin: 0 0 5px; font-size: 13.5px; }
+  .card p { margin: 0; font-size: 12.5px; color: var(--soft); }
+  .card .tag { font-size: 10.5px; font-weight: 700; color: var(--accent); letter-spacing: .06em; }
+  figure {
+    margin: 16px 0 0; background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px; overflow: auto;
+  }
+  figure img { display: block; width: 100%; min-width: 1200px; height: auto; }
+  figure.wide img { width: auto; max-width: none; min-width: 2140px; }
+  figcaption { font-size: 11.5px; color: var(--faint); margin-top: 8px; }
+  ul.points { margin: 10px 0 0; padding-left: 20px; font-size: 13px; color: var(--soft); }
+  ul.points li { margin: 3px 0; }
+  table {
+    width: 100%; border-collapse: collapse; background: var(--card);
+    border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+    font-size: 12.8px; margin-top: 14px;
+  }
+  th, td { text-align: left; padding: 9px 11px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 11.5px; color: var(--soft); background: #faf7f0; font-weight: 700; }
+  tr:last-child td { border-bottom: 0; }
+  code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 11.5px; background: #f3efe6; padding: 1px 5px; border-radius: 4px; }
+  .files { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 14px; }
+  .files a {
+    display: block; text-decoration: none; color: var(--ink);
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px; font-size: 12.5px;
+  }
+  .files a:hover { border-color: var(--accent); }
+  .files a b { display: block; font-size: 12.8px; }
+  .files a span { color: var(--soft); font-size: 11.5px; }
+  footer { margin-top: 44px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--faint); font-size: 11.5px; }
+  @media (max-width: 760px) {
+    .grid3, .files { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">Architecture Overview</div>
+    <h1>Pagehand（页工）当前架构</h1>
+    <p class="sub">
+      一个 BYOK、本地优先的 Chrome MV3 侧边栏 Agent。Agent 循环、模型请求、工具执行和会话落盘全部在后台
+      Service Worker；侧边栏只收发协议消息，浏览器页面只通过注入的自包含函数被读取或操作。
+    </p>
+    <div class="meta">
+      <span class="pill">基线 main · 9a4bf23</span>
+      <span class="pill">版本 0.1.1</span>
+      <span class="pill">生成 2026-12-13</span>
+      <span class="pill">C4 L1/L2 + 运行链路 + 模块依赖</span>
+      <span class="pill">无自有服务器</span>
+    </div>
+  </header>
+
+  <section>
+    <h2><span class="n">1</span>先看三个判断</h2>
+    <p class="hint">这三条决定了后面所有模块为什么这样切。</p>
+    <div class="grid3">
+      <div class="card">
+        <div class="tag">边界</div>
+        <h3>扩展内运行，无后端</h3>
+        <p>模型端点由用户自带；页面内容与密钥只从浏览器发往该端点。仓库里没有账号、服务端或遥测代码。</p>
+      </div>
+      <div class="card">
+        <div class="tag">信任边界</div>
+        <h3>Agent 只在后台跑</h3>
+        <p>UI 不直接请求模型、不执行工具；所有工具调用先过白名单，再过「站点 + 工具」权限门禁。</p>
+      </div>
+      <div class="card">
+        <div class="tag">数据边界</div>
+        <h3>会话与文件留在本机</h3>
+        <p>会话、附件、压缩归档和交付文件都在 IndexedDB；模型只拿文本/路径，拿不到整个会话库。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span>主链路：任务从哪进、在哪跑</h2>
+    <p class="hint">输入框 → Port → Agent 循环 → 模型 → 工具门禁 → 结果回传；虚线是异步、挂起或可选路径。</p>
+    <figure>
+      <img src="runtime-turn.svg" alt="Pagehand 主链路图">
+      <figcaption>
+        源文件：runtime-turn.dot · 渲染：runtime-turn.svg。图中每个节点都能在源码里找到对应实现。
+      </figcaption>
+    </figure>
+    <ul class="points">
+      <li>侧边栏 → 后台只有一条 <code>pagehand.sidepanel</code> Port；消息类型集中在 <code>lib/ipc/protocol.ts</code>。</li>
+      <li>每次模型请求前先过 <code>ContextRunner</code>：算预算、到水位压缩、把被压掉的原文归档成会话文件。</li>
+      <li>需要确认的工具挂起成一张交互卡；用户没回答时释放 25 秒保活，回答后继续这一轮。</li>
+      <li>会话写盘串行排队，避免长任务里并发覆盖；刷新重连不会用磁盘快照盖掉正在跑的一轮。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="n">3</span>工具执行面：同一个门禁，四种边界</h2>
+    <p class="hint">Agent 路径先过白名单和权限门禁；页面、离屏、搜索、浏览器 API、会话文件各自在不同上下文里执行。</p>
+    <figure>
+      <img src="tool-surface.svg" alt="Pagehand 工具执行面图">
+      <figcaption>
+        源文件：tool-surface.dot · 渲染：tool-surface.svg。
+      </figcaption>
+    </figure>
+    <ul class="points">
+      <li>Agent 路径：白名单 → 权限门禁 → 交互卡 → 工具执行；拒绝或未回应会终止本轮，避免换路绕过。</li>
+      <li>页面类工具靠 <code>chrome.scripting.executeScript</code> 注入自包含函数；离屏任务靠 runtime 消息。</li>
+      <li>文件类工具走会话 VFS：路径与内容分离，内容按 hash 去重，删除只记 tombstone。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="n">4</span>模块分层与耦合</h2>
+    <p class="hint">静态 import 聚合；数字是引用该层的源文件数，不代表运行时调用次数。</p>
+    <figure>
+      <img src="module-layers.svg" alt="Pagehand 分层依赖图">
+      <figcaption>
+        源文件：module-layers.dot · 渲染：module-layers.svg。逐模块明细见
+        <a href="module-map.svg">module-map.svg</a>（源：module-map.dot）。
+      </figcaption>
+    </figure>
+    <ul class="points">
+      <li>入口层对协议/配置/持久化的依赖最重（44 个文件），其中侧边栏单独引用 <code>lib/ipc</code> 16 个文件。</li>
+      <li>运行时核心内部互引 15 个文件；向外最重的是 <code>lib/tools → lib/page</code>（17 个），工具负责参数与格式化，注入函数负责 DOM。</li>
+      <li><code>lib/page</code> 不反向依赖 tools 或 UI；注入函数必须可单独序列化，不能引用模块级变量。</li>
+      <li>文件页是独立扩展页面，直接读写 IndexedDB 里的 <code>files/</code>，写完再通知后台刷新侧边栏。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="n">5</span>数据落在哪</h2>
+    <table>
+      <thead>
+        <tr><th>数据</th><th>存储</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>模型配置 + API Key</td>
+          <td><code>chrome.storage.local</code> · <code>pagehand.provider.v1</code></td>
+          <td>Key 不进日志、不进会话记录、不进 IndexedDB。</td>
+        </tr>
+        <tr>
+          <td>站点授权</td>
+          <td><code>chrome.storage.local</code> · <code>pagehand.grants.v1</code></td>
+          <td>粒度固定为「origin + 工具名」，可单独撤销。</td>
+        </tr>
+        <tr>
+          <td>UI 设置 / 当前会话指针</td>
+          <td><code>chrome.storage.local</code></td>
+          <td><code>pagehand.ui.v1</code>；指针只记 sessionId。</td>
+        </tr>
+        <tr>
+          <td>会话、附件、压缩归档、会话文件</td>
+          <td>IndexedDB <code>pagehand-sessions</code>（v6）</td>
+          <td>sessions / meta / attachments / artifacts / vfs / vfsBlobs / vfsTombstones。</td>
+        </tr>
+        <tr>
+          <td>会话文件内容</td>
+          <td>IndexedDB · 按内容 hash 去重</td>
+          <td>路径与内容分离；改名记别名，删除记删除记号。</td>
+        </tr>
+        <tr>
+          <td>导出预览正文</td>
+          <td><code>chrome.storage.session</code></td>
+          <td>一次性键，打印页读完即删；单条上限 10MB。</td>
+        </tr>
+        <tr>
+          <td>正在跑的一轮</td>
+          <td>Service Worker 内存</td>
+          <td>重连返回 live 快照；只有本 SW 生命周期首次读盘。</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2><span class="n">6</span>交付件</h2>
+    <div class="files">
+      <a href="pagehand.structurizr.dsl"><b>pagehand.structurizr.dsl</b><span>C4 上下文 + 容器视图（Structurizr DSL 源）</span></a>
+      <a href="architecture-understanding.md"><b>architecture-understanding.md</b><span>模型说明、证据索引、假设与待验证项</span></a>
+      <a href="runtime-turn.dot"><b>runtime-turn.dot</b><span>主链路（Graphviz 源）</span></a>
+      <a href="tool-surface.dot"><b>tool-surface.dot</b><span>工具执行面（Graphviz 源）</span></a>
+      <a href="module-layers.dot"><b>module-layers.dot</b><span>分层依赖（Graphviz 源）</span></a>
+      <a href="module-map.dot"><b>module-map.dot</b><span>逐模块明细（Graphviz 源）</span></a>
+      <a href="runtime-turn.svg"><b>runtime-turn.svg</b><span>主链路渲染图</span></a>
+      <a href="tool-surface.svg"><b>tool-surface.svg</b><span>工具执行面渲染图</span></a>
+      <a href="module-layers.svg"><b>module-layers.svg</b><span>分层依赖渲染图</span></a>
+      <a href="module-map.svg"><b>module-map.svg</b><span>逐模块明细渲染图</span></a>
+    </div>
+  </section>
+
+  <footer>
+    看图方式：DSL 用 Qoder 的 Structurizr 查看器打开；DOT 用 Qoder 的 DOT 查看器或任意 Graphviz 工具打开。
+    本页与四张 SVG 均由源码证据生成，不包含渲染后手工修改的结构事实。
+  </footer>
+
+</div>
+</body>
+</html>

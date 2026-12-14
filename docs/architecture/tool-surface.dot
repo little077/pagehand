@@ -1,0 +1,48 @@
+digraph pagehand_tools {
+  graph [rankdir=TB, bgcolor="#ffffff", fontname="Microsoft YaHei", fontsize=14,
+         label="工具执行面：同一个门禁，四种执行边界", labelloc="t",
+         nodesep=0.6, ranksep=0.7, compound=true, pad=0.3];
+  node [shape=box, style="rounded,filled", fontname="Microsoft YaHei", fontsize=12,
+        color="#8a8a8a", penwidth=1, margin="0.16,0.09"];
+  edge [fontname="Microsoft YaHei", fontsize=10, color="#777777", arrowsize=0.7];
+
+  agentLoop [label="Agent 循环\nbeforeToolCall", fillcolor="#e7f6ec", color="#4f9b6a"];
+  gate      [label="白名单 + 权限门禁\nTOOL_GATES（站点 + 工具）", fillcolor="#e7f6ec", color="#4f9b6a"];
+  toolExec  [label="26 个 AgentTool\nexecute()", fillcolor="#e7f6ec", color="#4f9b6a"];
+  uiDeck    [label="交互卡\nonce / always / denied / dismissed", fillcolor="#e8f1ff", color="#6b8fc9"];
+
+  subgraph cluster_page {
+    label="页面主世界（用户已登录的网页）"; style="rounded"; color="#8a6bbf"; bgcolor="#faf6ff"; penwidth=1.3;
+    injected [label="注入自包含函数\nread_page · inspect · collect\ninteract · scroll · execute_js · 截图", fillcolor="#f3e8ff"];
+  }
+
+  subgraph cluster_offscreen {
+    label="离屏文档"; style="rounded"; color="#c98a4b"; bgcolor="#fffaf2"; penwidth=1.3;
+    offscreen [label="HTML→Markdown\n截图裁剪 · PDF 解析", fillcolor="#fff1e2"];
+  }
+
+  subgraph cluster_store {
+    label="本机会话文件"; style="rounded"; color="#8a8a8a"; bgcolor="#fafafa"; penwidth=1.3;
+    vfsStore [label="VFS：文件读写\n按 hash 去重 · 别名 / 删除记号", fillcolor="#eeeeee"];
+    sessionDb [label="IndexedDB\n会话文件", shape=cylinder, fillcolor="#eeeeee"];
+  }
+
+  subgraph cluster_ext {
+    label="外部面"; style="rounded,dashed"; color="#999999"; bgcolor="#ffffff"; penwidth=1.3;
+    search     [label="搜索引擎结果页", fillcolor="#ffffff", style="rounded,dashed"];
+    chromeApis [label="Chrome API\ntabs/bookmarks/history/downloads", fillcolor="#ffffff", style="rounded,dashed"];
+  }
+
+  agentLoop -> gate [label="beforeToolCall"];
+  gate -> uiDeck [label="需要确认：挂起", style=dashed, color="#c98a4b"];
+  uiDeck -> gate [label="answered / denied", style=dashed, color="#c98a4b"];
+  gate -> toolExec [label="放行"];
+  toolExec -> agentLoop [label="content + details", style=dotted];
+
+  toolExec -> injected [label="executeScript", color="#8a6bbf"];
+  toolExec -> offscreen [label="runtime 消息", color="#c98a4b"];
+  toolExec -> search [label="后台标签页", color="#999999"];
+  toolExec -> chromeApis [label="白名单方法", color="#999999"];
+  toolExec -> vfsStore [label="文件类工具"];
+  vfsStore -> sessionDb [label="读写"];
+}

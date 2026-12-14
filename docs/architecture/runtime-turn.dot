@@ -1,0 +1,52 @@
+digraph pagehand_turn {
+  graph [rankdir=TB, bgcolor="#ffffff", fontname="Microsoft YaHei", fontsize=14,
+         label="主链路：任务从哪里进、在哪里跑、结果回到哪里", labelloc="t",
+         nodesep=0.6, ranksep=0.7, compound=true, pad=0.3];
+  node [shape=box, style="rounded,filled", fontname="Microsoft YaHei", fontsize=12,
+        color="#8a8a8a", penwidth=1, margin="0.16,0.09"];
+  edge [fontname="Microsoft YaHei", fontsize=10, color="#777777", arrowsize=0.7];
+
+  subgraph cluster_ui {
+    label="侧边栏（扩展页面）"; style="rounded"; color="#6b8fc9"; bgcolor="#f3f7ff"; penwidth=1.3;
+    user       [label="用户\n（已登录浏览器）", fillcolor="#fff3cf", color="#c9a24b"];
+    uiComposer [label="输入框\n文本 / 截图 / 文件 / 技能", fillcolor="#e8f1ff"];
+    uiRun      [label="运行块\n动作 · 步数 · 耗时", fillcolor="#e8f1ff"];
+    uiDeck     [label="交互卡\n提问 / 授权", fillcolor="#e8f1ff"];
+  }
+
+  subgraph cluster_bg {
+    label="后台 Service Worker（唯一 Agent 运行时）"; style="rounded"; color="#4f9b6a"; bgcolor="#f2fbf5"; penwidth=1.3;
+    ipcSession [label="Port 分发 + AgentSession\n会话生命周期 / 串行落盘", fillcolor="#e7f6ec"];
+    context    [label="ContextRunner\n预算 → 压缩 → 归档", fillcolor="#e7f6ec"];
+    agentLoop  [label="Agent 循环\n流式响应 + 工具调用", fillcolor="#e7f6ec"];
+    gate       [label="工具门禁 + 执行\n（执行面见图二）", fillcolor="#e7f6ec"];
+    guards     [label="运行时护栏\n重复调用 · 收尾守卫\nLLM 看门狗 · 25 秒保活", fillcolor="#fffbe6", style="rounded,dashed", color="#b8a33a"];
+  }
+
+  subgraph cluster_store {
+    label="本机持久化"; style="rounded"; color="#8a8a8a"; bgcolor="#fafafa"; penwidth=1.3;
+    storageLocal [label="storage.local\n配置(含 Key) · 授权 · UI", shape=cylinder, fillcolor="#eeeeee"];
+    sessionDb    [label="IndexedDB\n会话 · 附件 · 归档 · 文件", shape=cylinder, fillcolor="#eeeeee"];
+  }
+
+  llm [label="LLM 服务商\nOpenAI 兼容（BYOK）", fillcolor="#ffffff", style="rounded,dashed", color="#999999"];
+
+  user -> uiComposer [label="一句话任务 / 附件"];
+  uiComposer -> ipcSession [label="Port: send"];
+  ipcSession -> agentLoop [label="prompt()"];
+  agentLoop -> context [label="每次请求前 prepareRequest"];
+  context -> sessionDb [label="压缩前原文归档", style=dashed];
+  agentLoop -> llm [label="HTTPS 流式补全", color="#4f9b6a"];
+  llm -> agentLoop [label="text_delta / tool_call", style=dashed];
+  agentLoop -> gate [label="tool call"];
+  gate -> uiDeck [label="需要确认：挂起", style=dashed, color="#c98a4b"];
+  uiDeck -> gate [label="answered / denied", style=dashed, color="#c98a4b"];
+  gate -> agentLoop [label="tool result", style=dotted];
+  agentLoop -> uiRun [xlabel="流式 / 工具事件", style=dashed, color="#6b8fc9", constraint=false];
+  ipcSession -> sessionDb [label="串行落盘"];
+  ipcSession -> storageLocal [label="配置 / 授权"];
+  guards -> agentLoop [label="abort / 提醒 / 保活", style=dashed, color="#b8a33a"];
+
+  { rank=same; context; agentLoop; }
+  { rank=same; storageLocal; sessionDb; }
+}

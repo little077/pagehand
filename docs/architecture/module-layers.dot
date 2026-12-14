@@ -1,0 +1,31 @@
+digraph pagehand_layers {
+  graph [rankdir=TB, bgcolor="#ffffff", fontname="Microsoft YaHei", fontsize=14,
+         label="Pagehand 分层依赖（静态 import · 数字 = 源文件引用数）", labelloc="t",
+         nodesep=0.7, ranksep=0.7, pad=0.3];
+  node [shape=box, style="rounded,filled", fontname="Microsoft YaHei", fontsize=13,
+        color="#8a8a8a", penwidth=1.2, margin="0.22,0.14", width=3.1];
+  edge [fontname="Microsoft YaHei", fontsize=11, color="#777777", arrowsize=0.75];
+
+  entry [label="入口层 entrypoints/\nsidepanel · background · offscreen\nvfs · print · permission", fillcolor="#e8f1ff", color="#6b8fc9"];
+  core  [label="运行时核心\nlib/agent · lib/context · lib/tools\n核心内部互引 15 个源文件", fillcolor="#e7f6ec", color="#4f9b6a"];
+  cap   [label="能力模块\nlib/page · search · export · speech", fillcolor="#f3e8ff", color="#8a6bbf"];
+  data  [label="协议 / 配置 / 持久化\nlib/ipc · config · debug\nsessions · vfs · skills\n内部互引 12 个源文件", fillcolor="#fff1e2", color="#c98a4b"];
+  ui    [label="UI 基础\ncomponents/ui · lib/utils", fillcolor="#f2f2f2", color="#999999"];
+
+  entry -> core [label="12 个源文件", color="#4f9b6a", penwidth=1.8];
+  entry -> data [label="44 个源文件", color="#c98a4b", penwidth=2.2];
+  entry -> cap  [label="11 个源文件", color="#8a6bbf"];
+  entry -> ui   [label="23 个源文件（utils 等）", style=dashed, color="#bbbbbb"];
+
+  core -> data [label="27 个源文件", color="#c98a4b", penwidth=1.8];
+  core -> cap  [label="23 个源文件\n（其中 tools → page 17）", color="#8a6bbf", penwidth=1.8];
+
+  data -> core [xlabel="6 个源文件（回指）", style=dashed, color="#999999"];
+  data -> cap  [label="1 个源文件", style=dashed, color="#999999"];
+
+  note [shape=note, style="filled", fillcolor="#fffbe6", color="#b8a33a", fontsize=11,
+        label="约束：lib/page 不引用 lib/tools 或 UI；\n页面注入函数必须能单独序列化（AGENTS.md §10.4）"];
+  cap -> note [style=invis];
+
+  { rank=same; cap; data; }
+}
