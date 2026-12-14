@@ -276,6 +276,11 @@ export function describeRun(run: RunView, elapsedMs = run.elapsedMs): string {
       ? `模型响应超时，已停在第 ${run.stepCount} 步`
       : '模型响应超时，已停止等待';
   }
+  if (run.stopReason === 'iteration_limit') {
+    return run.stepCount > 0
+      ? `达到本轮迭代上限，已停在第 ${run.stepCount} 步`
+      : '达到本轮迭代上限，已停止';
+  }
   if (run.status === 'stopped') {
     return run.stepCount > 0 ? `工具执行已停止 · ${run.stepCount} 个` : '已停止';
   }

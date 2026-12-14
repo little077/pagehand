@@ -19,6 +19,7 @@ import {
   clearMemories,
   deleteMemory,
   listMemories,
+  listMemoryLogs,
   onMemoryLibraryChanged,
   saveMemory,
   setMemoryState,
@@ -141,6 +142,8 @@ function memoryView(record: MemoryRecord): MemoryView {
     updatedAt: record.updatedAt,
     lastUsedAt: record.lastUsedAt,
     useCount: record.useCount,
+    ...(record.auto ? { auto: record.auto } : {}),
+    ...(record.disabledReason ? { disabledReason: record.disabledReason } : {}),
   };
 }
 
@@ -192,9 +195,18 @@ export default defineBackground(() => {
       console.error('[pagehand] failed to load config', error);
     });
 
-  // 记忆总开关跟着界面设置走：启动时同步一次，保存设置时再同步。
+  // 界面设置里的记忆开关、自动提炼与迭代上限：启动时同步一次，保存设置时再同步。
+  function syncUiSettings(settings: Awaited<ReturnType<typeof loadUiSettings>>): void {
+    session.setMemoryEnabled(settings.memoryEnabled);
+    session.setMemoryAutoExtract(settings.memoryAutoExtract);
+    session.setRunLimits({
+      enabled: settings.iterationLimitEnabled,
+      maxIterations: settings.maxIterations,
+    });
+  }
+
   loadUiSettings()
-    .then((settings) => session.setMemoryEnabled(settings.memoryEnabled))
+    .then((settings) => syncUiSettings(settings))
     .catch((error: unknown) => {
       console.error('[pagehand] failed to load ui settings', error);
     });
@@ -578,11 +590,32 @@ export default defineBackground(() => {
       case 'list_memories': {
         try {
           port?.postMessage({ type: 'memories', memories: await memoryViews() } satisfies BgToUi);
+          port?.postMessage({
+            type: 'memory_logs',
+            logs: await listMemoryLogs(5),
+          } satisfies BgToUi);
         } catch (error) {
           port?.postMessage({
             type: 'memory_error',
             action: 'list',
             message: `读取记忆失败：${memoryFailure(error)}`,
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'organize_memories': {
+        const result = await session.organizeMemories();
+        if (result.ok) {
+          port?.postMessage({
+            type: 'memory_organize_result',
+            message: result.message,
+            log: result.log,
+          } satisfies BgToUi);
+        } else {
+          port?.postMessage({
+            type: 'memory_error',
+            action: 'organize',
+            message: result.message,
           } satisfies BgToUi);
         }
         return;
@@ -667,7 +700,7 @@ export default defineBackground(() => {
       }
       case 'save_ui_settings': {
         const settings = await saveUiSettings(message.settings);
-        session.setMemoryEnabled(settings.memoryEnabled);
+        syncUiSettings(settings);
         port?.postMessage({
           type: 'ui_settings',
           settings,

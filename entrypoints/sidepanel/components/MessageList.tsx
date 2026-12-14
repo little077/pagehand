@@ -13,7 +13,7 @@ interface MessageListProps {
   items: ChatItem[];
   busy: boolean;
   contentRef: RefObject<HTMLDivElement | null>;
-  progress?: { userId: string; calls: number; tokens: number } | null;
+  progress?: { userId: string; calls: number; tokens: number; limit?: number | null } | null;
   /** 本轮上下文占用比例，运行块的进度条按它推进，与底部上下文指示器同一口径。 */
   contextRatio?: number | null;
   /** 当前会话文件清单与 id，用来把回答里提到的文件渲染成可点链接。 */

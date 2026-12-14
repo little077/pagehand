@@ -2,6 +2,7 @@ import { Agent, type AgentEvent, type AgentMessage } from '@earendil-works/pi-ag
 import type { AssistantMessage, ImageContent, TextContent } from '@earendil-works/pi-ai';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { resolveContextWindow } from '@/lib/config/model-capabilities';
+import { DEFAULT_MAX_ITERATIONS } from '@/lib/config/ui-settings';
 import { archiveChunks } from '@/lib/context/archive';
 import { artifactStore } from '@/lib/context/artifact-store';
 import { estimateToolTokens, type ToolTokenEstimate } from '@/lib/context/estimate';
@@ -39,11 +40,18 @@ import type {
   TraceKind,
   UserFileRef,
 } from '@/lib/ipc/protocol';
+import type { MemoryRunDigest } from '@/lib/memory/auto';
+import {
+  type AutoOrganizeResult,
+  runMemoryAutoExtract,
+  runMemoryOrganize,
+} from '@/lib/memory/auto-run';
 import {
   currentMemorySection,
   ensureMemoryCatalog,
   memoryCatalogStale,
 } from '@/lib/memory/catalog';
+import { MEMORY_EXTRACT_MIN_CALLS } from '@/lib/memory/types';
 import { getPdfInfo } from '@/lib/page/offscreen';
 import { forkTitleOf, planFork, trimMessages } from '@/lib/sessions/fork';
 import {
@@ -79,7 +87,7 @@ import { toPiModel } from './model';
 import { evaluateToolGate } from './permission-gate';
 import { buildSystemPrompt } from './prompt';
 import { RepeatGuard } from './repeat-guard';
-import type { RunStopInfo, StopReason } from './run-stop';
+import { type RunStopInfo, type StopReason, shouldStopForIterationLimit } from './run-stop';
 import { clearToolTargets, releaseToolTarget } from './tool-targets';
 import {
   SIDE_EFFECT_TOOLS,
@@ -192,6 +200,13 @@ export class AgentSession {
   private memoryEnabled = true;
   /** 当前 Agent 是按哪个记忆开关建的；开关变化时需要重建 Agent 换系统提示与工具表。 */
   private agentMemoryEnabled: boolean | null = null;
+  /** 跨会话记忆自动提炼开关（来自界面设置，默认关闭）。 */
+  private memoryAutoExtract = false;
+  /** 单轮模型请求上限（来自界面设置，默认开启、150 次）。 */
+  private iterationLimitEnabled = true;
+  private maxIterations = DEFAULT_MAX_ITERATIONS;
+  /** 正在后台跑的自动提炼 / 整理任务数；期间保持 Service Worker 存活。 */
+  private autoMemoryTasks = 0;
 
   constructor(emit: (message: BgToUi) => void) {
     this.emit = emit;
@@ -231,6 +246,17 @@ export class AgentSession {
   /** 界面设置里的记忆总开关；关闭后下一轮重建 Agent，提示词与工具表都不再含记忆。 */
   setMemoryEnabled(enabled: boolean): void {
     this.memoryEnabled = enabled;
+  }
+
+  /** 自动提炼开关：只影响任务结束后的后台提炼，不改变当前系统提示或工具表。 */
+  setMemoryAutoExtract(enabled: boolean): void {
+    this.memoryAutoExtract = enabled;
+  }
+
+  /** 单轮迭代上限：默认开启、150 次模型请求；关闭后退回无迭代上限。 */
+  setRunLimits(options: { enabled: boolean; maxIterations: number }): void {
+    this.iterationLimitEnabled = options.enabled;
+    this.maxIterations = options.maxIterations;
   }
 
   /** Service Worker 重启后接着上次的会话看；记录已被删除时只清掉指针。 */
@@ -664,6 +690,7 @@ export class AgentSession {
     } finally {
       this.endLlmWatch();
       clearToolTargets();
+      const digest = this.buildAutoExtractDigest();
       const info = this.finishRun();
       this.finishDebugRun(
         info?.reason === 'error'
@@ -677,7 +704,83 @@ export class AgentSession {
       this.schedulePersist();
       await this.writeChain;
       if (this.running) this.running = null;
+      if (info) this.kickAutoExtract(info, digest);
     }
+  }
+
+  /** 后台整理全部记忆（设置页「立即整理」）：模型通读后合并相似、停用矛盾/过时。 */
+  async organizeMemories(): Promise<AutoOrganizeResult> {
+    if (!this.config) {
+      return { ok: false, message: '还没有配置模型，无法整理记忆。', log: null };
+    }
+    this.autoMemoryTasks += 1;
+    this.syncKeepAlive();
+    try {
+      return await runMemoryOrganize({ config: this.config });
+    } catch (error) {
+      return {
+        ok: false,
+        message: `整理失败：${error instanceof Error ? error.message : String(error)}`,
+        log: null,
+      };
+    } finally {
+      this.autoMemoryTasks = Math.max(0, this.autoMemoryTasks - 1);
+      this.syncKeepAlive();
+    }
+  }
+
+  /** 把这一轮的用户消息、工具轨迹与最终回答裁成提炼物料。 */
+  private buildAutoExtractDigest(): MemoryRunDigest {
+    const start =
+      this.runUserId === null
+        ? -1
+        : this.items.findIndex((item) => item.kind === 'user' && item.id === this.runUserId);
+    const slice = start >= 0 ? this.items.slice(start) : this.items;
+    let userText = '';
+    const steps: MemoryRunDigest['steps'] = [];
+    let answer = '';
+    for (const item of slice) {
+      if (item.kind === 'user') {
+        if (!userText) userText = item.text;
+      } else if (item.kind === 'tool' && item.status !== 'running') {
+        steps.push({ tool: item.name, ok: item.status === 'ok', summary: item.summary });
+      } else if (item.kind === 'assistant' && item.status === 'done' && item.text.trim()) {
+        answer = item.text;
+      }
+    }
+    return { userText, steps, answer, calls: this.runUsage.calls };
+  }
+
+  /**
+   * 一轮正常完成后，若开了自动提炼：后台再发一次模型请求，从这一轮里提炼记忆并自动写入。
+   * 不占本轮迭代额度、不阻塞用户发下一条消息，失败只记 trace 不影响主任务。
+   */
+  private kickAutoExtract(info: RunStopInfo, digest: MemoryRunDigest): void {
+    if (!this.memoryAutoExtract || !this.memoryEnabled) return;
+    if (info.reason !== 'completed') return;
+    if (info.calls < MEMORY_EXTRACT_MIN_CALLS) return;
+    if (!this.config || !this.sessionId) return;
+    const config = this.config;
+    const sessionId = this.sessionId;
+    this.autoMemoryTasks += 1;
+    this.syncKeepAlive();
+    void (async () => {
+      try {
+        const { log } = await runMemoryAutoExtract({ config, sessionId, digest });
+        if (this.sessionId === sessionId) {
+          if (log) this.pushTrace('run', '自动提炼记忆', log.summary);
+          this.schedulePersist();
+        }
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        if (this.sessionId === sessionId) {
+          this.pushTrace('error', '自动提炼记忆失败', detail.slice(0, 120));
+        }
+      } finally {
+        this.autoMemoryTasks = Math.max(0, this.autoMemoryTasks - 1);
+        this.syncKeepAlive();
+      }
+    })();
   }
 
   /**
@@ -856,7 +959,8 @@ export class AgentSession {
 
   /** 只有循环真的在干活才保活；停下来等人回答时不占着 Service Worker。 */
   private syncKeepAlive(): void {
-    this.keepAlive.setActive(this.busy && this.bridge.pendingCount === 0);
+    const runningTurn = this.busy && this.bridge.pendingCount === 0;
+    this.keepAlive.setActive(runningTurn || this.autoMemoryTasks > 0);
   }
 
   /**
@@ -1177,6 +1281,13 @@ export class AgentSession {
         openAICompatibleStreams.streamSimple(model, context, options),
       getApiKey: () => this.config?.apiKey,
       beforeToolCall: async ({ toolCall, args }, signal) => {
+        if (this.runStopReason === 'iteration_limit') {
+          return {
+            block: true,
+            terminate: true,
+            reason: '本轮已达到迭代上限，这些工具调用没有执行。',
+          };
+        }
         if (!ALLOWED_TOOL_NAMES.has(toolCall.name)) {
           return { block: true, reason: `工具 ${toolCall.name} 当前未开放。` };
         }
@@ -1327,7 +1438,30 @@ export class AgentSession {
             userId: this.runUserId,
             calls: this.runUsage.calls,
             tokens: this.runUsage.tokens,
+            limit: this.iterationLimitEnabled ? this.maxIterations : null,
           });
+        }
+        const hasToolCalls = message.content.some((block) => block.type === 'toolCall');
+        if (
+          this.runStopReason === null &&
+          shouldStopForIterationLimit({
+            enabled: this.iterationLimitEnabled,
+            calls: this.runUsage.calls,
+            maxIterations: this.maxIterations,
+            hasToolCalls,
+          })
+        ) {
+          // 第 N 次回复还带着工具调用：不执行这批工具，直接收轮，避免再发第 N+1 次请求。
+          this.runStopReason = 'iteration_limit';
+          this.pushTrace(
+            'run',
+            '达到本轮迭代上限，已停止',
+            `${this.runUsage.calls}/${this.maxIterations} 次模型请求`,
+          );
+          this.addDebugNote(
+            `迭代上限：第 ${this.runUsage.calls} 次模型请求仍要调用工具，已中止本轮`,
+          );
+          this.agent?.abort();
         }
         if (failed) this.runFailed = true;
         if (this.currentDebugRun) {
@@ -1343,6 +1477,8 @@ export class AgentSession {
         return;
       }
       case 'tool_execution_start': {
+        // 达到迭代上限后中止的那批工具调用只留作 transcript 配对，不建 UI 步骤。
+        if (this.runStopReason === 'iteration_limit') return;
         const id = `t-${++this.seq}`;
         const startedAt = Date.now();
         this.items.push({
@@ -1376,6 +1512,7 @@ export class AgentSession {
         return;
       }
       case 'tool_execution_end': {
+        if (this.runStopReason === 'iteration_limit') return;
         const item = this.findTool(event.toolCallId);
         const summary = this.describeToolResult(event.toolName, event.result, event.isError);
         if (item) {

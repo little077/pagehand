@@ -154,6 +154,23 @@ describe('运行块头部文案', () => {
     expect(run.status).toBe('stopped');
     expect(describeRun(run)).toBe('连续没有进展，已停在第 1 步');
   });
+
+  it('达到迭代上限停下时说明停在第几步', () => {
+    const run = runOf([
+      userWithRun({
+        reason: 'iteration_limit',
+        calls: 150,
+        tokens: 80_000,
+        cacheRead: 0,
+        elapsedMs: 60_000,
+      }),
+      tool('inspect', 'ok'),
+      tool('interact', 'ok'),
+    ]);
+
+    expect(run.status).toBe('stopped');
+    expect(describeRun(run)).toBe('达到本轮迭代上限，已停在第 2 步');
+  });
 });
 
 describe('时间格式化', () => {

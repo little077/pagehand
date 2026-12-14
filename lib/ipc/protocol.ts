@@ -3,7 +3,13 @@ import type { AskQuestion, InteractionStatus } from '@/lib/agent/interactions';
 import type { RunStopInfo, StopReason } from '@/lib/agent/run-stop';
 import type { UiSettings } from '@/lib/config/ui-settings';
 import type { ContextSnapshot, ContextTraceEvent, WorkingMemory } from '@/lib/context/types';
-import type { MemoryKind, MemoryOrigin, MemoryScope } from '@/lib/memory/types';
+import type {
+  MemoryAutoInfo,
+  MemoryKind,
+  MemoryLogEntry,
+  MemoryOrigin,
+  MemoryScope,
+} from '@/lib/memory/types';
 import type { SessionSummary, SessionTitle } from '@/lib/sessions/record';
 
 export interface ProviderConfig {
@@ -341,6 +347,8 @@ export interface MemoryView {
   updatedAt: number;
   lastUsedAt: number | null;
   useCount: number;
+  auto?: MemoryAutoInfo;
+  disabledReason?: string;
 }
 
 export type UiToBg =
@@ -393,6 +401,7 @@ export type UiToBg =
   | { type: 'delete_memory'; id: string }
   | { type: 'toggle_memory'; id: string; pinned?: boolean; enabled?: boolean }
   | { type: 'clear_memories' }
+  | { type: 'organize_memories' }
   | { type: 'preview_vfs'; sessionId: string; path: string }
   | { type: 'read_vfs_text'; sessionId: string; path: string }
   | { type: 'clear_vfs_work'; sessionId: string }
@@ -452,8 +461,8 @@ export type BgToUi =
   | { type: 'tasks'; tasks: TaskItem[] }
   | { type: 'context_checkpoint'; item: ContextDividerItem }
   | { type: 'run_end'; userId: string; info: RunStopInfo }
-  /** 运行中的轻量进度：步数与 token 用量；只用于进度条，不含上限。 */
-  | { type: 'run_progress'; userId: string; calls: number; tokens: number }
+  /** 运行中的轻量进度：模型请求次数、token 用量与可选的迭代上限（关闭时为 null）。 */
+  | { type: 'run_progress'; userId: string; calls: number; tokens: number; limit?: number | null }
   | { type: 'busy'; value: boolean }
   | { type: 'interaction_open'; item: InteractionItem }
   | {
@@ -508,9 +517,11 @@ export type BgToUi =
   /** 记忆库被写入（模型用 memory 工具、界面保存等），UI 据此重拉列表。 */
   | { type: 'memories_changed' }
   | { type: 'memory_saved'; id: string; created: boolean }
+  | { type: 'memory_logs'; logs: MemoryLogEntry[] }
+  | { type: 'memory_organize_result'; message: string; log: MemoryLogEntry | null }
   | {
       type: 'memory_error';
-      action: 'list' | 'save' | 'delete' | 'toggle' | 'clear';
+      action: 'list' | 'save' | 'delete' | 'toggle' | 'clear' | 'organize';
       message: string;
     }
   | { type: 'grants'; grants: GrantKey[] }

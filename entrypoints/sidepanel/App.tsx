@@ -30,6 +30,7 @@ import {
   type VfsFileView,
   type VfsSessionView,
 } from '@/lib/ipc/protocol';
+import type { MemoryLogEntry } from '@/lib/memory/types';
 import type { SessionSummary } from '@/lib/sessions/record';
 import { cn } from '@/lib/utils';
 import { isDeliverableFile } from '@/lib/vfs/types';
@@ -106,6 +107,9 @@ export default function App() {
   const [memoriesLoading, setMemoriesLoading] = useState(false);
   const [memorySavedTick, setMemorySavedTick] = useState(0);
   const [memoryError, setMemoryError] = useState<string | null>(null);
+  const [memoryLogs, setMemoryLogs] = useState<MemoryLogEntry[]>([]);
+  const [memoryNotice, setMemoryNotice] = useState<string | null>(null);
+  const [memoryOrganizing, setMemoryOrganizing] = useState(false);
   const [files, setFiles] = useState<VfsFileView[]>([]);
   /** 已删除的路径：回答里提到时渲染成灰字，而不是点不开的链接。 */
   const [deletedPaths, setDeletedPaths] = useState<string[]>([]);
@@ -127,6 +131,7 @@ export default function App() {
     userId: string;
     calls: number;
     tokens: number;
+    limit?: number | null;
   } | null>(null);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   // chrome_api 缺浏览器权限时，记录缺哪一项，在输入框上方给一条就地授权的提示。
@@ -452,7 +457,12 @@ export default function App() {
           setBusy(message.value);
           return;
         case 'run_progress':
-          setRunProgress({ userId: message.userId, calls: message.calls, tokens: message.tokens });
+          setRunProgress({
+            userId: message.userId,
+            calls: message.calls,
+            tokens: message.tokens,
+            limit: message.limit ?? null,
+          });
           return;
         case 'session_switched':
           setRunProgress(null);
@@ -592,8 +602,18 @@ export default function App() {
           setMemoryError(null);
           setToast(message.created ? '记忆已保存' : '记忆已更新');
           return;
+        case 'memory_logs':
+          setMemoryLogs(message.logs);
+          return;
+        case 'memory_organize_result':
+          setMemoryOrganizing(false);
+          setMemoryError(null);
+          setMemoryNotice(message.message);
+          setToast(message.message);
+          return;
         case 'memory_error':
           setMemoriesLoading(false);
+          if (message.action === 'organize') setMemoryOrganizing(false);
           setMemoryError(message.message);
           if (message.action !== 'save') setToast(message.message);
           return;
@@ -605,6 +625,8 @@ export default function App() {
           return;
         case 'local_data_cleared':
           setMemories([]);
+          setMemoryLogs([]);
+          setMemoryNotice(null);
           setToast('本地会话数据已清除');
           return;
         case 'models': {
@@ -925,6 +947,13 @@ export default function App() {
     portRef.current?.postMessage({ type: 'clear_memories' } satisfies UiToBg);
   }
 
+  function organizeMemories() {
+    setMemoryError(null);
+    setMemoryNotice(null);
+    setMemoryOrganizing(true);
+    portRef.current?.postMessage({ type: 'organize_memories' } satisfies UiToBg);
+  }
+
   function openSession(id: string) {
     portRef.current?.postMessage({ type: 'open_session', id } satisfies UiToBg);
     setSessionsOpen(false);
@@ -1169,6 +1198,10 @@ export default function App() {
             memoriesLoading={memoriesLoading}
             memorySavedTick={memorySavedTick}
             memoryError={memoryError}
+            memoryLogs={memoryLogs}
+            memoryNotice={memoryNotice}
+            memoryOrganizing={memoryOrganizing}
+            onOrganizeMemories={organizeMemories}
             onRefreshMemories={refreshMemories}
             onSaveMemory={saveMemory}
             onDeleteMemory={deleteMemory}

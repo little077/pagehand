@@ -24,7 +24,7 @@ function RunMeter({
   now,
 }: {
   run: RunView;
-  progress?: { calls: number; tokens: number } | null;
+  progress?: { calls: number; tokens: number; limit?: number | null } | null;
   contextRatio?: number | null;
   now: number;
 }) {
@@ -54,6 +54,11 @@ function RunMeter({
       </div>
       <div className="mt-1 flex items-center gap-1 text-[8.5px] tabular-nums text-ink-faint">
         <span>{run.stepCount} 步</span>
+        {progress?.limit ? (
+          <span>
+            · 请求 {progress.calls}/{progress.limit}
+          </span>
+        ) : null}
         {progress && progress.tokens > 0 ? (
           <span>· {formatTokenCount(progress.tokens)} token</span>
         ) : null}
@@ -76,7 +81,11 @@ function StatusMark({ run }: { run: RunView }) {
   if (run.status === 'running') {
     return <Loader2 size={13} className="flex-shrink-0 animate-spin text-brand" />;
   }
-  if (run.stopReason === 'stuck' || run.stopReason === 'llm_timeout') {
+  if (
+    run.stopReason === 'stuck' ||
+    run.stopReason === 'llm_timeout' ||
+    run.stopReason === 'iteration_limit'
+  ) {
     return <AlertTriangle size={13} className="flex-shrink-0 text-warning" />;
   }
   if (run.status === 'error') {
@@ -213,7 +222,7 @@ export function AgentRun({
   contextRatio,
 }: {
   run: RunView;
-  progress?: { calls: number; tokens: number } | null;
+  progress?: { calls: number; tokens: number; limit?: number | null } | null;
   contextRatio?: number | null;
 }) {
   const [open, setOpen] = useState(false);

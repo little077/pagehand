@@ -1,4 +1,4 @@
-import { Brain, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Brain, Loader2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,6 +19,7 @@ import {
   MEMORY_KINDS,
   MEMORY_MAX_COUNT,
   type MemoryKind,
+  type MemoryLogEntry,
 } from '@/lib/memory/types';
 import { formatRelativeTime } from '@/lib/sessions/record';
 import { cn } from '@/lib/utils';
@@ -64,6 +65,10 @@ interface MemorySettingsPanelProps {
   error: string | null;
   memoryEnabled: boolean;
   onToggleMemoryEnabled: (enabled: boolean) => void;
+  logs: MemoryLogEntry[];
+  notice: string | null;
+  organizing: boolean;
+  onOrganize: () => void;
   onRefresh: () => void;
   onSave: (input: MemoryDraftInput) => void;
   onDelete: (id: string) => void;
@@ -251,6 +256,10 @@ export function MemorySettingsPanel({
   error,
   memoryEnabled,
   onToggleMemoryEnabled,
+  logs,
+  notice,
+  organizing,
+  onOrganize,
   onRefresh,
   onSave,
   onDelete,
@@ -345,7 +354,30 @@ export function MemorySettingsPanel({
         </span>
       </div>
 
+      <div className="mb-2 flex items-center gap-2 rounded-[11px] border border-line bg-app px-2.5 py-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-[10px] font-medium text-ink">整理记忆</p>
+          <p className="mt-0.5 text-[9px] leading-relaxed text-ink-soft">
+            让模型通读启用的记忆：合并相似重复、停用矛盾或过时的条目；不新增，停用不删除。
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7 flex-shrink-0 px-2 text-[10px]"
+          disabled={organizing}
+          aria-label="立即整理记忆"
+          onClick={onOrganize}
+        >
+          {organizing ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />}
+          {organizing ? '整理中…' : '立即整理'}
+        </Button>
+      </div>
+
       {error && <p className="pb-2 text-[10px] leading-relaxed text-danger">{error}</p>}
+      {notice && !error && (
+        <p className="pb-2 text-[10px] leading-relaxed text-ink-soft">{notice}</p>
+      )}
 
       {loading ? (
         <p className="rounded-xl bg-app px-3 py-8 text-center text-[10px] leading-relaxed text-ink-faint">
@@ -377,12 +409,17 @@ export function MemorySettingsPanel({
                     <p className="break-words text-[11.5px] leading-relaxed text-ink">
                       {memory.content}
                       {!memory.enabled && (
-                        <span className="ml-1 text-[9px] text-ink-faint">已停用</span>
+                        <span className="ml-1 text-[9px] text-ink-faint">
+                          已停用{memory.disabledReason ? `：${memory.disabledReason}` : ''}
+                        </span>
                       )}
                     </p>
                     <p className="mt-1 text-[9px] text-ink-faint">
                       {MEMORY_KIND_LABELS[memory.kind]} · {scopeLabel(memory.scope)} ·{' '}
                       {ORIGIN_LABEL[memory.origin]} · {formatRelativeTime(memory.updatedAt, now)}
+                      {memory.auto
+                        ? ` · 最近自动${memory.auto.kind === 'extract' ? '提炼' : '整理'}于 ${formatRelativeTime(memory.auto.at, now)}`
+                        : ''}
                     </p>
                   </div>
                 </div>
@@ -506,6 +543,34 @@ export function MemorySettingsPanel({
               清除全部记忆
             </Button>
           )}
+        </div>
+      )}
+
+      {logs.length > 0 && (
+        <div className="mt-3 border-t border-line pt-2">
+          <p className="text-[10px] font-medium text-ink">最近整理记录</p>
+          <ul className="mt-1.5 space-y-1.5">
+            {logs.slice(0, 3).map((log) => (
+              <li key={log.id} className="rounded-[10px] border border-line bg-app px-2.5 py-2">
+                <p className="text-[9.5px] leading-relaxed text-ink-soft">
+                  {formatRelativeTime(log.at, now)} ·{' '}
+                  {log.kind === 'extract' ? '自动提炼' : '立即整理'} · {log.summary}
+                </p>
+                {log.details.length > 0 && (
+                  <ul className="mt-1 space-y-0.5">
+                    {log.details.map((detail) => (
+                      <li
+                        key={`${log.id}:${detail}`}
+                        className="break-words text-[9px] leading-relaxed text-ink-faint"
+                      >
+                        {detail}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

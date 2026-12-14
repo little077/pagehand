@@ -26,6 +26,10 @@ const baseProps = {
   error: null,
   memoryEnabled: true,
   onToggleMemoryEnabled: () => {},
+  logs: [],
+  notice: null as string | null,
+  organizing: false,
+  onOrganize: () => {},
   onRefresh: () => {},
   onSave: () => {},
   onDelete: () => {},
@@ -91,6 +95,60 @@ describe('记忆设置面板', () => {
     expect(html).toContain('aria-label="启用跨会话记忆"');
     expect(html).toContain('不会被删除');
     expect(html).toContain('aria-checked="false"');
+  });
+
+  it('有「立即整理」按钮，并显示整理结果与日志', () => {
+    const html = renderToStaticMarkup(
+      createElement(MemorySettingsPanel, {
+        ...baseProps,
+        memories: [memory()],
+        notice: '整理完成：合并 1 组 · 停用 1 条',
+        logs: [
+          {
+            id: 'log-1',
+            at: Date.now(),
+            kind: 'organize',
+            summary: '合并 1 组 · 停用 1 条',
+            details: ['合并 2 条 → 回答先给结论再展开', '停用：旧口径'],
+            counts: { add: 0, update: 0, merge: 1, disable: 1 },
+          },
+        ],
+      }),
+    );
+    expect(html).toContain('立即整理记忆');
+    expect(html).toContain('立即整理');
+    expect(html).toContain('整理完成：合并 1 组 · 停用 1 条');
+    expect(html).toContain('最近整理记录');
+    expect(html).toContain('合并 2 条 → 回答先给结论再展开');
+    expect(html).toContain('停用：旧口径');
+    expect(html).toContain('整理记忆');
+  });
+
+  it('整理中禁用按钮并显示进度文案', () => {
+    const html = renderToStaticMarkup(
+      createElement(MemorySettingsPanel, { ...baseProps, organizing: true }),
+    );
+    expect(html).toContain('整理中…');
+    expect(html).toContain('disabled');
+  });
+
+  it('停用的记忆带上原因，自动改过的记忆标出最近自动来源', () => {
+    const html = renderToStaticMarkup(
+      createElement(MemorySettingsPanel, {
+        ...baseProps,
+        memories: [
+          memory({
+            id: 'mem-3',
+            content: '旧口径',
+            enabled: false,
+            disabledReason: '与时区要求矛盾',
+            auto: { kind: 'organize', at: Date.now() },
+          }),
+        ],
+      }),
+    );
+    expect(html).toContain('已停用：与时区要求矛盾');
+    expect(html).toContain('最近自动整理');
   });
 
   it('加载与错误状态都有文案', () => {

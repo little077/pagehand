@@ -19,6 +19,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import type { GrantKey } from '@/lib/agent/grants';
 import {
@@ -27,8 +28,16 @@ import {
   type SearchSettings,
   saveSearchSettings,
 } from '@/lib/config/search';
-import { DEFAULT_UI_SETTINGS, type StartupView, type UiSettings } from '@/lib/config/ui-settings';
+import {
+  DEFAULT_MAX_ITERATIONS,
+  DEFAULT_UI_SETTINGS,
+  ITERATION_LIMIT_MAX,
+  ITERATION_LIMIT_MIN,
+  type StartupView,
+  type UiSettings,
+} from '@/lib/config/ui-settings';
 import type { MemoryView, ProviderConfig, SkillView } from '@/lib/ipc/protocol';
+import type { MemoryLogEntry } from '@/lib/memory/types';
 import { cn } from '@/lib/utils';
 import { openAllVfsPage } from '../lib/open-vfs';
 import { BrowserPermissionsPanel } from './BrowserPermissionsPanel';
@@ -67,6 +76,10 @@ interface MemoryPanelProps {
   memoriesLoading: boolean;
   memorySavedTick: number;
   memoryError: string | null;
+  memoryLogs: MemoryLogEntry[];
+  memoryNotice: string | null;
+  memoryOrganizing: boolean;
+  onOrganizeMemories: () => void;
   onRefreshMemories: () => void;
   onSaveMemory: (input: MemoryDraftInput) => void;
   onDeleteMemory: (id: string) => void;
@@ -220,6 +233,10 @@ export function SettingsPage({
   memoriesLoading,
   memorySavedTick,
   memoryError,
+  memoryLogs,
+  memoryNotice,
+  memoryOrganizing,
+  onOrganizeMemories,
   onRefreshMemories,
   onSaveMemory,
   onDeleteMemory,
@@ -239,7 +256,16 @@ export function SettingsPage({
   const version = browser.runtime.getManifest().version;
   const startupView = uiSettings?.startupView ?? DEFAULT_UI_SETTINGS.startupView;
   const memoryEnabled = uiSettings?.memoryEnabled ?? DEFAULT_UI_SETTINGS.memoryEnabled;
+  const iterationLimitEnabled =
+    uiSettings?.iterationLimitEnabled ?? DEFAULT_UI_SETTINGS.iterationLimitEnabled;
+  const maxIterations = uiSettings?.maxIterations ?? DEFAULT_UI_SETTINGS.maxIterations;
+  const memoryAutoExtract = uiSettings?.memoryAutoExtract ?? DEFAULT_UI_SETTINGS.memoryAutoExtract;
+  const [maxIterDraft, setMaxIterDraft] = useState(String(maxIterations));
   const [search, setSearch] = useState<SearchSettings>(DEFAULT_SEARCH_SETTINGS);
+
+  useEffect(() => {
+    setMaxIterDraft(String(maxIterations));
+  }, [maxIterations]);
 
   useEffect(() => {
     let alive = true;
@@ -300,6 +326,27 @@ export function SettingsPage({
       memoryEnabled: uiSettings?.memoryEnabled ?? DEFAULT_UI_SETTINGS.memoryEnabled,
     });
     setNotice('已恢复默认偏好');
+  }
+
+  function toggleIterationLimit(enabled: boolean) {
+    onSaveUiSettings({ ...(uiSettings ?? DEFAULT_UI_SETTINGS), iterationLimitEnabled: enabled });
+    setNotice(enabled ? `已开启每轮迭代上限（${maxIterations} 次）` : '已关闭迭代上限');
+  }
+
+  function commitMaxIterations() {
+    const parsed = Number.parseInt(maxIterDraft, 10);
+    const value = Number.isFinite(parsed)
+      ? Math.min(ITERATION_LIMIT_MAX, Math.max(ITERATION_LIMIT_MIN, parsed))
+      : DEFAULT_MAX_ITERATIONS;
+    setMaxIterDraft(String(value));
+    if (value === maxIterations) return;
+    onSaveUiSettings({ ...(uiSettings ?? DEFAULT_UI_SETTINGS), maxIterations: value });
+    setNotice(`每轮最多 ${value} 次模型请求`);
+  }
+
+  function toggleMemoryAutoExtract(enabled: boolean) {
+    onSaveUiSettings({ ...(uiSettings ?? DEFAULT_UI_SETTINGS), memoryAutoExtract: enabled });
+    setNotice(enabled ? '已开启自动提炼经验' : '已关闭自动提炼经验');
   }
 
   return (
@@ -413,6 +460,77 @@ export function SettingsPage({
               </Row>
             </Panel>
             <Panel
+              title="运行护栏"
+              description="控制一轮任务最多跑多少次模型请求，以及完成后是否自动沉淀经验。"
+              icon={<ShieldCheck size={15} />}
+            >
+              <Row
+                stacked
+                name="每轮迭代上限"
+                help="按模型请求次数计：模型每回复一次算 1 次（不管这条回复里带几个工具调用）。到上限后如果还要求继续调工具，就停下并提示你回复「继续」。关闭后不限制次数。"
+              >
+                <div className="w-full space-y-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[9.5px] text-ink-soft">
+                      {iterationLimitEnabled ? '已开启' : '已关闭，不限制迭代次数'}
+                    </span>
+                    <Switch
+                      label="每轮迭代上限"
+                      checked={iterationLimitEnabled}
+                      onCheckedChange={toggleIterationLimit}
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] text-ink-soft">一轮最多</span>
+                    <Input
+                      type="number"
+                      inputMode="numeric"
+                      min={ITERATION_LIMIT_MIN}
+                      max={ITERATION_LIMIT_MAX}
+                      step={1}
+                      aria-label="每轮最多模型请求次数"
+                      value={maxIterDraft}
+                      disabled={!iterationLimitEnabled}
+                      onChange={(event) => setMaxIterDraft(event.target.value)}
+                      onBlur={commitMaxIterations}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') event.currentTarget.blur();
+                      }}
+                      className="h-8 w-[74px] text-center tabular-nums"
+                    />
+                    <span className="text-[10px] text-ink-soft">
+                      次模型请求（{ITERATION_LIMIT_MIN}–{ITERATION_LIMIT_MAX}，默认{' '}
+                      {DEFAULT_MAX_ITERATIONS}）
+                    </span>
+                  </div>
+                  <p className="text-[9px] leading-relaxed text-ink-faint">
+                    上下文压缩、自动提炼经验的内部调用不计入；用户发「继续」会开始新的一轮，重新计数。
+                  </p>
+                </div>
+              </Row>
+              <Row
+                stacked
+                name="自动提炼经验"
+                help="每轮正常完成且至少 3 次模型请求时，额外向模型发一次请求，从这一轮里提炼记忆并自动写入（不弹确认卡）。会带上已有记忆清单：同一主题改写原条、相似重复合并、矛盾或过时停用（不删除），变更记进记忆页的整理记录。"
+              >
+                <div className="flex w-full items-center justify-between gap-3">
+                  <span className="text-[9.5px] text-ink-soft">
+                    {!memoryEnabled
+                      ? '需要先开启跨会话记忆'
+                      : memoryAutoExtract
+                        ? '已开启：每轮达标任务多一次模型请求'
+                        : '已关闭（默认）'}
+                  </span>
+                  <Switch
+                    label="自动提炼经验"
+                    checked={memoryAutoExtract}
+                    disabled={!memoryEnabled}
+                    onCheckedChange={toggleMemoryAutoExtract}
+                  />
+                </div>
+              </Row>
+            </Panel>
+            <Panel
               title="联网搜索"
               description="模型需要查外部资料时，会在后台标签页里用这个引擎搜索"
               icon={<Search size={15} />}
@@ -478,6 +596,10 @@ export function SettingsPage({
                 });
                 setNotice(enabled ? '已开启跨会话记忆' : '已关闭跨会话记忆');
               }}
+              logs={memoryLogs}
+              notice={memoryNotice}
+              organizing={memoryOrganizing}
+              onOrganize={onOrganizeMemories}
               onRefresh={onRefreshMemories}
               onSave={onSaveMemory}
               onDelete={onDeleteMemory}
