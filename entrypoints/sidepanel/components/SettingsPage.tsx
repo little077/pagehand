@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  Brain,
   Check,
   ExternalLink,
   FolderOpen,
@@ -27,10 +28,11 @@ import {
   saveSearchSettings,
 } from '@/lib/config/search';
 import { DEFAULT_UI_SETTINGS, type StartupView, type UiSettings } from '@/lib/config/ui-settings';
-import type { ProviderConfig, SkillView } from '@/lib/ipc/protocol';
+import type { MemoryView, ProviderConfig, SkillView } from '@/lib/ipc/protocol';
 import { cn } from '@/lib/utils';
 import { openAllVfsPage } from '../lib/open-vfs';
 import { BrowserPermissionsPanel } from './BrowserPermissionsPanel';
+import { type MemoryDraftInput, MemorySettingsPanel } from './MemorySettingsPanel';
 import { ModelSettingsPanel } from './ModelSettingsPanel';
 import { SearchSettingsPanel } from './SearchSettingsPanel';
 import { type SkillDraftInput, SkillSettingsPanel } from './SkillSettingsPanel';
@@ -39,6 +41,7 @@ type SectionId =
   | 'general'
   | 'model'
   | 'skills'
+  | 'memory'
   | 'permissions'
   | 'files'
   | 'privacy'
@@ -59,7 +62,19 @@ interface SkillPanelProps {
   onDeleteSkill: (name: string) => void;
 }
 
-interface SettingsPageProps extends SkillPanelProps {
+interface MemoryPanelProps {
+  memories: MemoryView[];
+  memoriesLoading: boolean;
+  memorySavedTick: number;
+  memoryError: string | null;
+  onRefreshMemories: () => void;
+  onSaveMemory: (input: MemoryDraftInput) => void;
+  onDeleteMemory: (id: string) => void;
+  onToggleMemory: (id: string, patch: { pinned?: boolean; enabled?: boolean }) => void;
+  onClearMemories: () => void;
+}
+
+interface SettingsPageProps extends SkillPanelProps, MemoryPanelProps {
   config: ProviderConfig | null;
   grants: GrantKey[];
   uiSettings: UiSettings | null;
@@ -75,6 +90,7 @@ const SECTIONS: { id: SectionId; label: string; icon: typeof SlidersHorizontal }
   { id: 'general', label: '通用', icon: SlidersHorizontal },
   { id: 'model', label: '模型', icon: KeyRound },
   { id: 'skills', label: '技能', icon: Sparkles },
+  { id: 'memory', label: '记忆', icon: Brain },
   { id: 'permissions', label: '浏览器权限', icon: Lock },
   { id: 'files', label: '文件', icon: FolderOpen },
   { id: 'privacy', label: '隐私与安全', icon: ShieldCheck },
@@ -200,6 +216,15 @@ export function SettingsPage({
   onSaveSkill,
   onToggleSkill,
   onDeleteSkill,
+  memories,
+  memoriesLoading,
+  memorySavedTick,
+  memoryError,
+  onRefreshMemories,
+  onSaveMemory,
+  onDeleteMemory,
+  onToggleMemory,
+  onClearMemories,
   onClose,
   onSaveConfig,
   onListModels,
@@ -213,6 +238,7 @@ export function SettingsPage({
   const mainRef = useRef<HTMLElement>(null);
   const version = browser.runtime.getManifest().version;
   const startupView = uiSettings?.startupView ?? DEFAULT_UI_SETTINGS.startupView;
+  const memoryEnabled = uiSettings?.memoryEnabled ?? DEFAULT_UI_SETTINGS.memoryEnabled;
   const [search, setSearch] = useState<SearchSettings>(DEFAULT_SEARCH_SETTINGS);
 
   useEffect(() => {
@@ -269,7 +295,10 @@ export function SettingsPage({
   }
 
   function resetPreferences() {
-    onSaveUiSettings({ ...DEFAULT_UI_SETTINGS });
+    onSaveUiSettings({
+      ...DEFAULT_UI_SETTINGS,
+      memoryEnabled: uiSettings?.memoryEnabled ?? DEFAULT_UI_SETTINGS.memoryEnabled,
+    });
     setNotice('已恢复默认偏好');
   }
 
@@ -429,6 +458,35 @@ export function SettingsPage({
           </>
         )}
 
+        {section === 'memory' && (
+          <>
+            <PageHead
+              kicker="记该记的，用得上才拿出来"
+              title="记忆"
+              description="用户确认过的偏好、口径和事实跨会话保留；置顶的进常驻提示，其余按需检索。"
+            />
+            <MemorySettingsPanel
+              memories={memories}
+              loading={memoriesLoading}
+              savedTick={memorySavedTick}
+              error={memoryError}
+              memoryEnabled={memoryEnabled}
+              onToggleMemoryEnabled={(enabled) => {
+                onSaveUiSettings({
+                  ...(uiSettings ?? DEFAULT_UI_SETTINGS),
+                  memoryEnabled: enabled,
+                });
+                setNotice(enabled ? '已开启跨会话记忆' : '已关闭跨会话记忆');
+              }}
+              onRefresh={onRefreshMemories}
+              onSave={onSaveMemory}
+              onDelete={onDeleteMemory}
+              onToggle={onToggleMemory}
+              onClear={onClearMemories}
+            />
+          </>
+        )}
+
         {section === 'permissions' && (
           <>
             <PageHead
@@ -516,7 +574,7 @@ export function SettingsPage({
             >
               <Row
                 name="清除全部会话"
-                help="删除历史会话、附件和页面快照；站点授权和模型配置会保留。"
+                help="删除历史会话、附件、页面快照和跨会话记忆；站点授权和模型配置会保留。"
               >
                 <Button
                   type="button"

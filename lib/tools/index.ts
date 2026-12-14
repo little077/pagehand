@@ -11,6 +11,7 @@ import { inspectTool } from './inspect';
 import { interactTool } from './interact';
 import { listFilesTool } from './list-files';
 import { listTabsTool } from './list-tabs';
+import { memoryTool } from './memory';
 import { moveFileTool } from './move-file';
 import { pdfTool } from './pdf';
 import { readArtifactTool } from './read-artifact';
@@ -51,6 +52,7 @@ export const PAGEHAND_TOOLS: AgentTool[] = [
   deleteFileTool,
   todoTool,
   skillTool,
+  memoryTool,
   executeJsTool,
   askUserTool,
   readArtifactTool,
@@ -70,10 +72,15 @@ export function isReadOnlyTool(name: string): boolean {
   return READ_ONLY_TOOL_NAMES.has(name);
 }
 
-/** 纯文本模型看不到截图工具，避免它先选错再收到能力错误。 */
-export function availableTools(supportsImages: boolean): AgentTool[] {
-  const tools = supportsImages
+/** 纯文本模型看不到截图工具，避免它先选错再收到能力错误；记忆关闭时把 memory 也从工具表移除。 */
+export function availableTools(
+  supportsImages: boolean,
+  options: { memoryEnabled?: boolean } = {},
+): AgentTool[] {
+  const memoryEnabled = options.memoryEnabled !== false;
+  let tools = supportsImages
     ? PAGEHAND_TOOLS
     : PAGEHAND_TOOLS.filter((tool) => tool.name !== 'screenshot');
+  if (!memoryEnabled) tools = tools.filter((tool) => tool.name !== 'memory');
   return tools.map((tool) => withResultBudget(tool));
 }

@@ -26,4 +26,14 @@ describe('工具能力门控', () => {
     expect(availableTools(false).map((tool) => tool.name)).toContain('tab');
     expect(availableTools(true).map((tool) => tool.name)).toContain('tab');
   });
+
+  it('记忆默认开放，总开关关闭时工具表里没有 memory', () => {
+    expect(availableTools(false).map((tool) => tool.name)).toContain('memory');
+    expect(availableTools(true, { memoryEnabled: true }).map((tool) => tool.name)).toContain(
+      'memory',
+    );
+    expect(availableTools(false, { memoryEnabled: false }).map((tool) => tool.name)).not.toContain(
+      'memory',
+    );
+  });
 });

@@ -19,6 +19,7 @@ import {
   type FileAttachment,
   type ImageAttachment,
   type InteractionItem,
+  type MemoryView,
   PORT_NAME,
   type ProviderConfig,
   type SkillRef,
@@ -40,6 +41,7 @@ import { FilesSheet, fileKey, type VfsPreview } from './components/FilesSheet';
 import { Header } from './components/Header';
 import { Home } from './components/Home';
 import type { InteractionCardProps } from './components/InteractionCard';
+import type { MemoryDraftInput } from './components/MemorySettingsPanel';
 import { MessageList } from './components/MessageList';
 import { PendingDeck } from './components/PendingDeck';
 import { ScrollToLatestButton } from './components/ScrollToLatestButton';
@@ -79,6 +81,10 @@ function requestSkills(port: Browser.runtime.Port | null): void {
   port?.postMessage({ type: 'list_skills' } satisfies UiToBg);
 }
 
+function requestMemories(port: Browser.runtime.Port | null): void {
+  port?.postMessage({ type: 'list_memories' } satisfies UiToBg);
+}
+
 export default function App() {
   const [connection, setConnection] = useState<Connection>('connecting');
   const [config, setConfig] = useState<ProviderConfig | null>(null);
@@ -96,6 +102,10 @@ export default function App() {
   const [skillDetailLoading, setSkillDetailLoading] = useState(false);
   const [skillSavedTick, setSkillSavedTick] = useState(0);
   const [skillError, setSkillError] = useState<string | null>(null);
+  const [memories, setMemories] = useState<MemoryView[]>([]);
+  const [memoriesLoading, setMemoriesLoading] = useState(false);
+  const [memorySavedTick, setMemorySavedTick] = useState(0);
+  const [memoryError, setMemoryError] = useState<string | null>(null);
   const [files, setFiles] = useState<VfsFileView[]>([]);
   /** 已删除的路径：回答里提到时渲染成灰字，而不是点不开的链接。 */
   const [deletedPaths, setDeletedPaths] = useState<string[]>([]);
@@ -569,6 +579,24 @@ export default function App() {
           setSkillError(message.message);
           if (message.action !== 'save') setToast(message.message);
           return;
+        case 'memories':
+          setMemories(message.memories);
+          setMemoriesLoading(false);
+          return;
+        case 'memories_changed':
+          // 模型用 memory 工具写入或别的入口改了库：重拉一份，设置页不会停在旧快照。
+          requestMemories(portRef.current);
+          return;
+        case 'memory_saved':
+          setMemorySavedTick((tick) => tick + 1);
+          setMemoryError(null);
+          setToast(message.created ? '记忆已保存' : '记忆已更新');
+          return;
+        case 'memory_error':
+          setMemoriesLoading(false);
+          setMemoryError(message.message);
+          if (message.action !== 'save') setToast(message.message);
+          return;
         case 'grants':
           setGrants(message.grants);
           return;
@@ -576,6 +604,7 @@ export default function App() {
           setUiSettings(message.settings);
           return;
         case 'local_data_cleared':
+          setMemories([]);
           setToast('本地会话数据已清除');
           return;
         case 'models': {
@@ -868,6 +897,34 @@ export default function App() {
     portRef.current?.postMessage({ type: 'delete_skill', name } satisfies UiToBg);
   }
 
+  function refreshMemories() {
+    const port = portRef.current;
+    if (!port) {
+      setMemoriesLoading(false);
+      setToast('后台连接已断开，正在自动重连。');
+      return;
+    }
+    setMemoriesLoading(true);
+    requestMemories(port);
+  }
+
+  function saveMemory(input: MemoryDraftInput) {
+    setMemoryError(null);
+    portRef.current?.postMessage({ type: 'save_memory', ...input } satisfies UiToBg);
+  }
+
+  function deleteMemory(id: string) {
+    portRef.current?.postMessage({ type: 'delete_memory', id } satisfies UiToBg);
+  }
+
+  function toggleMemory(id: string, patch: { pinned?: boolean; enabled?: boolean }) {
+    portRef.current?.postMessage({ type: 'toggle_memory', id, ...patch } satisfies UiToBg);
+  }
+
+  function clearMemories() {
+    portRef.current?.postMessage({ type: 'clear_memories' } satisfies UiToBg);
+  }
+
   function openSession(id: string) {
     portRef.current?.postMessage({ type: 'open_session', id } satisfies UiToBg);
     setSessionsOpen(false);
@@ -1108,6 +1165,15 @@ export default function App() {
             onSaveSkill={saveSkill}
             onToggleSkill={toggleSkill}
             onDeleteSkill={deleteSkill}
+            memories={memories}
+            memoriesLoading={memoriesLoading}
+            memorySavedTick={memorySavedTick}
+            memoryError={memoryError}
+            onRefreshMemories={refreshMemories}
+            onSaveMemory={saveMemory}
+            onDeleteMemory={deleteMemory}
+            onToggleMemory={toggleMemory}
+            onClearMemories={clearMemories}
             onClose={() => setSettingsOpen(false)}
             onSaveConfig={saveConfig}
             onListModels={requestModels}

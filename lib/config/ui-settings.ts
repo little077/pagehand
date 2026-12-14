@@ -5,11 +5,13 @@ export type StartupView = 'resume' | 'new' | 'history';
 
 export interface UiSettings {
   startupView: StartupView;
+  /** 跨会话记忆总开关；关闭后系统提示不挂常驻段，工具表里也没有 memory。 */
+  memoryEnabled: boolean;
 }
 
 export const UI_SETTINGS_STORAGE_KEY = 'pagehand.ui.v1';
 
-export const DEFAULT_UI_SETTINGS: UiSettings = { startupView: 'resume' };
+export const DEFAULT_UI_SETTINGS: UiSettings = { startupView: 'resume', memoryEnabled: true };
 
 const STARTUP_VIEWS: readonly StartupView[] = ['resume', 'new', 'history'];
 
@@ -19,6 +21,10 @@ export function normalizeUiSettings(value: unknown): UiSettings {
   const view = record.startupView as StartupView;
   return {
     startupView: STARTUP_VIEWS.includes(view) ? view : DEFAULT_UI_SETTINGS.startupView,
+    memoryEnabled:
+      typeof record.memoryEnabled === 'boolean'
+        ? record.memoryEnabled
+        : DEFAULT_UI_SETTINGS.memoryEnabled,
   };
 }
 

@@ -9,11 +9,21 @@ import { loadConfig, saveConfig } from '@/lib/config/storage';
 import { loadUiSettings, saveUiSettings } from '@/lib/config/ui-settings';
 import {
   type BgToUi,
+  type MemoryView,
   PORT_NAME,
   type SkillView,
   type UiToBg,
   type VfsSessionView,
 } from '@/lib/ipc/protocol';
+import {
+  clearMemories,
+  deleteMemory,
+  listMemories,
+  onMemoryLibraryChanged,
+  saveMemory,
+  setMemoryState,
+} from '@/lib/memory/store';
+import { MemoryError, type MemoryRecord } from '@/lib/memory/types';
 import { clearAllSessions, listSessions } from '@/lib/sessions/store';
 import {
   listSkills,
@@ -112,6 +122,32 @@ function skillFailure(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** 记忆写入的校验错误同样直接展示给用户；其余错误原样透传。 */
+function memoryFailure(error: unknown): string {
+  if (error instanceof MemoryError) return error.message;
+  return error instanceof Error ? error.message : String(error);
+}
+
+function memoryView(record: MemoryRecord): MemoryView {
+  return {
+    id: record.id,
+    content: record.content,
+    kind: record.kind,
+    scope: record.scope,
+    pinned: record.pinned,
+    enabled: record.enabled,
+    origin: record.origin,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    lastUsedAt: record.lastUsedAt,
+    useCount: record.useCount,
+  };
+}
+
+async function memoryViews(): Promise<MemoryView[]> {
+  return (await listMemories()).map(memoryView);
+}
+
 export default defineBackground(() => {
   let port: Browser.runtime.Port | null = null;
 
@@ -135,6 +171,16 @@ export default defineBackground(() => {
     }
   });
 
+  // 记忆库同理：模型用 memory 工具写入、界面保存/删除都从 store 走，统一转成一次重拉。
+  onMemoryLibraryChanged(() => {
+    if (!port) return;
+    try {
+      port.postMessage({ type: 'memories_changed' } satisfies BgToUi);
+    } catch {
+      port = null;
+    }
+  });
+
   const envConfig = debugEnvConfig();
   const configReady = loadConfig()
     .then((stored) => {
@@ -144,6 +190,13 @@ export default defineBackground(() => {
     })
     .catch((error: unknown) => {
       console.error('[pagehand] failed to load config', error);
+    });
+
+  // 记忆总开关跟着界面设置走：启动时同步一次，保存设置时再同步。
+  loadUiSettings()
+    .then((settings) => session.setMemoryEnabled(settings.memoryEnabled))
+    .catch((error: unknown) => {
+      console.error('[pagehand] failed to load ui settings', error);
     });
 
   browser.sidePanel
@@ -522,6 +575,89 @@ export default defineBackground(() => {
         }
         return;
       }
+      case 'list_memories': {
+        try {
+          port?.postMessage({ type: 'memories', memories: await memoryViews() } satisfies BgToUi);
+        } catch (error) {
+          port?.postMessage({
+            type: 'memory_error',
+            action: 'list',
+            message: `读取记忆失败：${memoryFailure(error)}`,
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'save_memory': {
+        try {
+          const result = await saveMemory({
+            ...(message.id ? { id: message.id } : {}),
+            content: message.content,
+            ...(message.kind ? { kind: message.kind } : {}),
+            ...(message.scope ? { scope: message.scope } : {}),
+            ...(message.pinned !== undefined ? { pinned: message.pinned } : {}),
+            origin: 'user',
+            source: null,
+          });
+          port?.postMessage({
+            type: 'memory_saved',
+            id: result.record.id,
+            created: result.created,
+          } satisfies BgToUi);
+        } catch (error) {
+          port?.postMessage({
+            type: 'memory_error',
+            action: 'save',
+            message: memoryFailure(error),
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'delete_memory': {
+        try {
+          const removed = await deleteMemory(message.id);
+          if (!removed) {
+            port?.postMessage({
+              type: 'memory_error',
+              action: 'delete',
+              message: '这条记忆已经不在了，可能刚被删除。',
+            } satisfies BgToUi);
+          }
+        } catch (error) {
+          port?.postMessage({
+            type: 'memory_error',
+            action: 'delete',
+            message: memoryFailure(error),
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'toggle_memory': {
+        try {
+          await setMemoryState(message.id, {
+            ...(message.pinned !== undefined ? { pinned: message.pinned } : {}),
+            ...(message.enabled !== undefined ? { enabled: message.enabled } : {}),
+          });
+        } catch (error) {
+          port?.postMessage({
+            type: 'memory_error',
+            action: 'toggle',
+            message: memoryFailure(error),
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'clear_memories': {
+        try {
+          await clearMemories();
+        } catch (error) {
+          port?.postMessage({
+            type: 'memory_error',
+            action: 'clear',
+            message: memoryFailure(error),
+          } satisfies BgToUi);
+        }
+        return;
+      }
       case 'load_ui_settings': {
         port?.postMessage({
           type: 'ui_settings',
@@ -530,9 +666,11 @@ export default defineBackground(() => {
         return;
       }
       case 'save_ui_settings': {
+        const settings = await saveUiSettings(message.settings);
+        session.setMemoryEnabled(settings.memoryEnabled);
         port?.postMessage({
           type: 'ui_settings',
-          settings: await saveUiSettings(message.settings),
+          settings,
         } satisfies BgToUi);
         return;
       }

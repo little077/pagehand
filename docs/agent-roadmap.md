@@ -6,7 +6,7 @@
 
 底座：WXT + React 19 + pi-agent-core / pi-ai，BYOK，流式对话，MV3 侧边栏。Agent 只跑在后台 Service Worker 里，UI 只收发 Port 消息，不直接请求模型。
 
-工具 26 个（`lib/tools/index.ts`）：
+工具 27 个（`lib/tools/index.ts`）：
 
 | 分组 | 工具 |
 | --- | --- |
@@ -14,12 +14,13 @@
 | 写页面 | `interact`（10 个动作）、`tab` |
 | 浏览器数据 | `chrome_api`（`tabs` / `windows` / `bookmarks` / `history` / `downloads` / `sessions` / `topSites`，外加 `help` 与 `batch`） |
 | 会话文件 | `fetch_url`、`read_file`、`write_file`、`edit_file`、`move_file`、`create_dir`、`search_files`、`list_files`、`delete_file` |
-| 会话 | `todo`、`skill`、`ask_user` |
+| 会话 | `todo`、`skill`、`memory`、`ask_user` |
 | 搜索与底层 | `web_search`（4 个内置引擎 + 自定义模板）、`execute_js` |
 
 关键子系统：
 
 - 上下文：预估输入到窗口 70% 触发压缩，保留最近 20%（下限 8000、上限 64000 token）；可压范围省不出窗口 15%、连续失败两次或距上次压缩不足 60 秒时这一轮不压，留给下一轮。压完仍贴着 95% 才真正中止，避免发出超窗请求。被压掉的原文归档到 `cache/archive/turn-N.md`；工具长结果另给句柄，由 `read_artifact` 按 head / range / search 回读
+- 记忆：跨会话保存关于用户的偏好与口径（全局或 `site:<域名>`），常驻段 800 token / 15 条，其余按当前站点与关键词规则检索；写入 / 删除每次确认，敏感信息拦截，设置页可管理与总开关（v1.13 P0+P1；自动提炼与导出导入未做）
 - 运行时护栏：不设单轮调用次数 / token / 时长上限。单次模型调用看门狗（静默 45 秒提示、120 秒判死、单次累计 10 分钟硬上限）、重复无进展收轮（连续 5 次只读结果逐字相同）、收尾守卫（没做过副作用动作就自动催一次）、用户随时停止
 - 会话：IndexedDB 落盘、标题三段式、`repair.ts` 补齐悬空 `toolCall`、`planFork` 分叉、文件旧路径别名与删除记号
 - 权限：`TOOL_GATES` 注册式门禁、授权粒度「站点 + 工具」、`optional_permissions` 懒申请、设置页可逐条撤销
@@ -31,7 +32,7 @@
 - 跨域 iframe 与 shadow DOM 内部不支持；原生对话框（`alert` / `confirm` / 文件选择）没有处理
 - 合成事件在强校验站点可能被拒绝；CDP 级别的高保真输入还没做
 - 网页读取仍依赖最宽的 `<all_urls>`，尚未按站点收窄到 `optional_host_permissions`
-- MCP、跨会话记忆、Skill 的模板变量（`{{page_url}}` 之类）都还没做
+- MCP、Skill 的模板变量（`{{page_url}}` 之类）都还没做；跨会话记忆的自动提炼、导出导入还没做
 - 导出只覆盖会话文件；「整段对话导出成 Markdown / JSON」没有入口
 - 高风险动作靠静态词表判断，还没有真机校准
 
@@ -69,7 +70,7 @@
 | 功能 | 原因 |
 | --- | --- |
 | MCP | 协议、UI、权限三块都重，先把内置工具打磨好 |
-| 跨会话记忆 | 先把单次任务做好，避免记住错误偏好 |
+| 跨会话记忆自动提炼 | 显式记忆（v1.13）已落地；自动从对话提炼要等有评测兜底，避免静默记住错误偏好 |
 | 多 Agent / 规划器 | 单 Agent + 工具循环足够覆盖浏览器任务 |
 | 定时 / 录制 | 定时只是「什么时候开始」的触发器，不是 Agent 链条里的一步，而且浏览器关了就不跑 |
 
@@ -100,6 +101,6 @@
 4. 执行前授权与主动提问 —— 已落地
 5. 写操作（点击、填写、滚动）—— 已落地
 6. 上下文压缩、会话持久化 —— 已落地
-7. Skill、MCP、跨会话记忆 —— Skill 已落地，MCP 与记忆未做
+7. Skill、MCP、跨会话记忆 —— Skill 与记忆已落地，MCP 未做
 
 越靠后，对信任和调试能力的要求越高。

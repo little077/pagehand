@@ -39,6 +39,11 @@ import type {
   TraceKind,
   UserFileRef,
 } from '@/lib/ipc/protocol';
+import {
+  currentMemorySection,
+  ensureMemoryCatalog,
+  memoryCatalogStale,
+} from '@/lib/memory/catalog';
 import { getPdfInfo } from '@/lib/page/offscreen';
 import { forkTitleOf, planFork, trimMessages } from '@/lib/sessions/fork';
 import {
@@ -183,6 +188,10 @@ export class AgentSession {
   private lastFinishReason: string | null = null;
   /** 用户点过停止：即使模型刚好结束，也不要再自动催它继续。 */
   private abortRequested = false;
+  /** 跨会话记忆总开关（来自界面设置）。 */
+  private memoryEnabled = true;
+  /** 当前 Agent 是按哪个记忆开关建的；开关变化时需要重建 Agent 换系统提示与工具表。 */
+  private agentMemoryEnabled: boolean | null = null;
 
   constructor(emit: (message: BgToUi) => void) {
     this.emit = emit;
@@ -217,6 +226,11 @@ export class AgentSession {
       this.agent = null;
     }
     this.emit({ type: 'config', config });
+  }
+
+  /** 界面设置里的记忆总开关；关闭后下一轮重建 Agent，提示词与工具表都不再含记忆。 */
+  setMemoryEnabled(enabled: boolean): void {
+    this.memoryEnabled = enabled;
   }
 
   /** Service Worker 重启后接着上次的会话看；记录已被删除时只清掉指针。 */
@@ -609,16 +623,22 @@ export class AgentSession {
   }
 
   /**
-   * 系统提示只在建 Agent 时生效，所以技能索引变了就必须换一个 Agent。
+   * 系统提示只在建 Agent 时生效，所以技能索引或常驻记忆段变了就必须换一个 Agent。
    * 换之前把对话消息搬过去，用户不会看到上下文被清空。
    */
   private async agentForTurn(): Promise<Agent> {
-    if (this.agent && skillCatalogStale()) {
+    const memoryActive = this.memoryEnabled;
+    const stale =
+      skillCatalogStale() ||
+      (memoryActive && memoryCatalogStale()) ||
+      this.agentMemoryEnabled !== memoryActive;
+    if (this.agent && stale) {
       const messages = this.agent.state.messages.filter((message) => message.role !== 'system');
       this.agent = null;
       this.restoredMessages = messages;
     }
     await ensureSkillCatalog();
+    if (memoryActive) await ensureMemoryCatalog();
     return this.ensureAgent();
   }
 
@@ -1138,11 +1158,17 @@ export class AgentSession {
 
     const config = this.config;
     setImageSupport(config.supportsImages === true);
-    const tools = availableTools(config.supportsImages === true);
+    const tools = availableTools(config.supportsImages === true, {
+      memoryEnabled: this.memoryEnabled,
+    });
     this.toolEstimate = estimateToolTokens(tools);
+    this.agentMemoryEnabled = this.memoryEnabled;
     const agent = new Agent({
       initialState: {
-        systemPrompt: buildSystemPrompt(currentSkillSection()),
+        systemPrompt: buildSystemPrompt(
+          currentSkillSection(),
+          this.memoryEnabled ? currentMemorySection() : '',
+        ),
         model: toPiModel(config),
         tools,
         thinkingLevel: 'off',

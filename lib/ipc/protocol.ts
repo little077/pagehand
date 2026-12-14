@@ -3,6 +3,7 @@ import type { AskQuestion, InteractionStatus } from '@/lib/agent/interactions';
 import type { RunStopInfo, StopReason } from '@/lib/agent/run-stop';
 import type { UiSettings } from '@/lib/config/ui-settings';
 import type { ContextSnapshot, ContextTraceEvent, WorkingMemory } from '@/lib/context/types';
+import type { MemoryKind, MemoryOrigin, MemoryScope } from '@/lib/memory/types';
 import type { SessionSummary, SessionTitle } from '@/lib/sessions/record';
 
 export interface ProviderConfig {
@@ -327,6 +328,21 @@ export interface SkillView {
   updatedAt: number;
 }
 
+/** 记忆列表项；字段与 lib/memory/types.ts 的 MemoryRecord 对齐，不含去重键与来源会话。 */
+export interface MemoryView {
+  id: string;
+  content: string;
+  kind: MemoryKind;
+  scope: MemoryScope;
+  pinned: boolean;
+  enabled: boolean;
+  origin: MemoryOrigin;
+  createdAt: number;
+  updatedAt: number;
+  lastUsedAt: number | null;
+  useCount: number;
+}
+
 export type UiToBg =
   | { type: 'hello' }
   | {
@@ -364,6 +380,19 @@ export type UiToBg =
     }
   | { type: 'toggle_skill'; name: string; enabled: boolean }
   | { type: 'delete_skill'; name: string }
+  | { type: 'list_memories' }
+  | {
+      type: 'save_memory';
+      /** 传入表示编辑已有记忆；不传表示新建。 */
+      id?: string;
+      content: string;
+      kind?: MemoryKind;
+      scope?: string;
+      pinned?: boolean;
+    }
+  | { type: 'delete_memory'; id: string }
+  | { type: 'toggle_memory'; id: string; pinned?: boolean; enabled?: boolean }
+  | { type: 'clear_memories' }
   | { type: 'preview_vfs'; sessionId: string; path: string }
   | { type: 'read_vfs_text'; sessionId: string; path: string }
   | { type: 'clear_vfs_work'; sessionId: string }
@@ -473,6 +502,15 @@ export type BgToUi =
   | {
       type: 'skill_error';
       action: 'list' | 'read' | 'save' | 'toggle' | 'delete';
+      message: string;
+    }
+  | { type: 'memories'; memories: MemoryView[] }
+  /** 记忆库被写入（模型用 memory 工具、界面保存等），UI 据此重拉列表。 */
+  | { type: 'memories_changed' }
+  | { type: 'memory_saved'; id: string; created: boolean }
+  | {
+      type: 'memory_error';
+      action: 'list' | 'save' | 'delete' | 'toggle' | 'clear';
       message: string;
     }
   | { type: 'grants'; grants: GrantKey[] }

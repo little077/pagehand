@@ -1,5 +1,7 @@
 import type { BeforeToolCallResult } from '@earendil-works/pi-agent-core';
 import { type Browser, browser } from 'wxt/browser';
+import { shortenMemoryContent, validateMemoryDraft } from '@/lib/memory/retrieve';
+import { findMemoryByContent, readMemory } from '@/lib/memory/store';
 import type { InteractAction } from '@/lib/page/interact';
 import { readSkill } from '@/lib/skills/store';
 import { describeCall } from '@/lib/tools/chrome-api-format';
@@ -303,6 +305,79 @@ const skillGate: ToolGate = {
 };
 
 /**
+ * 记忆是跨会话持久化的提示词：write / delete 每次确认，不给「始终允许」。
+ * 工具自己会拒绝的输入（空内容、超长、敏感信息、非法范围、重复但没带 overwrite）不弹卡片。
+ */
+const memoryGate: ToolGate = {
+  toolName: 'memory',
+  async resolve(args) {
+    const record = args as {
+      action?: unknown;
+      id?: unknown;
+      content?: unknown;
+      kind?: unknown;
+      scope?: unknown;
+      pinned?: unknown;
+      overwrite?: unknown;
+    };
+    if (record.action !== 'write' && record.action !== 'delete') return EMPTY_RESOLUTION;
+
+    if (record.action === 'delete') {
+      const id = typeof record.id === 'string' ? record.id.trim() : '';
+      if (!id) return EMPTY_RESOLUTION;
+      const existing = await readMemory(id);
+      if (!existing) return EMPTY_RESOLUTION;
+      return {
+        requirement: {
+          title: '要删除这条记忆吗？',
+          reason: `内容：${shortenMemoryContent(existing.content, 120)}（范围 ${existing.scope}）。删除后不能恢复，以后的会话不会再看到它。`,
+          grant: null,
+        },
+        target: null,
+      };
+    }
+
+    let draft: ReturnType<typeof validateMemoryDraft>;
+    try {
+      draft = validateMemoryDraft(record);
+    } catch {
+      // 空内容、敏感信息、超长、非法范围都由工具自己返回可行动的错误。
+      return EMPTY_RESOLUTION;
+    }
+
+    const overwrite = record.overwrite === true;
+    let duplicate = null;
+    try {
+      duplicate = await findMemoryByContent(draft.content);
+    } catch {
+      duplicate = null;
+    }
+    if (duplicate && !overwrite) return EMPTY_RESOLUTION;
+
+    const pinned =
+      typeof record.pinned === 'boolean' ? record.pinned : (duplicate?.pinned ?? false);
+    const scopeText =
+      draft.scope === 'global' ? '所有网站' : `仅 ${draft.scope.slice('site:'.length)}`;
+    const pinnedNote = pinned
+      ? '会放进系统提示的常驻段。'
+      : '不会常驻系统提示，需要时由 Agent 检索。';
+
+    return {
+      requirement: {
+        title: overwrite ? '要更新这条记忆吗？' : '要记住这条信息吗？',
+        reason: [
+          `内容：${shortenMemoryContent(draft.content, 120)}。`,
+          `范围：${scopeText}；${pinnedNote}`,
+          '记忆保存在本机，以后会随请求发给你配置的模型；可以随时在设置页「记忆」里修改或删除。',
+        ].join(' '),
+        grant: null,
+      },
+      target: null,
+    };
+  },
+};
+
+/**
  * 页面脚本不做执行前确认：模型可以在任意站点直接跑代码。
  * 这一条 gate 只做目标绑定（记录实际执行的 tab），不再弹卡片。
  */
@@ -561,6 +636,7 @@ export const TOOL_GATES: ToolGate[] = [
   vfsWriteGate,
   vfsDeleteGate,
   skillGate,
+  memoryGate,
   executeJsGate,
   chromeApiGate,
 ];

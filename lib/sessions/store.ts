@@ -8,7 +8,7 @@ import {
 } from './record';
 
 const DB_NAME = 'pagehand-sessions';
-const DB_VERSION = 6;
+const DB_VERSION = 8;
 const SESSION_STORE = 'sessions';
 const ATTACHMENT_STORE = 'attachments';
 const META_STORE = 'sessionMeta';
@@ -116,6 +116,21 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(VFS_TOMBSTONE_STORE)) {
         const tombstones = db.createObjectStore(VFS_TOMBSTONE_STORE, { keyPath: 'key' });
         tombstones.createIndex('sessionId', 'sessionId');
+      }
+      // v6 → v7：跨会话记忆。不属于任何会话，removeSession 不动它；
+      // 「清除本地数据」删整个库时一并清空。读写都在 lib/memory/store.ts。
+      if (!db.objectStoreNames.contains('memories')) {
+        const memories = db.createObjectStore('memories', { keyPath: 'id' });
+        memories.createIndex('scope', 'scope');
+        memories.createIndex('enabled', 'enabled');
+        memories.createIndex('updatedAt', 'updatedAt');
+        memories.createIndex('normKey', 'normKey');
+      }
+      // v7 → v8：自动提炼 / 整理记忆的变更日志（哪次合并了哪几条、停用了哪条）。
+      // 和 memories 一样不属于任何会话；「清除本地数据」或清空记忆时一起清。
+      if (!db.objectStoreNames.contains('memoryLogs')) {
+        const logs = db.createObjectStore('memoryLogs', { keyPath: 'id' });
+        logs.createIndex('at', 'at');
       }
       // v1 → v2：回填列表元数据；旧记录的图片仍是内联，读取时兼容。
       if (event.oldVersion < 2 && tx) {
