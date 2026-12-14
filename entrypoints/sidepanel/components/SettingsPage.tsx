@@ -40,6 +40,7 @@ import type { MemoryView, ProviderConfig, SkillView } from '@/lib/ipc/protocol';
 import type { MemoryLogEntry } from '@/lib/memory/types';
 import { cn } from '@/lib/utils';
 import { openAllVfsPage } from '../lib/open-vfs';
+import { AboutSettingsPanel } from './AboutSettingsPanel';
 import { BrowserPermissionsPanel } from './BrowserPermissionsPanel';
 import { type MemoryDraftInput, MemorySettingsPanel } from './MemorySettingsPanel';
 import { ModelSettingsPanel } from './ModelSettingsPanel';
@@ -719,32 +720,7 @@ export function SettingsPage({
           </>
         )}
 
-        {section === 'about' && (
-          <>
-            <PageHead
-              kicker={`Version ${version}`}
-              title="关于 Pagehand"
-              description="一个住在浏览器侧边栏里的通用 Agent。"
-            />
-            <Panel title="版本信息" description="本地优先，BYOK。">
-              <Row name="当前版本">
-                <span className="font-mono text-[11px] text-ink-soft">{version}</span>
-              </Row>
-              <Row name="运行环境">
-                <span className="text-[11px] text-ink-soft">Manifest V3 · 本地优先</span>
-              </Row>
-              <Row name="开源许可">
-                <span className="text-[11px] text-ink-soft">MIT</span>
-              </Row>
-              <Row name="数据去向">
-                <span className="text-[11px] text-ink-soft">只发给你的模型端点</span>
-              </Row>
-            </Panel>
-            <div className="rounded-xl bg-brand/[0.06] px-3.5 py-3 text-[10px] leading-relaxed text-ink-soft">
-              Pagehand 只在你已经登录的浏览器页面里工作，不读取操作系统，也不会在后台控制其他应用。
-            </div>
-          </>
-        )}
+        {section === 'about' && <AboutSettingsPanel version={version} />}
       </main>
 
       <footer className="flex flex-shrink-0 items-center gap-3 border-t border-line bg-surface/[0.96] px-3 py-2 backdrop-blur">
