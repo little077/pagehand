@@ -151,4 +151,9 @@ docs/iterations/         每次迭代的设计、取舍与验收
 
 ## License
 
-[MIT](./LICENSE)
+本项目基于 [GNU Affero General Public License v3.0 only（AGPL-3.0-only）](./LICENSE) 开源。
+
+- 你可以自由使用、修改和分发本项目。
+- 如果修改并分发本项目——包括以网络服务形式对外提供——必须以同样的 AGPL-3.0 协议公开你修改的全部代码。
+- 闭源分发、商业使用或其它无法遵守 AGPL-3.0 的场景，请通过 GitHub（https://github.com/little077）联系作者获取商业授权。
+- 再分发或打包时请保留代码出处：https://github.com/little077/pagehand

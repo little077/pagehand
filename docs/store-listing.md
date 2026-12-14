@@ -69,7 +69,7 @@ Pagehand（页工）是浏览器侧边栏里的网页 Agent：你在侧边栏交
 · 单轮有调用次数与时长上限，到限会停下来并说明停在哪一步，再发一句「继续」即可接着做
 
 【开源】
-MIT 许可，源码：https://github.com/little077/pagehand
+AGPL-3.0-only 许可（闭源或商业使用请联系作者获取商业授权），源码：https://github.com/little077/pagehand
 问题与建议：https://github.com/little077/pagehand/issues
 ```
 
