@@ -44,15 +44,15 @@ export function ChromePermissionBanner({
       <div className="flex items-start gap-2">
         <ShieldAlert size={13} className="mt-px flex-none text-brand-strong" />
         <div className="min-w-0 flex-1">
-          <p className="m-0 text-[11px] font-semibold leading-snug text-ink">
+          <p className="m-0 text-[13px] font-semibold leading-snug text-ink">
             继续需要「{label}」权限
           </p>
-          <p className="mt-0.5 text-[10px] leading-relaxed text-ink-soft">
+          <p className="mt-0.5 text-[13px] leading-relaxed text-ink-soft">
             点「允许并继续」会弹出浏览器的原生确认框；只授权这一项，之后可以在 设置 → 浏览器权限
             里撤销。
           </p>
           {failed ? (
-            <p className="mt-1 text-[10px] leading-relaxed text-danger">
+            <p className="mt-1 text-[13px] leading-relaxed text-danger">
               没有获得权限，任务会停在这里。需要时再点一次，或者先去 设置 → 浏览器权限 打开。
             </p>
           ) : null}
@@ -60,7 +60,7 @@ export function ChromePermissionBanner({
         <div className="flex flex-none items-center gap-1">
           <Button
             size="sm"
-            className="h-7 gap-1 px-2 text-[10px]"
+            className="h-7 gap-1 px-2 text-[13px]"
             disabled={busy}
             onClick={() => void grant()}
           >

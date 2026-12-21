@@ -154,10 +154,15 @@ function usageTotal(usage: unknown): number {
  * 注意 usage 含系统提示与工具 schema，而逐条估算不含，两者口径天然有差；
  * 分段占比会按锚点总量归一，不影响百分比的可读性。
  */
-export function estimateContextTokens(messages: readonly AgentMessage[]): ContextEstimate {
+export function estimateContextTokens(
+  messages: readonly AgentMessage[],
+  compressedAt?: number,
+): ContextEstimate {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
     if (message?.role !== 'assistant') continue;
+    // 压缩前的 usage 对应旧请求。新回复缺少用量时也不能回退到旧窗口。
+    if (compressedAt !== undefined && !(message.timestamp > compressedAt)) continue;
     const anchor = usageTotal((message as { usage?: unknown }).usage);
     if (anchor <= 0) continue;
     let tokens = anchor;

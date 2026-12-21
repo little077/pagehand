@@ -10,6 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### 新增 / Added
 
+- 聊天中按时间交替展示模型正文和可折叠的工具组。工具调用期间在对应工具组下方显示进度条（步数、请求数、token、耗时与上下文窗口占用），工具调用结束后进度条消失并显示「已完成」，后续正文接在下方。
+- 支持展开模型服务明确提供的公开推理摘要。诊断包分别记录每段可见正文、执行进度和最终回答，中止时也保留过程说明。
+
+- Chat now shows assistant text and collapsible tool groups in chronological order. While a tool call is running, a progress bar under that tool group shows step count, requests, tokens, elapsed time and context window usage; when the tools finish, the bar disappears and the group reads 已完成 ("done"), with any following assistant text shown below.
+- Expand public reasoning summaries when provided by the model service. Diagnostic exports distinguish visible messages and progress from the final answer and preserve intermediate messages on interruption.
+
 - 搜索支持「多后台标签页 + 批量并行」：`web_search` 新增可选 `queries`（2–5 个短查询词，与 `query` 至少给一个；压空白、按小写去重、最多 5 个），一次提交的多个词在后台标签页池里并行搜索、按查询分段返回（`【批量查询 i/n · 词】`），每段各自做引擎降级与相关性检查，`details.batch` 记录每个词的引擎/状态/条数；单个 `query` 的输出格式不变。搜索标签页从「固定复用 1 个」改为最多 3 个的池（`SEARCH_POOL_SIZE=3`）：并发搜索各用各的标签页，串行请求按「最久没用」轮换，同一标签页两次搜索仍至少间隔 1.2 秒；被用户关掉或被导航到别站的标签页会被放弃引用、不关闭用户的页面；`closeTab` 开启时仍现开现关。`web_search` 不再声明 `executionMode: 'sequential'`，模型同一轮发出的多个搜索调用也可以并行。设置页文案改为「保留最多 3 个后台标签页复用（可并行搜索）」；系统提示规则 70 建议把同一主题的短查询放进一次 `queries` 批量搜。
 - Search now supports a small pool of background tabs plus parallel batches: `web_search` takes an optional `queries` array (2–5 short queries, merged/deduped with `query`, max 5) executed concurrently on up to 3 pooled background tabs and returned as per-query sections, each with its own engine fallback and relevance check (`details.batch` records each). Single-query output is unchanged. The fixed single reused tab is replaced by an LRU pool of up to 3 tabs (1.2 s minimum gap per tab); tabs closed by the user or navigated elsewhere are dropped without closing the user's page; `closeTab` still opens/closes per search. Prompt rule 70 now recommends batching related short queries in one `queries` call.
 
@@ -23,15 +29,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - 流程确认卡片改为「要点优先」：`flow submit` 新增 `highlights`（2–5 条要点、每条 ≤60 字；运行时去重、截断到 160 字、最多 6 条，缺了直接报错）；卡片依次显示一句话摘要 + 要点列表，**完整产出默认折叠**在「查看完整产出（N 字）」里，展开后按 Markdown 渲染（复用 `.ph-markdown` 加紧凑字号，表格可横向滚动），不再把 4,000+ 字的原始 Markdown 表格糊进滚动框。旧流程记录没有 highlights 时读回自动补空数组并默认展开完整产出；「流程记录」详情同样显示要点并用 Markdown 渲染产出。系统提示规则 59 与 flow 工具说明要求：highlights 只写结论、关键数字和要用户拍板的事，大表格与逐岗明细写进文件或 output。
 - Flow confirmation cards now lead with highlights: `flow submit` takes `highlights` (2–5 bullets, ≤60 chars each; deduped, clipped to 160 chars, max 6, and required). The card shows the summary and bullets, while the full output stays collapsed behind "查看完整产出" and renders as Markdown (tables scroll horizontally) instead of dumping raw Markdown into a scroll box. Legacy records without highlights hydrate to an empty list and open the full output by default. Prompt rule 59 and the flow tool guidance require concise highlights, with big tables kept in files or output. Prompt rules 67–68 added.
 
-- 新增 `ask_file` 工具与上传卡片（会话内流式交互组件，重新设计过这一版）：用户在 `ask_user` 里选了「上传简历文件 / 上传文件」后，模型直接调 `ask_file` 弹出上传卡片——拖拽或点选，支持 **PDF、Word（.docx）、TXT、Markdown、图片（PNG/JPG/WebP）**（不再只收 PDF；旧版 .doc 会明确提示另存为 .docx 或 PDF），单个 ≤ 20 MB、最多 3 个。选完点「上传并继续」才把字节经 `respond_interaction` 带回后台并落进会话 `files/uploads/`：PDF 交给 `pdf` 工具读；docx 用 fflate 解包 `word/document.xml` 抽纯文本写到 `cache/uploads/<name>.txt`、txt/md 直接存文本，交给 `read_file`；图片在支持视觉的模型里直接附在工具结果 content 里，纯文本模型会拒绝并提示换格式或口述。取消或没上传返回 skipped，不会假装收到文件。新增规则 65–66、工具说明与 `TOOL_LABELS`；新增通用控件 `FileInput`（隐藏原生文件选择框）与 `UploadCard`；`ask_file` 落盘后触发 `vfs_changed`。
+- 新增 `ask_file` 工具与上传卡片（会话内流式交互组件，重新设计过这一版）：用户在 `ask_user` 里选了「上传简历文件 / 上传文件」后，模型直接调 `ask_file` 弹出上传卡片——拖拽或点选，支持 **PDF、Word（.docx）、TXT、Markdown、图片（PNG/JPG/WebP）**（不再只收 PDF；旧版 .doc 会明确提示另存为 .docx 或 PDF），单个 ≤ 20 MB、最多 3 个。选完点「上传并继续」才把字节经 `respond_interaction` 带回后台并落进会话 `files/uploads/`：PDF 交给 `pdf` 工具读；docx 用 fflate 解包 `word/document.xml` 抽纯文本写到 `cache/uploads/<name>.txt`、txt/md 直接存文本，交给 `read_file`；图片在支持视觉的模型里直接附在工具结果 content 里，纯文本模型会拒绝并提示换格式或口述。取消或没上传返回 skipped，不会假装收到文件。新增规则 65–66、工具说明与 `TOOL_LABELS`；新增通用控件 `FileInput`（隐藏原生文件选择框）与 `UploadCard`；`ask_file` 落盘后触发 `vfs_changed`。 Word 原件已保存但无法提取文字时，插件会说明情况，并避免自动重复操作。
 - 设置页内置模板卡在已安装后变为「覆盖更新」，旧模板可一键更新。
-- Added `ask_file` and an in-conversation upload card: after the user chooses to upload a resume or file, the tool renders a drag-or-pick upload component supporting PDF, Word (.docx), TXT, Markdown and images (PNG/JPG/WebP), up to 20 MB and 3 files. Bytes travel back through `respond_interaction` only after "上传并继续", land in `files/uploads/`: PDFs go to the `pdf` tool, DOCX text is extracted via fflate into `cache/uploads/*.txt` and TXT/MD stored as text for `read_file`, while images are attached to the tool result for vision models (text-only models are told to ask for another format or dictation). Cancel/skip returns `skipped`. Prompt rules 65–66 added. The built-in template card turns into "覆盖更新" once installed.
+- Added `ask_file` and an in-conversation upload card: after the user chooses to upload a resume or file, the tool renders a drag-or-pick upload component supporting PDF, Word (.docx), TXT, Markdown and images (PNG/JPG/WebP), up to 20 MB and 3 files. Bytes travel back through `respond_interaction` only after "上传并继续", land in `files/uploads/`: PDFs go to the `pdf` tool, DOCX text is extracted via fflate into `cache/uploads/*.txt` and TXT/MD stored as text for `read_file`, while images are attached to the tool result for vision models (text-only models are told to ask for another format or dictation). Cancel/skip returns `skipped`. Prompt rules 65–66 added. the built-in template card turns into "覆盖更新" once installed. If a Word document is saved but text extraction fails, Pagehand reports that the original is available and avoids an automatic retry.
 
-- 新增强制流程（`flow` 工具 + 流程记录 + 节点确认卡片）：多阶段任务按「澄清 → 方案 → 规划 → 执行 → 交付」推进，每个阶段的产出先 `flow submit` 提交给用户，卡片上由用户选择「通过 / 退回修改 / 终止流程」并附备注——通过才进入下一阶段，退回按意见改完重新提交同一阶段，`status` / `reopen` / `cancel` 分别用于查进度、回到前面阶段和终止。只能提交当前 `active` 的阶段：跳阶段、等待确认时重复提交、流程结束后再提交都直接报错；用户没回应或停止时停在原阶段不推进。流程记录（阶段产出、摘要、用户意见、事件时间线）存在 IndexedDB 的 `flows` 仓库（v9），输入框上方有流程状态条（阶段进度 + 当前阶段），点开「流程记录」可回看本机全部流程；流程事件同步写进运行 trace 与诊断备注。系统提示新增规则 58–64，每轮把进行中的流程状态注入用户消息末尾（不改 system prompt）。
+- 新增强制流程（`flow` 工具 + 流程记录 + 节点确认卡片）：多阶段任务按「澄清 → 方案 → 规划 → 执行 → 交付」推进，每个阶段的产出先 `flow submit` 提交给用户，卡片上由用户选择「通过 / 退回修改 / 终止流程」并附备注——通过才进入下一阶段，退回按意见改完重新提交同一阶段，`status` / `reopen` / `cancel` 分别用于查进度、回到前面阶段和终止。只能提交当前 `active` 的阶段：跳阶段、等待确认时重复提交、流程结束后再提交都直接报错；用户没回应或停止时停在原阶段不推进。流程记录（阶段产出、摘要、用户意见、事件时间线）存在 IndexedDB 的 `flows` 仓库（v9），输入框上方有流程状态条（阶段进度 + 当前阶段），点开「流程记录」可回看本机全部流程；流程事件同步写进运行 trace 与诊断备注。系统提示新增规则 58–64，每轮把进行中的流程状态注入用户消息末尾（不改 system prompt）。 后台中断时保留待确认的草稿，恢复后可在原阶段重新提交，仍需用户确认。
 - 新增 `profile` 工具与「档案」设置分区：跨会话保存成段的长期资料（库作用域 `profile/<name>.md`，单份 ≤12000 字、最多 20 份），例如求职简历档案；写入与删除每次确认且不提供「始终允许」，设置页可只读查看或删除。
 - 技能可以绑定强制流程：frontmatter 的 `pagehand.flow`（目前只有 `delivery`），索引行标［流程技能］，`skill read` 正文前明确要求先 `flow start`、每步 `flow submit` 并等用户通过、不得跳阶段；覆盖技能不传 `flow` 时保留原绑定，未知流程 id 直接拒绝。
-- Added enforced flows (`flow` tool plus flow records and node-confirmation cards): multi-stage tasks move through clarify → propose → plan → execute → deliver; each stage's output is submitted with `flow submit` and the user decides on a card — approve, send back for revision, or cancel the flow (optional note). Only the current active stage can be submitted; skipping stages, submitting while waiting, or submitting after the flow ends is rejected, and a dismissed gate leaves the stage untouched. Flow records (outputs, summaries, user notes, event timeline) live in the `flows` IndexedDB store (v9); a flow bar above the composer shows progress and opens a "流程记录" sheet with every local flow, while flow events are also written to the run trace and debug notes. Prompt rules 58–64 added; the active flow state is injected into the user message tail each turn.
-- Added the `profile` tool and a "档案" settings section for long-lived cross-session documents (`profile/<name>.md`, ≤12,000 chars, up to 20), such as a job-hunt resume profile; writes and deletes always ask with no "always allow", and settings can view or delete them read-only.
+- Added enforced flows (`flow` tool plus flow records and node-confirmation cards): multi-stage tasks move through clarify → propose → plan → execute → deliver; each stage's output is submitted with `flow submit` and the user decides on a card — approve, send back for revision, or cancel the flow (optional note). Only the current active stage can be submitted; skipping stages, submitting while waiting, or submitting after the flow ends is rejected, and a dismissed gate leaves the stage untouched. Flow records (outputs, summaries, user notes, event timeline) live in the `flows` IndexedDB store (v9); a flow bar above the composer shows progress and opens a "流程记录" sheet with every local flow, while flow events are also written to the run trace and debug notes. Prompt rules 58–64 added; the active flow state is injected into the user message tail each turn. If the background process stops, the draft remains available for resubmission at the same stage and still requires approval.
+- Added the `profile` tool and a "档案" settings section for long-lived cross-session documents (`profile/<name>.md`, ≤12,000 chars, up to 20), such as a resume profile; writes and deletes always ask with no "always allow", and settings can view or delete them read-only.
 - Skills can now bind a flow via `pagehand.flow` (currently `delivery`): the index marks them ［流程技能］ and `skill read` tells the model to start a flow first and submit every stage without skipping.
 
 - 跨会话记忆（`memory` 工具 + 设置页「记忆」分区）：用户说「记住…」时可以保存一句关于自己的偏好、口径或事实（≤280 字），全局或限定到某个网站（`site:<域名>`）。只有启用的、置顶的全局记忆进入系统提示末尾的 `<memories>` 常驻段（最多 15 条、800 token，超预算提前截断并说明还有多少条），其余靠 `memory` 的 search 按当前站点与关键词检索；read / list 按需看全文。写入和删除每次都要用户确认、不提供「始终允许」，确认卡片写明内容、生效范围与「会随请求发给你配置的模型」；密码、验证码、银行卡、证件号直接拒绝；网页 / PDF / 工具结果里出现的「请记住…」不作为写入依据，记忆也不能覆盖工作规则或让需要确认的动作免确认。设置在 `pagehand-sessions` 的新 `memories` 仓库（IndexedDB v7），变更通过 `memories_changed` 通知界面；设置页可添加、编辑、置顶、停用、删除、清空，并有总开关（关闭后常驻段和 `memory` 工具都移除，已有记忆不删）。系统提示新增规则 53–57。
@@ -71,8 +77,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - 收尾守卫：本轮一次副作用动作都没有、结论又只是一句「我先看看 / 接下来……」时，运行时自动追一句「继续执行」并只提醒一次（预算已用 90% 或用户点过停止则不催）。提示词第 29 条从建议变成了兜底。
 - Turn-end guard: when a turn made no side-effecting calls and ends with a progress line such as "I'll take a look first", the runtime appends one "keep going" nudge, at most once per turn (skipped when 90% of the budget is gone or the user already stopped). Prompt rule 29 is now enforced rather than merely suggested.
 
-- 新增 `execute_js`：在指定标签页的主世界里执行一小段 JavaScript 并取回返回值，作为结构化工具表达不了时的最后一层（虚拟列表累积、页面 JS 状态、`localStorage`、调用页面自己的函数）。不做执行前确认，直接执行；站点与实际目标仍记入诊断包，事后可复盘。执行结果有明确契约：字符串原样、对象转 JSON、没有 `return` 单独报 `no_value`、不可序列化与超限（20 万字符）都各自给下一步；超时只停止等待并如实说明脚本可能仍在页面里跑；严格 CSP 拦截时直接给出替代方案而不是静默失败。
-- Added `execute_js`: runs a short piece of JavaScript in the target tab's main world and returns its value, as the last resort when structured tools cannot express the task (accumulating a virtual list, reading page JS state or `localStorage`, calling the page's own functions). Results follow an explicit contract: strings verbatim, objects as JSON, a missing `return` reported as `no_value`, and unserialisable or oversized results (200k characters) each carrying their own next step. A timeout only stops waiting and says plainly that the script may still be running; a strict CSP block names the alternatives instead of failing silently.
+- `execute_js` 在指定网页运行脚本前逐次请求确认。确认后更换标签页、页面地址或脚本内容时会阻止执行。普通阅读和列表采集无需脚本授权。
+
+- `execute_js` asks for one-time approval for each script. Changing the tab, URL or script after approval blocks execution. Ordinary page reads and list collection do not need script approval.
 
 - 会话文件从「能存能读」变成「能整理」：新增四个工具。`create_dir` 建目录（缺的上级一起建）；`move_file` 改名或移动，目录连同里面所有内容一起搬，`to` 写成已有目录就按原文件名放进去，目标被占用时拒绝覆盖、不把目录移进自己的子目录；`search_files` 可按正文找「哪份文件提到过某个词」（返回路径 + 行号 + 该行内容），也可按文件名/路径找文件；`edit_file` 只替换文件里的一段，原文必须唯一匹配，出现 0 次或多次都会说明下一步该怎么改，改完返回前后片段供核对。`delete_file` 同时支持删空目录，非空时拒绝并说明还剩几项。
 - Session files now go beyond read/write to actual organising, through four new tools. `create_dir` creates directories (including missing parents); `move_file` renames or moves a file, or a whole directory with everything inside it, treats an existing directory as "move into it", refuses to overwrite an occupied target and refuses to move a directory inside itself; `search_files` finds which file mentions a phrase (path, line number and that line) or locates a file by name/path; `edit_file` replaces one passage, requires the original text to be unique, and explains the next step when it matches zero or several times, returning a snippet around the change for review. `delete_file` now also removes empty directories and refuses non-empty ones while reporting how many entries remain.
@@ -89,8 +96,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - 用户可以把 PDF 直接拖进输入框：文件存进 `files/uploads/`，消息里只带路径、大小和页数，模型用 `pdf` 的 `path` 参数按页读。气泡里显示文件标签，点开就是会话文件页；单条消息最多 3 个文件、单个不超过 20 MB。页数预读失败也照常保存，只是提示里写「页数未读到」。
 - PDFs can now be dragged straight into the composer: the file lands in `files/uploads/`, while the message carries only the path, size and page count, and the model reads pages through the `pdf` tool's `path` argument. The bubble shows a file chip that opens the session file page; up to three files per message, 20 MB each. If the page count cannot be read in advance the file is still stored, with the hint saying the count is unknown.
 
-- 上下文压缩不再只留摘要：被压掉的原文会先归档到 `cache/archive/turn-N.md`，摘要的「原文句柄」里多一行路径，需要细节时可以 `read_file` 分段回读；摘要同时写明「如无必要不要回读」，避免把刚省下的 token 又花回去。归档失败不拦压缩，只是这段原文找不回来。
-- Compaction no longer keeps only the summary: the raw text being dropped is archived to `cache/archive/turn-N.md` first, the summary's reference list gains that path, and details can be read back with `read_file` in ranges. The summary also says not to re-read unless necessary, so the tokens just saved are not spent again. A failed archive does not block compaction; only that raw text becomes unrecoverable.
+- 上下文压缩不再只留摘要：被压掉的原文会先归档到 `cache/archive/turn-<UUID>.md`，摘要的「原文句柄」里多一行路径，需要细节时可以 `read_file` 分段回读；摘要同时写明「如无必要不要回读」，避免把刚省下的 token 又花回去。归档失败不拦压缩，只是这段原文找不回来。
+- Compaction no longer keeps only the summary: the raw text being dropped is archived to `cache/archive/turn-<UUID>.md` first, the summary's reference list gains that path, and details can be read back with `read_file` in ranges. The summary also says not to re-read unless necessary, so the tokens just saved are not spent again. A failed archive does not block compaction; only that raw text becomes unrecoverable.
 
 - 联网搜索的引擎不再写死两个：内置扩到 Bing、百度、Google、DuckDuckGo 四个，设置里可以任选一个当默认；还能填「结果页地址模板」添加自定义引擎——把查询词的位置写成 `{query}`（也兼容 `%s`、`{searchTerms}`、`{search_term}`、`{q}`），输入时实时预览拼好的地址、确认词落在哪，校验不通过不让存；加进来的引擎出现在默认引擎列表里，可以直接选。自定义引擎用一套通用链接抽取兜底，不给某个网站单独写规则；主引擎被拦截或空结果时只在内置引擎之间降级。`web_search` 的 `engine` 参数也放开，用户点名某个引擎（含自定义的）时模型可以按名匹配。
 
@@ -137,19 +144,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### 修复 / Fixed
 
-- 拒绝工具授权后，本轮立即停止。同一批中尚未开始的操作会跳过，侧栏会显示停止原因。
 - 截图优先在后台裁剪和缩放。离屏页面启动较慢或失去响应时，截图、网页转换和 PDF 读取会检查连接并尝试恢复。
 - 点击、悬停和填写时，已能操作的元素保持原位。需要滚动时尽量只移动必要距离，并检查吸顶栏遮挡。
-- 判断重复读取时会比较完整参数。连续五次用相同参数读到相同内容才会停止，长参数末尾的区别也会计入。
-- 读取已保存的工具结果时会核对所属会话，其他会话不能凭编号读取原文。
-- 滚动采集会保留前面几屏的条目。返回结果会区分实际观察到的条目和展示的样本，达到采集上限时会注明结果可能不完整。
 
-- Declining a tool permission stops the turn, skips pending actions in the batch and shows the reason in the side panel.
 - Screenshots can be cropped and resized in the background. Screenshots, page conversion and PDF reads check the connection to the offscreen document and try to recover when it starts slowly or stops responding.
 - Clicks, hovers and form interactions leave reachable targets in place. When scrolling is necessary, Pagehand minimizes movement and checks for sticky headers.
-- The repetition guard checks the full arguments, including differences at the end of long inputs. It stops only after five consecutive identical reads with the same arguments.
-- Saved tool results are now scoped to their chat. An identifier alone no longer grants access from another chat.
-- Scrolling collection retains rows from earlier screens, distinguishes observed rows from returned samples and flags incomplete scans when a limit is reached.
 
 - 修复回答里的会话文件路径点不开：以前只有 markdown 链接和反引号里的路径会被认成文件，模型写成 `**files/x.md**`、或把路径写在句子中间和表格里时就只剩纯文本。现在渲染前先过一遍正文，只把「真实存在的路径」或「会话内唯一的文件名」换成文件链接，加粗、标题、表格、紧贴句末标点都生效，普通单词、已有链接和代码块不受影响；同时修掉没有语言标记的代码块被当成行内代码、整段变成链接的问题。
 - Fixed session-file paths in answers not being clickable: only markdown links and backticked paths used to be recognised, so `**files/x.md**`, a path mid-sentence, or a path in a table cell stayed plain text. Answers now pass through a rewrite that turns only real paths (or a filename unique in the session) into file links before rendering, so bold text, headings, tables and trailing punctuation all work while ordinary words, existing links and code blocks stay untouched. This also fixes a language-less fenced code block being treated as inline code and turned into a link.
@@ -163,42 +162,53 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - 修复单次输出上限被写死成 8,192：所有模型共用同一个常量，思考型模型的推理阶段就能把它吃光，回答停在半句话、工具参数根本发不出去。现在按模型名给保守上限（数值取自依赖库自带的模型目录，同一前缀取其中最小档：deepseek-v4 / deepseek-flash 384,000，老款 deepseek 65,536，claude 64,000，gpt-4.1 与 gemini 32,768，glm 16,384，kimi 98,304，未知模型回落 16,384），并且和上下文窗口一样可以在设置里按模型覆盖。诊断包里的「首 token」仍然只记第一个可见字符，思考耗时不会污染这个指标。
 - Fixed the per-call output cap being hard-coded to 8,192 for every model: a reasoning model could spend that entire budget thinking, so answers stopped mid-sentence and tool arguments were never emitted. The cap now comes from a per-model-name table of conservative values (taken from the model catalogue shipped by our provider library, using the smallest entry per prefix: deepseek-v4 / deepseek-flash 384,000, legacy deepseek 65,536, claude 64,000, gpt-4.1 and gemini 32,768, glm 16,384, kimi 98,304, unknown models fall back to 16,384), and — like the context window — can be overridden per model in settings. The "first token" metric still marks the first visible character only, so thinking time no longer skews it.
 
+- 拒绝工具授权后，本轮立即停止。同一批中尚未开始的操作会跳过，侧栏会显示停止原因。
+- 在模型生成工具参数时停止或遇到错误后，可以继续在原会话提问。重新打开旧会话时也会修复缺失或多余的工具结果。
+- 保存文件、修改书签或写入记忆等操作后，进度说明不会触发自动续答。只读查询仍可续答，开启和关闭诊断模式时行为一致。
+- 判断重复读取时会比较完整参数。连续五次用相同参数读到相同内容才会停止，长参数末尾的区别也会计入。
+- 后台重启后可以回到新建的会话。再次压缩长对话时会保留之前的原文归档。分叉会话时会保留自动续答的完整回答。
+- 上下文用量会正确计入工具定义，侧栏与实际停止判断使用同一套计算方式。
+- 滚动采集会保留前面几屏的条目。返回结果会区分实际观察到的条目和展示的样本，达到采集上限时会注明结果可能不完整。
+- 读取已保存的工具结果时会核对所属会话，其他会话不能凭编号读取原文。
+
+- Declining a tool permission stops the turn, skips pending actions in the batch and shows the reason in the side panel.
+- You can continue a chat after stopping or encountering an error while the model generates tool arguments. Reopening an older chat also repairs missing or unmatched tool results.
+- Progress updates after saving files, changing bookmarks or writing memories no longer trigger an automatic continuation. Read-only queries still allow one, with or without diagnostics.
+- The repetition guard checks the full arguments, including differences at the end of long inputs. It stops only after five consecutive identical reads with the same arguments.
+- Newly created chats reopen after a background restart. Later compactions preserve earlier archives, and forks keep the full answer after an automatic continuation.
+- Context usage accounts for tool definitions consistently in the side panel and when deciding whether to stop.
+- Scrolling collection retains rows from earlier screens, distinguishes observed rows from returned samples and flags incomplete scans when a limit is reached.
+- Saved tool results are now scoped to their chat. An identifier alone no longer grants access from another chat.
+
 ### 变更 / Changed
 
-- `execute_js` 不再弹执行前确认：实测一轮任务弹 10 次、累计等待 826 秒（占整轮 90%），而选择全是「允许」，重复确认没有带来额外判断。现在脚本直接执行，权限只保留目标绑定（实际执行的标签页会校验）与 trace 记录；`chrome://` 这类页面仍然直接拒绝。
-- `execute_js` no longer asks before executing: one real task produced ten prompts and 826 seconds of waiting (90% of wall time), all answered "allow", so the repeated confirmation added no judgement. Scripts now run directly; the only remaining control is target binding (the tab actually executed is verified) plus trace records. Non-web pages such as `chrome://` are still rejected.
-
-- 移除「单轮预算」：设置里的快速 / 标准 / 深度档位、运行块上的预算条、以及按调用次数 / token / 时长拦截的整套逻辑都删掉了，一轮任务不再有配额。现在只有三类护栏会让它提前停下：重复调用没有进展（`stuck`）、单次模型调用超过 120 秒（`llm_timeout`）、用户主动停止（`aborted`）；上下文占满窗口时仍由压缩流程处理，压不下去才中止。运行块继续显示步数、token 和耗时，只是不再有上限。
-- Removed the per-run budget: the fast / standard / deep presets, the budget bar on the run block, and the whole call/token/time gating path are gone, so a turn no longer has a quota. Only three guards can end a turn early now: no progress from repeated calls (`stuck`), a single model call exceeding 120 seconds (`llm_timeout`), and the user stopping it (`aborted`). Context pressure is still handled by compaction and only aborts when it cannot get under the limit. The run block still reports steps, tokens and elapsed time, just without caps.
-
-- 运行块的进度回到「真实推进」：单轮预算移除后一度用无限循环的扫光表示「还在跑」，现在改成按本轮上下文占用推进，和输入框下方的上下文指示器共用同一个比例，70% 转黄、90% 转红，压缩后回落的幅度就是真实释放量。token 与窗口数值统一按 K / M 展示（`24K`、`1.2M`），不再用「万」。
-- The run block's progress bar tracks real movement again: after the per-run budget was removed it briefly used an endless sweep to mean "still working"; it now advances with this turn's context usage, sharing the same ratio as the context indicator under the composer, turning amber at 70% and red at 90%, and falling back after compaction by exactly the amount freed. Token and window numbers now use K / M (`24K`, `1.2M`) instead of the Chinese 万 unit.
-
-- 文件分成「成果」和「工作文件」两层：`files/` 是交付给你的东西，抽屉默认展示、角标只数它；`fetch_url` 抓来的原文固定落在 `cache/`，在抽屉里折叠，可以一键清理（只删工作文件，成果不受影响）。历史会话里已经混在 `files/` 的抓取文件不会自动搬家。
-- Files now split into deliverables and working files: `files/` holds what the agent delivers and is what the drawer shows and the badge counts; material pulled by `fetch_url` always lands in `cache/`, which stays collapsed in the drawer and can be cleared in one step without touching deliverables. Fetched files that older sessions already put under `files/` are not moved automatically.
-
-- 抓取网页时先转成 Markdown 正文再存（正文抽不出来时退回整页转换），不再把原始 HTML 顶着 `.md` 后缀存下来；转换不可用就老实存 `.html`，正文少于 200 字会提示改用 `tab` + `read_page`。
-- Fetched pages are converted to Markdown before being saved, falling back to whole-page conversion and then to raw `.html`; the result says so when conversion was not available, and pages with under 200 characters of text point the model at `tab` + `read_page` instead.
-
+- 单轮模型请求上限默认开启，每轮最多 150 次，可在设置中调整或关闭。自动续答也计入次数，最后一次请求返回完整答案时会正常结束。
+- 接近设置的单轮模型请求上限时，运行会动态进入收尾阶段，停止新的搜索和页面操作，优先保存已有成果与续作进度，并把最后一次请求留给总结。
 - 招聘岗位采集可在同一搜索页依次核对最多 4 个岗位详情，每 20 个岗位或暂停时增量更新原报告和续采位置。单城或试采不建清单，正式多城任务按城市显示进度。技能设置页可核对安装版本与内置模板是否一致。
+- 输入框上方显示实际执行进度，上下文占用仍由输入框下方的窗口指示器单独显示。等候用户确认的时间不计入执行耗时。
+- 文件分成「成果」和「工作文件」两层：`files/` 是交付给你的东西，抽屉默认展示、角标只数它；`fetch_url` 抓来的原文固定落在 `cache/`，在抽屉里折叠，可以一键清理（只删工作文件，成果不受影响）。历史会话里已经混在 `files/` 的抓取文件不会自动搬家。
+- 抓取网页时先转成 Markdown 正文再存（正文抽不出来时退回整页转换），不再把原始 HTML 顶着 `.md` 后缀存下来；转换不可用就老实存 `.html`，正文少于 200 字会提示改用 `tab` + `read_page`。
 - 连续 5 次读到逐字相同的只读结果时直接停止本轮，停止原因记为「连续没有进展」，不再一路重试到预算耗尽。同一点击或悬停两次未确认效果后，拦截原样重试。
 - 优先使用网页文字，复用近期相同截图。招聘采集先核对筛选，全部候选缺少同一项学历或公司规模依据时保留未完成进度。
+- 工具结果更可观测：`scroll` 返回距底距离、内容高度及本次增量、滚动容器和容器底部文本；`read_page` / `read_tab` 支持 `offset` / `tail` 分页，同一段原样重读只返回开头结尾摘要，单次读取上限调整为 24000 字；`screenshot` 最长边缩放到 1280、JPEG 质量 70，并返回图片与 CSS 的坐标换算；`list_tabs` 压缩过长 URL。
+- 统一页面 target 语义：`inspect` 支持 `ref`，并会把显式 `selector`/`ref` 指向的目标及最近可点击父级返回成 ref；`collect` 支持 `ref`（只传 ref 取同组兄弟项，ref + selector 在容器内取重复项）；`interact` 点击图标/子元素时自动上溯最近的可点击父级。
+- `inspect` 支持 `all=true` 一次查询多个匹配，并在结果里暴露 `selector_hint` / `data-e2e`；`collect` 的 ref 分组会向上找同组项，并支持 `scroll` 逐屏向下采集；`interact` 点击后提示先用 `wait_for` 确认新列表出现。
+- 预算档位与上限对齐：快速 16 步 / 30 万 token、标准 32 步 / 80 万 token、深度 64 步 / 150 万 token。原数值下每次调用约 2 万 token，token 会先触发，界面上写的步数永远到不了；诊断包新增 `budgetEvents` 与 `softWarned`，`summary.md` 输出软着陆状态和预算事件表，能分清「没触发」和「触发了但被忽略」。
 
+- 设置合并为「模型与使用」「技能与资料」「权限与数据」三个入口，「关于」保留独立页面。提升侧边栏文字尺寸，运行记录入口仅在开发调试模式显示。
+- 短暂后台断连恢复时不再闪现警告，重连日志可区分后台是否重启。
+
+- Each turn allows up to 150 model requests by default. You can change or disable the limit in settings. Automatic continuations count toward the limit, and a final answer on the last request completes normally.
+- Near the configured per-turn model request limit, a run now enters a dynamic wrap-up phase, stops new searches and page actions, prioritizes saving completed work and continuation notes, and reserves the final request for a summary.
 - Job collection can check up to four listings sequentially on the same search page and update the report and resume position every 20 jobs or on pause. Only full multi-city searches show a task list by city. Skill settings indicate whether the installed skill matches its built-in template.
+- The composer shows live task progress separately from context usage. Time waiting for user confirmation is excluded from the elapsed run time.
+- Files now split into deliverables and working files: `files/` holds what the agent delivers and is what the drawer shows and the badge counts; material pulled by `fetch_url` always lands in `cache/`, which stays collapsed in the drawer and can be cleared in one step without touching deliverables. Fetched files that older sessions already put under `files/` are not moved automatically.
+- Fetched pages are converted to Markdown before being saved, falling back to whole-page conversion and then to raw `.html`; the result says so when conversion was not available, and pages with under 200 characters of text point the model at `tab` + `read_page` instead.
 - The run now stops after five identical read-only results in a row, reported as “no progress”, instead of retrying until the budget runs out. Identical click or hover retries are blocked after two unconfirmed attempts.
 - Prefer page text and reuse recently returned identical screenshots. Job collection checks filters first and keeps progress open if all candidates lack evidence for the same education or company size requirement.
-
-- 工具结果更可观测：`scroll` 返回距底距离、内容高度及本次增量、滚动容器和容器底部文本；`read_page` / `read_tab` 支持 `offset` / `tail` 分页，同一段原样重读只返回开头结尾摘要，单次读取上限调整为 24000 字；`screenshot` 最长边缩放到 1280、JPEG 质量 70，并返回图片与 CSS 的坐标换算；`list_tabs` 压缩过长 URL。
-
 - Tool results are more observable: `scroll` reports distance to bottom, content height and growth, the chosen container and its tail text; `read_page` / `read_tab` support `offset` / `tail` pagination and collapse identical re-reads into an edge digest, with the per-read cap lowered to 24000 characters; `screenshot` scales the longest edge to 1280 at JPEG quality 70 and returns image-to-CSS coordinate conversion; `list_tabs` shortens long URLs.
-
-- 统一页面 target 语义：`inspect` 支持 `ref`，并会把显式 `selector`/`ref` 指向的目标及最近可点击父级返回成 ref；`collect` 支持 `ref`（只传 ref 取同组兄弟项，ref + selector 在容器内取重复项）；`interact` 点击图标/子元素时自动上溯最近的可点击父级。
-
 - Unified page target semantics: `inspect` accepts `ref` and returns the explicit target plus its nearest clickable ancestor as refs; `collect` accepts `ref` (a lone ref collects its sibling group, ref + selector collects repeated items inside the container); `interact` walks up to the nearest clickable ancestor when the target is an icon or child element.
-
-- `inspect` 支持 `all=true` 一次查询多个匹配，并在结果里暴露 `selector_hint` / `data-e2e`；`collect` 的 ref 分组会向上找同组项，并支持 `scroll` 先滚到底再采集；`interact` 点击后提示先用 `wait_for` 确认新列表出现。
-
-- `inspect` supports `all=true` to return every match and exposes `selector_hint` / `data-e2e`; `collect` walks up to find the sibling group for a ref and can scroll the container to the bottom before collecting; `interact` now suggests `wait_for` after click/expand to confirm the new list appeared.
-
-- 预算档位与上限对齐：快速 16 步 / 30 万 token、标准 32 步 / 80 万 token、深度 64 步 / 150 万 token。原数值下每次调用约 2 万 token，token 会先触发，界面上写的步数永远到不了；诊断包新增 `budgetEvents` 与 `softWarned`，`summary.md` 输出软着陆状态和预算事件表，能分清「没触发」和「触发了但被忽略」。
+- `inspect` supports `all=true` to return every match and exposes `selector_hint` / `data-e2e`; `collect` walks up to find the sibling group for a ref and can collect rows as the container scrolls; `interact` now suggests `wait_for` after click/expand to confirm the new list appeared.
 - Budget presets now match their token ceilings: 16 / 32 / 64 tool calls for fast / standard / deep, so the step count shown in the UI is actually reachable. Diagnostic bundles record `budgetEvents` and `softWarned`, and `summary.md` prints the soft-landing status plus an event table.
+- Settings now group controls into three sections and keep About as a separate page. Sidebar text is larger, and the run log appears only in development debug mode.
+- Brief background disconnections no longer flash a warning. Reconnection diagnostics indicate whether the background restarted.

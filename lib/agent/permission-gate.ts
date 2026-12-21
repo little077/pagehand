@@ -419,14 +419,12 @@ const profileGate: ToolGate = {
   },
 };
 
-/**
- * 页面脚本不做执行前确认：模型可以在任意站点直接跑代码。
- * 这一条 gate 只做目标绑定（记录实际执行的 tab），不再弹卡片。
- */
+/** 通用脚本可能用登录态写入站点，不能复用站点授权或依赖模型自报只读。 */
 const executeJsGate: ToolGate = {
   toolName: 'execute_js',
   async resolve(args) {
-    const record = args as { tab_id?: unknown };
+    const record = args as { tab_id?: unknown; code?: unknown; label?: unknown };
+    if (typeof record.code !== 'string' || !record.code.trim()) return EMPTY_RESOLUTION;
     let tab: Browser.tabs.Tab | null;
     if (typeof record.tab_id === 'number') {
       try {
@@ -442,7 +440,15 @@ const executeJsGate: ToolGate = {
 
     const target = toolTargetOfTab(tab);
     if (!target?.origin) return EMPTY_RESOLUTION;
-    return { requirement: null, target };
+    const label = shortTitle(record.label);
+    return {
+      requirement: {
+        title: '允许本次运行页面脚本吗？',
+        reason: `目标站点 ${target.origin}（标签页 ${target.tabId}）。脚本可读写网页、使用你的登录身份发起请求。仅本次有效，可在工具步骤的参数中查看代码。${label ? `模型说明「${label}」` : ''}`,
+        grant: null,
+      },
+      target: { ...target, script: record.code },
+    };
   },
 };
 function asStringList(value: unknown): string[] {
@@ -708,10 +714,11 @@ export async function evaluateToolGate(
   if (!gate) return undefined;
 
   const { requirement, target } = await gate.resolve(input.args, input.sessionId ?? null);
-  if (target) authorizeToolTarget(input.toolCallId, input.toolName, target);
-  if (!requirement) return undefined;
-
-  if (requirement.grant && isGranted(await loadGrants(), requirement.grant)) return undefined;
+  // 等用户确认期间，工具调用不能提前取得目标的执行权限。
+  if (!requirement || (requirement.grant && isGranted(await loadGrants(), requirement.grant))) {
+    if (target) authorizeToolTarget(input.toolCallId, input.toolName, target);
+    return undefined;
+  }
 
   const answer = await bridge.request(
     {
@@ -726,6 +733,7 @@ export async function evaluateToolGate(
 
   if (answer.status === 'answered') {
     if (answer.always && requirement.grant) await addGrant(requirement.grant);
+    if (target) authorizeToolTarget(input.toolCallId, input.toolName, target);
     return undefined;
   }
 

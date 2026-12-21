@@ -64,7 +64,7 @@ function Field({
     <div>
       <div className="mb-1 flex items-baseline justify-between gap-2">
         <Label htmlFor={htmlFor}>{label}</Label>
-        {hint && <span className="text-[9.5px] font-normal text-ink-faint">{hint}</span>}
+        {hint && <span className="text-[12px] font-normal text-ink-faint">{hint}</span>}
       </div>
       {children}
     </div>
@@ -209,8 +209,8 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
     <section className="overflow-hidden rounded-[13px] border border-line bg-surface">
       <div className="flex items-start justify-between gap-3 border-b border-line px-3 py-2.5">
         <div>
-          <h2 className="text-[11.5px] font-semibold text-ink">模型连接</h2>
-          <p className="mt-0.5 text-[9px] leading-relaxed text-ink-soft">
+          <h2 className="text-[13px] font-semibold text-ink">模型连接</h2>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
             Bring your own key。密钥只保存在这台电脑的浏览器里。
           </p>
         </div>
@@ -219,7 +219,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
 
       <form onSubmit={handleSubmit} className="space-y-3 px-3 py-3">
         <div>
-          <span className="mb-1.5 block text-[10px] font-semibold text-ink">服务商</span>
+          <span className="mb-1.5 block text-[13px] font-semibold text-ink">服务商</span>
           <div className="grid grid-cols-2 gap-1.5">
             {PROVIDER_PRESETS.map((preset) => {
               const active = preset.id === presetId;
@@ -234,8 +234,8 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
                     active && 'border-brand/45 bg-brand/[0.07] text-ink',
                   )}
                 >
-                  <span className="block w-full text-[10px] font-semibold">{preset.label}</span>
-                  <span className="mt-0.5 block w-full truncate text-[8.5px] font-normal text-ink-faint">
+                  <span className="block w-full text-[13px] font-semibold">{preset.label}</span>
+                  <span className="mt-0.5 block w-full truncate text-[12px] font-normal text-ink-faint">
                     {preset.id === 'custom' ? '任意兼容端点' : preset.modelId}
                   </span>
                 </Button>
@@ -295,7 +295,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
             </InputGroupAddon>
           </InputGroup>
           {modelsError && (
-            <p className="mt-1.5 rounded-xl border border-danger/25 bg-danger/[0.05] px-3 py-2 text-[10.5px] text-danger">
+            <p className="mt-1.5 rounded-xl border border-danger/25 bg-danger/[0.05] px-3 py-2 text-[13px] text-danger">
               {modelsError}
             </p>
           )}
@@ -323,7 +323,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
         <div>
           <div className="mb-1 flex items-baseline justify-between gap-2">
             <Label>能力</Label>
-            <span className="text-[9.5px] font-normal text-ink-faint">模型属性</span>
+            <span className="text-[12px] font-normal text-ink-faint">模型属性</span>
           </div>
           <div className="grid grid-cols-2 gap-1 rounded-xl bg-app p-1">
             <Button
@@ -332,7 +332,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
               onClick={() => setSupportsImages(false)}
               aria-pressed={!supportsImages}
               className={cn(
-                'h-7 rounded-lg text-[9.5px]',
+                'h-7 rounded-lg text-[12px]',
                 !supportsImages ? 'bg-surface text-ink shadow-sm' : 'text-ink-soft',
               )}
             >
@@ -345,7 +345,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
               onClick={() => setSupportsImages(true)}
               aria-pressed={supportsImages}
               className={cn(
-                'h-7 rounded-lg text-[9.5px]',
+                'h-7 rounded-lg text-[12px]',
                 supportsImages ? 'bg-surface text-ink shadow-sm' : 'text-ink-soft',
               )}
             >
@@ -353,7 +353,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
               支持图片
             </Button>
           </div>
-          <p className="mt-1.5 text-[9px] leading-relaxed text-ink-faint">
+          <p className="mt-1.5 text-[12px] leading-relaxed text-ink-faint">
             不确定就选纯文本；切换模型后请重新确认一次能力。
           </p>
         </div>
@@ -376,7 +376,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
             spellCheck={false}
             autoComplete="off"
           />
-          <p className="mt-1.5 text-[9px] leading-relaxed text-ink-faint">
+          <p className="mt-1.5 text-[12px] leading-relaxed text-ink-faint">
             模型单次请求最多能装多少 token，不是本轮的累计用量；128K 一般指
             131,072。它只决定什么时候压缩上下文，也不会让模型变强。留空按模型名给保守值（deepseek-v4
             / deepseek-flash 按 1,000,000，老款 deepseek 按 64,000），实际不同就填实际值。
@@ -401,7 +401,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
             spellCheck={false}
             autoComplete="off"
           />
-          <p className="mt-1.5 text-[9px] leading-relaxed text-ink-faint">
+          <p className="mt-1.5 text-[12px] leading-relaxed text-ink-faint">
             模型单次回复最多能生成多少
             token，思考过程与正文共用这一份额度。太小会让回答说到一半就断、工具参数写不完；太大只是上限，不代表一定用满。留空按模型名给保守值（deepseek-v4
             / deepseek-flash 按 384,000，老款 deepseek 按
@@ -409,13 +409,13 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
           </p>
         </Field>
 
-        <div className="flex items-start gap-2 rounded-xl bg-app px-3 py-2.5 text-[10px] leading-relaxed text-ink-soft">
+        <div className="flex items-start gap-2 rounded-xl bg-app px-3 py-2.5 text-[13px] leading-relaxed text-ink-soft">
           <ShieldCheck size={14} className="mt-0.5 flex-shrink-0 text-success" />
           <span>Pagehand 不设服务器、不上报遥测。模型请求由扩展后台直接发往你填写的端点。</span>
         </div>
 
         {error && (
-          <p className="rounded-xl border border-danger/25 bg-danger/[0.05] px-3 py-2 text-[10.5px] text-danger">
+          <p className="rounded-xl border border-danger/25 bg-danger/[0.05] px-3 py-2 text-[13px] text-danger">
             {error}
           </p>
         )}

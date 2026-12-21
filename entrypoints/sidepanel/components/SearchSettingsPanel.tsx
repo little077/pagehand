@@ -88,8 +88,8 @@ export function SearchSettingsPanel({ settings, onUpdate }: SearchSettingsPanelP
   return (
     <div className="space-y-2.5">
       <div>
-        <div className="text-[11px] font-medium text-ink">默认搜索引擎</div>
-        <p className="mt-0.5 text-[9px] leading-relaxed text-ink-soft">
+        <div className="text-[13px] font-medium text-ink">默认搜索引擎</div>
+        <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
           搜索词会发给你选择的引擎；主引擎被拦截时自动降级到其它内置引擎。换引擎只影响之后的搜索。
         </p>
       </div>
@@ -108,11 +108,11 @@ export function SearchSettingsPanel({ settings, onUpdate }: SearchSettingsPanelP
                 active && 'border-brand/45 bg-brand/[0.07] text-ink',
               )}
             >
-              <span className="inline-flex items-center gap-1 text-[10px] font-semibold">
+              <span className="inline-flex items-center gap-1 text-[13px] font-semibold">
                 {active && <Check size={10} />}
                 {option.label}
               </span>
-              <span className="mt-0.5 truncate text-[8.5px] font-normal text-ink-faint">
+              <span className="mt-0.5 truncate text-[12px] font-normal text-ink-faint">
                 {option.hint}
               </span>
             </Button>
@@ -128,8 +128,8 @@ export function SearchSettingsPanel({ settings, onUpdate }: SearchSettingsPanelP
               className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface-soft px-2.5 py-1.5"
             >
               <div className="min-w-0">
-                <div className="truncate text-[10.5px] font-medium text-ink">{engine.name}</div>
-                <div className="truncate text-[8.5px] text-ink-faint">{engine.urlTemplate}</div>
+                <div className="truncate text-[13px] font-medium text-ink">{engine.name}</div>
+                <div className="truncate text-[12px] text-ink-faint">{engine.urlTemplate}</div>
               </div>
               <Button
                 type="button"
@@ -146,8 +146,8 @@ export function SearchSettingsPanel({ settings, onUpdate }: SearchSettingsPanelP
       )}
 
       <div className="mt-1 space-y-1.5 rounded-lg border border-line bg-surface p-2.5">
-        <div className="text-[10.5px] font-medium text-ink">添加自定义引擎</div>
-        <p className="text-[9px] leading-relaxed text-ink-soft">
+        <div className="text-[13px] font-medium text-ink">添加自定义引擎</div>
+        <p className="text-[12px] leading-relaxed text-ink-soft">
           把结果页地址里的查询词位置写成 <code className="text-brand-strong">{'{query}'}</code>
           ，例如 <code className="text-brand-strong">https://example.com/search?q={'{query}'}</code>
           。也认 <code className="text-brand-strong">%s</code>、
@@ -168,15 +168,15 @@ export function SearchSettingsPanel({ settings, onUpdate }: SearchSettingsPanelP
           aria-invalid={trimmedTemplate.length > 0 && !(hasPlaceholder && isUrlValid)}
         />
         {previewUrl && (
-          <p className="break-all text-[8.5px] leading-relaxed text-ink-faint">
+          <p className="break-all text-[12px] leading-relaxed text-ink-faint">
             实际访问：<span className="text-ink-soft">{previewUrl}</span>
           </p>
         )}
         {trimmedTemplate.length > 0 && !isUrlValid && (
-          <p className="text-[8.5px] text-danger">地址无效：需要是 http(s) 开头的完整链接。</p>
+          <p className="text-[12px] text-danger">地址无效：需要是 http(s) 开头的完整链接。</p>
         )}
         {trimmedTemplate.length > 0 && isUrlValid && !hasPlaceholder && (
-          <p className="text-[8.5px] text-danger">
+          <p className="text-[12px] text-danger">
             地址里要包含 <code>{'{query}'}</code>，用来说明查询词填在哪里。
           </p>
         )}
@@ -191,16 +191,14 @@ export function SearchSettingsPanel({ settings, onUpdate }: SearchSettingsPanelP
           添加引擎
         </Button>
         {reachedLimit && (
-          <p className="text-[8.5px] text-ink-faint">
-            自定义引擎已达上限 {MAX_CUSTOM_ENGINES} 个。
-          </p>
+          <p className="text-[12px] text-ink-faint">自定义引擎已达上限 {MAX_CUSTOM_ENGINES} 个。</p>
         )}
       </div>
 
       <div className="flex items-center justify-between gap-3 border-t border-line pt-2.5">
         <div className="min-w-0">
-          <div className="text-[10.5px] font-medium text-ink">搜索后关闭标签页</div>
-          <p className="mt-0.5 text-[9px] leading-relaxed text-ink-soft">
+          <div className="text-[13px] font-medium text-ink">搜索后关闭标签页</div>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
             {settings.closeTab
               ? '每次搜索现开现关（同时最多 3 个）'
               : '保留最多 3 个后台标签页复用（可并行搜索）'}

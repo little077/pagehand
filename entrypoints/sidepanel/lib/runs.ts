@@ -1,9 +1,10 @@
+import { toolActivity } from '@/lib/agent/progress';
 import { formatTokenCount, type RunStopInfo, type StopReason } from '@/lib/agent/run-stop';
 import type { ChatItem, ContextDividerItem, InteractionItem } from '@/lib/ipc/protocol';
 
 export type DividerItem = ContextDividerItem;
-export type FlowItem = Exclude<ChatItem, InteractionItem | DividerItem>;
-export type UserItem = Extract<FlowItem, { kind: 'user' }>;
+export type FlowItem = Exclude<ChatItem, InteractionItem | UserItem>;
+export type UserItem = Extract<ChatItem, { kind: 'user' }>;
 export type AssistantItem = Extract<FlowItem, { kind: 'assistant' }>;
 export type ToolItem = Extract<FlowItem, { kind: 'tool' }>;
 
@@ -14,7 +15,6 @@ export interface RunView {
   userId: string | null;
   items: FlowItem[];
   tools: ToolItem[];
-  notes: AssistantItem[];
   answer: AssistantItem | null;
   status: RunStatus;
   currentTool: ToolItem | null;
@@ -27,41 +27,34 @@ export interface RunView {
   tokens: number | null;
 }
 
-export type ConversationBlock =
-  | { kind: 'user'; item: UserItem }
-  | { kind: 'run'; run: RunView }
-  | { kind: 'divider'; item: DividerItem };
+export type ConversationBlock = { kind: 'user'; item: UserItem } | { kind: 'run'; run: RunView };
 
-export const TOOL_LABELS: Record<string, string> = {
-  web_search: '搜索网页',
-  read_page: '读取当前页面',
-  list_tabs: '列出标签页',
-  read_tab: '读取指定标签页',
-  read_selection: '读取选中文本',
-  inspect: '检查页面元素',
-  collect: '采集列表',
-  screenshot: '截图',
-  interact: '操作页面',
-  tab: '管理标签页',
-  pdf: '读取 PDF',
-  read_artifact: '读取外置原文',
-  read_file: '读取会话文件',
-  list_files: '列出会话文件',
-  write_file: '写入会话文件',
-  delete_file: '删除会话文件',
-  fetch_url: '抓取网页文件',
-  execute_js: '执行页面脚本',
-  ask_user: '向你提问',
-  ask_file: '请你上传文件',
-  skill: '技能',
-  memory: '记忆',
-  flow: '流程',
-  profile: '档案',
-  todo: '任务清单',
-};
+export interface ToolGroup {
+  kind: 'tools';
+  id: string;
+  firstStep: number;
+  tools: ToolItem[];
+}
 
-export function toolLabel(name: string): string {
-  return TOOL_LABELS[name] ?? name;
+/** 先按原始顺序分段。工具前的正文始终保留同一个气泡和 id。 */
+export function runParts(items: FlowItem[]): (AssistantItem | ToolGroup | DividerItem)[] {
+  const parts: (AssistantItem | ToolGroup | DividerItem)[] = [];
+  let step = 0;
+  for (const item of items) {
+    if (item.kind === 'context_divider') {
+      parts.push(item);
+      continue;
+    }
+    if (item.kind === 'assistant') {
+      if (item.text.trim() || item.reasoningSummary || item.status === 'error') parts.push(item);
+      continue;
+    }
+    step++;
+    const last = parts.at(-1);
+    if (last?.kind === 'tools') last.tools.push(item);
+    else parts.push({ kind: 'tools', id: item.id, firstStep: step, tools: [item] });
+  }
+  return parts;
 }
 
 export function formatDuration(ms: number): string {
@@ -78,7 +71,12 @@ export function formatElapsed(ms: number): string {
 }
 
 function isVisible(item: FlowItem): boolean {
-  return item.kind !== 'assistant' || item.status !== 'done' || item.text.trim().length > 0;
+  return (
+    item.kind !== 'assistant' ||
+    item.status !== 'done' ||
+    item.text.trim().length > 0 ||
+    !!item.reasoningSummary
+  );
 }
 
 function lastAssistant(items: FlowItem[], from: number): AssistantItem | null {
@@ -99,21 +97,16 @@ function lastToolIndex(items: FlowItem[]): number {
 function buildRun(
   id: string,
   userId: string | null,
-  input: FlowItem[],
+  items: FlowItem[],
   options: { busy: boolean; isLast: boolean; now: number; stop?: RunStopInfo },
 ): RunView {
-  const items = input.filter(isVisible);
   const tools = items.filter((item): item is ToolItem => item.kind === 'tool');
   const toolIndex = lastToolIndex(items);
   const answer = toolIndex >= 0 ? lastAssistant(items, toolIndex + 1) : lastAssistant(items, 0);
-  const notes = items.filter(
-    (item): item is AssistantItem => item.kind === 'assistant' && item.id !== answer?.id,
-  );
 
   const runningTool = tools.findLast((tool) => tool.status === 'running') ?? null;
   const hasToolError = tools.some((tool) => tool.status === 'error');
-  const hasAnswerError =
-    answer?.status === 'error' || notes.some((note) => note.status === 'error');
+  const hasAnswerError = items.some((item) => item.kind === 'assistant' && item.status === 'error');
   const hasAnswer = answer?.status === 'done' && answer.text.trim().length > 0;
 
   let status: RunStatus;
@@ -151,14 +144,13 @@ function buildRun(
         : options.now;
   const toolElapsed = startedAt !== null ? Math.max(0, endedAt - startedAt) : 0;
   // 运行时记的是整轮耗时（含模型思考），比工具时间戳更准，优先用它。
-  const elapsedMs = options.stop ? Math.max(options.stop.elapsedMs, toolElapsed) : toolElapsed;
+  const elapsedMs = options.stop?.elapsedMs ?? toolElapsed;
 
   return {
     id,
     userId,
     items,
     tools,
-    notes,
     answer,
     status,
     currentTool: runningTool,
@@ -176,77 +168,42 @@ export function groupConversation(
   options: { busy: boolean; now?: number },
 ): ConversationBlock[] {
   const now = options.now ?? Date.now();
-  const stops = new Map<string, RunStopInfo>();
-  for (const item of items) {
-    if (item.kind === 'user' && item.run) stops.set(item.id, item.run);
-  }
-  type RawBlock =
-    | { kind: 'user'; item: UserItem }
-    | { kind: 'divider'; item: DividerItem }
-    | { kind: 'run'; id: string; userId: string | null; items: FlowItem[] };
+  const blocks: ConversationBlock[] = [];
+  let user: UserItem | null = null;
+  let flow: FlowItem[] = [];
 
-  const blocks: RawBlock[] = [];
-  let current: { id: string; userId: string | null; items: FlowItem[] } | null = null;
-  let lastUser: UserItem | null = null;
-
-  for (const item of items) {
-    if (item.kind === 'interaction') continue;
-    if (item.kind === 'assistant' && item.status === 'done' && item.text.trim().length === 0) {
-      continue;
-    }
-    if (item.kind === 'context_divider') {
-      current = null;
-      blocks.push({ kind: 'divider', item });
-      continue;
-    }
-    if (item.kind === 'user') {
-      lastUser = item;
-      current = null;
-      blocks.push({ kind: 'user', item });
-      continue;
-    }
-    if (!current) {
-      current = {
-        id: `run-${item.id}`,
-        userId: lastUser?.id ?? null,
-        items: [],
-      };
-      blocks.push({ kind: 'run', ...current });
-    }
-    current.items.push(item as FlowItem);
-  }
-
-  // 用户刚发出任务、模型还没吐出第一条消息时，也要有一个可折叠的「思考中」块。
-  const lastBlock = blocks[blocks.length - 1];
-  if (options.busy && lastBlock?.kind === 'user') {
+  function finish(isLast: boolean) {
+    // 即使还没收到首字，也要保留正在等待或提前停止的状态。
+    const stop = user?.run;
+    const pending = user && isLast && options.busy;
+    const stopped = stop && stop.reason !== 'completed';
+    if (!flow.length && !pending && !stopped) return;
+    const userId = user?.id ?? null;
     blocks.push({
       kind: 'run',
-      id: `run-pending-${lastBlock.item.id}`,
-      userId: lastBlock.item.id,
-      items: [],
-    });
-  }
-
-  const runBlocks = blocks.filter(
-    (block): block is Extract<RawBlock, { kind: 'run' }> => block.kind === 'run',
-  );
-  let runIndex = 0;
-
-  return blocks.map((block) => {
-    if (block.kind === 'user' || block.kind === 'divider') return block;
-    const isLast = runIndex === runBlocks.length - 1;
-    runIndex += 1;
-    const stop = block.userId ? stops.get(block.userId) : undefined;
-    return {
-      kind: 'run' as const,
-      run: buildRun(block.id, block.userId, block.items, {
+      run: buildRun(`run-${userId ?? flow[0]?.id}`, userId, flow, {
         busy: options.busy,
         isLast,
         now,
-        ...(stop ? { stop } : {}),
+        stop,
       }),
-    };
-  });
+    });
+  }
+
+  for (const item of items) {
+    if (item.kind === 'interaction') continue;
+    if (item.kind === 'user') {
+      finish(false);
+      user = item;
+      flow = [];
+      blocks.push({ kind: 'user', item });
+    } else if (isVisible(item)) {
+      // 压缩分隔线只打断连续的工具组，仍在同一轮里累计步数和耗时。
+      flow.push(item);
+    }
+  }
+  finish(true);
+  return blocks;
 }
 
 export function firstFailedStep(run: RunView): number | null {
@@ -259,10 +216,10 @@ export function describeRun(run: RunView, elapsedMs = run.elapsedMs): string {
     if (run.currentTool) {
       const position = run.tools.findIndex((tool) => tool.id === run.currentTool?.id) + 1;
       const index = position > 0 ? position : run.stepCount;
-      return `正在执行工具（${index}/${run.stepCount}）：${toolLabel(run.currentTool.name)}…`;
+      return `第 ${index} 步 · 正在${toolActivity(run.currentTool.name, run.currentTool.args)}`;
     }
     if (run.stepCount > 0) {
-      if (run.answer?.status === 'streaming') {
+      if (run.answer?.status === 'streaming' && run.answer.text.trim()) {
         return `已执行 ${run.stepCount} 个工具 · 正在整理回答…`;
       }
       return `已执行 ${run.stepCount} 个工具 · 等待下一步…`;
@@ -271,7 +228,8 @@ export function describeRun(run: RunView, elapsedMs = run.elapsedMs): string {
   }
   if (run.stopReason === 'permission_denied') return '你已拒绝授权，本轮已停止';
   if (run.stopReason === 'aborted') {
-    return run.stepCount > 0 ? `你已停止 · 已完成 ${run.stepCount} 步` : '你已停止';
+    const finished = run.tools.filter((tool) => tool.status !== 'running').length;
+    return finished > 0 ? `本轮已停止 · 已执行 ${finished} 步` : '本轮已停止';
   }
   if (run.stopReason === 'stuck') {
     return run.stepCount > 0

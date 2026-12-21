@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Circle, ListChecks, Loader2 } from 'lucide-react';
+import { Check, ChevronDown, Circle, ListChecks, Loader2, Pause } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { TaskItem } from '@/lib/ipc/protocol';
@@ -6,11 +6,19 @@ import { cn } from '@/lib/utils';
 
 interface TaskBoardProps {
   tasks: TaskItem[];
+  /** 这一轮是否真的在跑；停下或等用户回答时，进行中的项不再转圈。 */
+  running?: boolean;
 }
 
-function StatusIcon({ status }: { status: TaskItem['status'] }) {
+function StatusIcon({ status, running }: { status: TaskItem['status']; running: boolean }) {
   if (status === 'completed') return <Check size={11} className="text-success" />;
-  if (status === 'in_progress') return <Loader2 size={11} className="animate-spin text-brand" />;
+  if (status === 'in_progress') {
+    return running ? (
+      <Loader2 size={11} className="animate-spin text-brand" />
+    ) : (
+      <Pause size={11} className="text-ink-faint" />
+    );
+  }
   return <Circle size={11} className="text-ink-faint" />;
 }
 
@@ -18,7 +26,7 @@ function StatusIcon({ status }: { status: TaskItem['status'] }) {
  * 会话级任务清单：折叠时只占一行（进度 + 当前项），点开看全部。
  * 它跟着会话走，不在某一条回答里，所以放在输入框上方而不是消息流里。
  */
-export function TaskBoard({ tasks }: TaskBoardProps) {
+export function TaskBoard({ tasks, running = false }: TaskBoardProps) {
   const [open, setOpen] = useState(false);
   if (tasks.length === 0) return null;
 
@@ -44,13 +52,13 @@ export function TaskBoard({ tasks }: TaskBoardProps) {
           />
           <span
             className={cn(
-              'flex-none text-[10px] font-semibold',
+              'flex-none text-[13px] font-semibold',
               allDone ? 'text-success' : 'text-ink-soft',
             )}
           >
             任务 {done}/{total}
           </span>
-          <span className="min-w-0 flex-1 truncate text-left text-[9.5px] font-normal text-ink-faint">
+          <span className="min-w-0 flex-1 truncate text-left text-[12px] font-normal text-ink-faint">
             {current ? current.text : allDone ? '已全部完成' : '待开始'}
           </span>
           <ChevronDown
@@ -63,11 +71,11 @@ export function TaskBoard({ tasks }: TaskBoardProps) {
             {tasks.map((task) => (
               <li key={task.text} className="flex items-start gap-1.5">
                 <span className="mt-[2px] flex-none">
-                  <StatusIcon status={task.status} />
+                  <StatusIcon status={task.status} running={running} />
                 </span>
                 <span
                   className={cn(
-                    'min-w-0 text-[10px] leading-[1.55]',
+                    'min-w-0 text-[13px] leading-[1.55]',
                     task.status === 'completed' ? 'text-ink-faint line-through' : 'text-ink-soft',
                   )}
                 >

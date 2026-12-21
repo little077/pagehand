@@ -15,8 +15,22 @@ export type StopReason =
   | 'error'
   | 'iteration_limit';
 
+const ITERATION_WRAP_UP_RESERVE_RATIO = 0.15;
+const ITERATION_WRAP_UP_MIN_REQUESTS = 2;
+
+/** 返回进入收尾阶段时已用的请求数；最终总结至少保留一次请求。 */
+export function iterationWrapUpStart(maxIterations: number): number | null {
+  if (!Number.isFinite(maxIterations)) return null;
+  const limit = Math.max(1, Math.floor(maxIterations));
+  const reserve = Math.min(
+    limit - 1,
+    Math.max(ITERATION_WRAP_UP_MIN_REQUESTS, Math.ceil(limit * ITERATION_WRAP_UP_RESERVE_RATIO)),
+  );
+  return limit - reserve;
+}
+
 /**
- * 收到一条带工具调用的模型回复后，是否已经该停下。
+ * 继续调用工具或主动催促模型之前，检查本轮请求预算。
  * 只数模型请求（assistant 消息）：一条回复里带多个工具调用仍然只算 1 次。
  * 第 N 次回复如果已经是纯文本最终回答（没有工具调用），正常完成，不触发上限。
  */
@@ -25,8 +39,9 @@ export function shouldStopForIterationLimit(input: {
   calls: number;
   maxIterations: number;
   hasToolCalls: boolean;
+  needsNudge?: boolean;
 }): boolean {
-  if (!input.enabled || !input.hasToolCalls) return false;
+  if (!input.enabled || !(input.hasToolCalls || input.needsNudge)) return false;
   if (!Number.isFinite(input.maxIterations)) return false;
   const limit = Math.max(1, Math.floor(input.maxIterations));
   return input.calls >= limit;

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { runScriptInPage } from '@/lib/page/execute-script';
 
+it('注入前发生导航，页面内拒绝运行原脚本', async () => {
+  const result = await runScriptInPage('return 1', 100, 'https://different.example/test');
+  expect(result.kind).toBe('target_changed');
+});
+
 describe('页面脚本执行体', () => {
   it('字符串原样返回，对象转缩进 JSON', async () => {
     await expect(runScriptInPage('return "标题"', 1000)).resolves.toEqual({

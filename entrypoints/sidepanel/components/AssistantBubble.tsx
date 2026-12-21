@@ -140,7 +140,7 @@ export function AssistantBubble({ item, files, deleted, onFork, sessionId }: Ass
           {item.status === 'streaming' && <span className="ph-caret" />}
         </div>
       )}
-      {item.error && <p className="mt-2 text-[10px] leading-relaxed text-danger">{item.error}</p>}
+      {item.error && <p className="mt-2 text-[13px] leading-relaxed text-danger">{item.error}</p>}
       {!empty && (
         <MessageActions
           align="start"

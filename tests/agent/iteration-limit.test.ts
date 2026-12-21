@@ -52,7 +52,8 @@ describe('单轮迭代上限', () => {
 
     expect(internals.runUsage.calls).toBe(150);
     expect(internals.runStopReason).toBe('iteration_limit');
-    expect(internals.agent?.abort).toHaveBeenCalledTimes(1);
+    // 不能在 pi 为整批调用补齐 toolResult 前中断它。
+    expect(internals.agent?.abort).not.toHaveBeenCalled();
     expect(messages).toContainEqual(
       expect.objectContaining({ type: 'run_progress', calls: 150, limit: 150 }),
     );

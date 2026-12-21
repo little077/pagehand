@@ -164,6 +164,7 @@ async function memoryViews(): Promise<MemoryView[]> {
 }
 
 export default defineBackground(() => {
+  const workerStartedAt = Date.now();
   let port: Browser.runtime.Port | null = null;
 
   const session = new AgentSession((message: BgToUi) => {
@@ -238,7 +239,11 @@ export default defineBackground(() => {
           const detail = error instanceof Error ? error.message : String(error);
           console.error('[pagehand] failed to restore session', detail);
         }
-        port?.postMessage({ type: 'ready', ...session.snapshot() } satisfies BgToUi);
+        port?.postMessage({
+          type: 'ready',
+          workerStartedAt,
+          ...session.snapshot(),
+        } satisfies BgToUi);
         return;
       }
       case 'send': {

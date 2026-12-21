@@ -23,6 +23,7 @@ import {
   type MemoryView,
   PORT_NAME,
   type ProviderConfig,
+  type RunProgress,
   type SkillRef,
   type SkillView,
   type TaskItem,
@@ -97,6 +98,10 @@ export default function App() {
   const [trace, setTrace] = useState<TraceEntry[]>([]);
   const [debugTrace, setDebugTrace] = useState<DebugTrace | null>(null);
   const [busy, setBusy] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  useEffect(() => {
+    if (!busy) setStopping(false);
+  }, [busy]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [traceOpen, setTraceOpen] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
@@ -131,12 +136,7 @@ export default function App() {
   const [grants, setGrants] = useState<GrantKey[]>([]);
   const [uiSettings, setUiSettings] = useState<UiSettings | null>(null);
   const [context, setContext] = useState<ContextSnapshot | null>(null);
-  const [runProgress, setRunProgress] = useState<{
-    userId: string;
-    calls: number;
-    tokens: number;
-    limit?: number | null;
-  } | null>(null);
+  const [runProgress, setRunProgress] = useState<RunProgress | null>(null);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [flow, setFlow] = useState<FlowRun | null>(null);
   const [flows, setFlows] = useState<FlowSummary[]>([]);
@@ -157,6 +157,17 @@ export default function App() {
   const portRef = useRef<Browser.runtime.Port | null>(null);
   const reconnectAttemptRef = useRef(0);
   const reconnectTimerRef = useRef<number | null>(null);
+  const disconnectNoticeTimerRef = useRef<number | null>(null);
+  const workerStartedAtRef = useRef<number | null>(null);
+  const [showDisconnectNotice, setShowDisconnectNotice] = useState(false);
+  useEffect(
+    () => () => {
+      if (disconnectNoticeTimerRef.current !== null) {
+        window.clearTimeout(disconnectNoticeTimerRef.current);
+      }
+    },
+    [],
+  );
   const modelRequestsRef = useRef(new Map<string, PendingModelRequest>());
   const captureRequestsRef = useRef(new Map<string, PendingCaptureRequest>());
   const startupAppliedRef = useRef(false);
@@ -321,11 +332,24 @@ export default function App() {
     (message: BgToUi) => {
       switch (message.type) {
         case 'ready':
+          if (disconnectNoticeTimerRef.current !== null) {
+            window.clearTimeout(disconnectNoticeTimerRef.current);
+            disconnectNoticeTimerRef.current = null;
+          }
+          setShowDisconnectNotice(false);
+          if (workerStartedAtRef.current !== null) {
+            console.info('[pagehand] sidepanel reconnected', {
+              workerRestarted: workerStartedAtRef.current !== message.workerStartedAt,
+              attempts: reconnectAttemptRef.current,
+            });
+          }
+          workerStartedAtRef.current = message.workerStartedAt ?? null;
           setConfig(message.config);
           setItems(message.items);
           setTrace(message.trace);
           setDebugTrace(message.debugTrace);
           setBusy(message.busy);
+          setRunProgress(message.progress ?? null);
           setContext(message.context ?? null);
           setSessionId(message.sessionId);
           setTasks(message.tasks ?? []);
@@ -379,6 +403,15 @@ export default function App() {
             ),
           );
           return;
+        case 'assistant_summary':
+          setItems((previous) =>
+            previous.map((item) =>
+              item.kind === 'assistant' && item.id === message.id
+                ? { ...item, reasoningSummary: message.reasoningSummary }
+                : item,
+            ),
+          );
+          return;
         case 'assistant_end':
           setItems((previous) =>
             previous.map((item) =>
@@ -388,6 +421,7 @@ export default function App() {
                     text: message.text,
                     status: message.error ? 'error' : 'done',
                     error: message.error,
+                    reasoningSummary: message.reasoningSummary,
                   }
                 : item,
             ),
@@ -506,12 +540,7 @@ export default function App() {
           setBusy(message.value);
           return;
         case 'run_progress':
-          setRunProgress({
-            userId: message.userId,
-            calls: message.calls,
-            tokens: message.tokens,
-            limit: message.limit ?? null,
-          });
+          setRunProgress(message);
           return;
         case 'session_switched':
           setRunProgress(null);
@@ -716,8 +745,19 @@ export default function App() {
 
     const onMessage = (raw: unknown) => applyMessage(raw as BgToUi);
     const onDisconnect = () => {
+      console.warn('[pagehand] sidepanel port disconnected', {
+        reason: browser.runtime.lastError?.message ?? 'unknown',
+        reconnectAttempt: reconnectAttemptRef.current,
+      });
       if (portRef.current === port) portRef.current = null;
       setConnection('lost');
+      if (disconnectNoticeTimerRef.current !== null) {
+        window.clearTimeout(disconnectNoticeTimerRef.current);
+      }
+      disconnectNoticeTimerRef.current = window.setTimeout(() => {
+        disconnectNoticeTimerRef.current = null;
+        setShowDisconnectNotice(true);
+      }, 1200);
       setBusy(false);
       failModelRequests('与后台的连接已断开，请重试。');
       failCaptureRequests('与后台的连接已断开，请重试。');
@@ -815,6 +855,8 @@ export default function App() {
   }
 
   function stop() {
+    if (!busy || stopping) return;
+    setStopping(true);
     portRef.current?.postMessage({ type: 'abort' } satisfies UiToBg);
   }
 
@@ -1145,15 +1187,16 @@ export default function App() {
         scrolled={!hasThread && homeScrolled}
         onNewThread={newThread}
         onOpenTrace={() => setTraceOpen(true)}
+        showTrace={debugEnabled}
         onOpenSessions={openSessions}
         onOpenFiles={openFiles}
         onOpenSettings={openSettings}
       />
 
-      {connection === 'lost' && (
+      {connection !== 'ready' && showDisconnectNotice && (
         <div
           className={cn(
-            'flex h-[30px] flex-shrink-0 items-center justify-between gap-2 border-b border-warning/20 bg-warning/[0.09] px-[13px] text-[9.5px] text-warning',
+            'flex h-[30px] flex-shrink-0 items-center justify-between gap-2 border-b border-warning/20 bg-warning/[0.09] px-[13px] text-[12px] text-warning',
             !hasThread && 'absolute inset-x-0 top-[54px] z-20 bg-app/90 backdrop-blur',
           )}
         >
@@ -1232,10 +1275,11 @@ export default function App() {
           />
         ) : null}
         {flow && <FlowBar flow={flow} onOpen={openFlowSheet} />}
-        <TaskBoard tasks={tasks} />
+        <TaskBoard tasks={tasks} running={busy && pendingInteractions.length === 0} />
         <Composer
           ref={composerApi}
           busy={busy && pendingInteractions.length === 0}
+          stopping={stopping}
           configured={Boolean(config)}
           supportsImages={config?.supportsImages === true}
           skills={skills}
@@ -1248,14 +1292,16 @@ export default function App() {
         />
       </div>
 
-      <TraceSheet
-        open={traceOpen}
-        entries={trace}
-        debugTrace={debugTrace}
-        items={items}
-        debugEnabled={debugEnabled}
-        onClose={() => setTraceOpen(false)}
-      />
+      {debugEnabled && (
+        <TraceSheet
+          open={traceOpen}
+          entries={trace}
+          debugTrace={debugTrace}
+          items={items}
+          debugEnabled={debugEnabled}
+          onClose={() => setTraceOpen(false)}
+        />
+      )}
       <FlowSheet
         open={flowSheetOpen}
         currentFlow={flow}

@@ -77,7 +77,7 @@ export function SkillEditor({ form, editing, error, onChange, onCancel, onSave }
           maxLength={64}
           onChange={(event) => onChange({ ...form, name: event.target.value })}
         />
-        <p className="text-[9.5px] leading-relaxed text-ink-faint">
+        <p className="text-[12px] leading-relaxed text-ink-faint">
           小写字母、数字和连字符，也是存放的目录名；中文名写到下面。
         </p>
       </div>
@@ -103,7 +103,7 @@ export function SkillEditor({ form, editing, error, onChange, onCancel, onSave }
           aria-invalid={form.description.trim() === ''}
           onChange={(event) => onChange({ ...form, description: event.target.value })}
         />
-        <p className="text-[9.5px] leading-relaxed text-ink-faint">
+        <p className="text-[12px] leading-relaxed text-ink-faint">
           这是模型判断「该不该用这条技能」的唯一依据：既写做什么，也写什么时候用。
         </p>
       </div>
@@ -118,12 +118,12 @@ export function SkillEditor({ form, editing, error, onChange, onCancel, onSave }
           aria-invalid={form.body.trim() === ''}
           onChange={(event) => onChange({ ...form, body: event.target.value })}
         />
-        <p className="text-[9.5px] leading-relaxed text-ink-faint">
+        <p className="text-[12px] leading-relaxed text-ink-faint">
           写步骤、坑和怎么算做完；不要写具体网址、账号或订单号。
         </p>
       </div>
 
-      {error && <p className="text-[10px] leading-relaxed text-danger">{error}</p>}
+      {error && <p className="text-[13px] leading-relaxed text-danger">{error}</p>}
 
       <div className="flex items-center justify-end gap-2 pt-1">
         <Button variant="ghost" size="sm" onClick={onCancel}>
@@ -165,9 +165,9 @@ function Panel({
     <section className="overflow-hidden rounded-[13px] border border-line bg-surface">
       <div className="flex items-start justify-between gap-3 border-b border-line px-3 py-2.5">
         <div>
-          <h2 className="text-[11.5px] font-semibold text-ink">{title}</h2>
+          <h2 className="text-[13px] font-semibold text-ink">{title}</h2>
           {description && (
-            <p className="mt-0.5 text-[9px] leading-relaxed text-ink-soft">{description}</p>
+            <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">{description}</p>
           )}
         </div>
         {icon && <span className="mt-0.5 flex-shrink-0 text-ink-faint">{icon}</span>}
@@ -238,7 +238,7 @@ export function SkillSettingsPanel({
         icon={<Sparkles size={15} />}
       >
         {detailLoading && editTarget ? (
-          <p className="px-1 py-6 text-center text-[10px] leading-relaxed text-ink-faint">
+          <p className="px-1 py-6 text-center text-[13px] leading-relaxed text-ink-faint">
             正在读取技能正文…
           </p>
         ) : (
@@ -282,33 +282,33 @@ export function SkillSettingsPanel({
                 <div className="flex items-start gap-2">
                   <Sparkles size={13} className="mt-0.5 flex-shrink-0 text-brand" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-semibold text-ink">
+                    <p className="text-[13px] font-semibold text-ink">
                       内置模板 · {template.title}
                       {template.flow && (
-                        <span className="ml-1.5 rounded-full border border-brand/25 bg-surface px-1.5 py-px text-[8px] font-normal text-brand-strong">
+                        <span className="ml-1.5 rounded-full border border-brand/25 bg-surface px-1.5 py-px text-[12px] font-normal text-brand-strong">
                           绑定流程
                         </span>
                       )}
                       {isInstalled && (
-                        <span className="ml-1 text-[8px] font-normal text-ink-faint">
+                        <span className="ml-1 text-[12px] font-normal text-ink-faint">
                           {current ? '已是最新版' : current === false ? '与内置版不同' : '已安装'}
                         </span>
                       )}
                     </p>
-                    <p className="mt-0.5 text-[9.5px] leading-relaxed text-ink-soft">
+                    <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
                       {template.hint}
                     </p>
                     {current === false && (
-                      <p className="mt-1 text-[10px] text-ink-soft">
+                      <p className="mt-1 text-[13px] text-ink-soft">
                         已安装旧版或自定义版本。覆盖更新会替换本地修改。
                       </p>
                     )}
-                    {problem && <p className="mt-1 text-[9.5px] text-danger">{problem}</p>}
+                    {problem && <p className="mt-1 text-[12px] text-danger">{problem}</p>}
                   </div>
                   <Button
                     type="button"
                     size="sm"
-                    className="h-7 flex-none px-2 text-[10px]"
+                    className="h-7 flex-none px-2 text-[13px]"
                     disabled={loading || Boolean(problem) || current === true}
                     aria-label={`${isInstalled ? '覆盖更新' : '安装'}内置技能模板 ${template.title}`}
                     onClick={() => {
@@ -335,7 +335,7 @@ export function SkillSettingsPanel({
       <div className="flex items-center gap-2 pb-2">
         <Button
           size="sm"
-          className="h-8 rounded-lg px-2.5 text-[10.5px]"
+          className="h-8 rounded-lg px-2.5 text-[13px]"
           onClick={() => {
             setForm(EMPTY_FORM);
             setEditing(null);
@@ -345,20 +345,20 @@ export function SkillSettingsPanel({
           <Plus size={12} />
           新建技能
         </Button>
-        <Button variant="ghost" size="sm" className="h-8 px-2 text-[10.5px]" onClick={onRefresh}>
+        <Button variant="ghost" size="sm" className="h-8 px-2 text-[13px]" onClick={onRefresh}>
           刷新
         </Button>
-        <span className="ml-auto text-[9.5px] text-ink-faint">{skills.length} 个</span>
+        <span className="ml-auto text-[12px] text-ink-faint">{skills.length} 个</span>
       </div>
 
-      {error && <p className="pb-2 text-[10px] leading-relaxed text-danger">{error}</p>}
+      {error && <p className="pb-2 text-[13px] leading-relaxed text-danger">{error}</p>}
 
       {loading ? (
-        <p className="rounded-xl bg-app px-3 py-8 text-center text-[10px] leading-relaxed text-ink-faint">
+        <p className="rounded-xl bg-app px-3 py-8 text-center text-[13px] leading-relaxed text-ink-faint">
           正在读取本机技能…
         </p>
       ) : skills.length === 0 ? (
-        <p className="rounded-xl bg-app px-3 py-8 text-center text-[10px] leading-relaxed text-ink-faint">
+        <p className="rounded-xl bg-app px-3 py-8 text-center text-[13px] leading-relaxed text-ink-faint">
           还没有技能。可以让 Agent 做完一件事后说「把这个流程存成技能」，也可以在这里手写一份。
         </p>
       ) : (
@@ -378,21 +378,21 @@ export function SkillSettingsPanel({
                   strokeWidth={1.7}
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[11.5px] font-semibold text-ink" title={skill.name}>
+                  <p className="truncate text-[13px] font-semibold text-ink" title={skill.name}>
                     {skill.title}
                     {skill.flow && (
-                      <span className="ml-1.5 rounded-full border border-brand/25 bg-brand/[0.06] px-1.5 py-px text-[8px] font-normal text-brand-strong">
+                      <span className="ml-1.5 rounded-full border border-brand/25 bg-brand/[0.06] px-1.5 py-px text-[12px] font-normal text-brand-strong">
                         流程技能
                       </span>
                     )}
                     {!skill.enabled && (
-                      <span className="ml-1 text-[9px] text-ink-faint">已停用</span>
+                      <span className="ml-1 text-[12px] text-ink-faint">已停用</span>
                     )}
                   </p>
-                  <p className="mt-0.5 line-clamp-2 text-[10px] leading-relaxed text-ink-soft">
+                  <p className="mt-0.5 line-clamp-2 text-[13px] leading-relaxed text-ink-soft">
                     {skill.description}
                   </p>
-                  <p className="mt-1 text-[9px] text-ink-faint">
+                  <p className="mt-1 text-[12px] text-ink-faint">
                     {ORIGIN_LABEL[skill.origin]} · {formatRelativeTime(skill.updatedAt, now)}
                   </p>
                 </div>
@@ -407,7 +407,7 @@ export function SkillSettingsPanel({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-7 px-2 text-[10px]"
+                  className="h-7 px-2 text-[13px]"
                   aria-label={`编辑技能 ${skill.title}`}
                   onClick={() => {
                     setEditTarget(skill.name);
@@ -420,7 +420,7 @@ export function SkillSettingsPanel({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-7 px-2 text-[10px] hover:bg-danger/10 hover:text-danger"
+                  className="h-7 px-2 text-[13px] hover:bg-danger/10 hover:text-danger"
                   aria-label={`删除技能 ${skill.title}`}
                   onClick={() => setConfirmName(confirmName === skill.name ? null : skill.name)}
                 >
@@ -431,12 +431,12 @@ export function SkillSettingsPanel({
 
               {confirmName === skill.name && (
                 <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.05] px-2.5 py-1.5">
-                  <span className="text-[10px] text-danger">删除后不再出现在以后的会话里</span>
+                  <span className="text-[13px] text-danger">删除后不再出现在以后的会话里</span>
                   <div className="flex items-center gap-1.5">
                     <Button
                       variant="destructive"
                       size="sm"
-                      className="h-7 rounded-md px-2 text-[10px]"
+                      className="h-7 rounded-md px-2 text-[13px]"
                       onClick={() => {
                         setConfirmName(null);
                         onDelete(skill.name);
@@ -447,7 +447,7 @@ export function SkillSettingsPanel({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-7 px-2 text-[10px]"
+                      className="h-7 px-2 text-[13px]"
                       onClick={() => setConfirmName(null)}
                     >
                       取消
@@ -460,7 +460,7 @@ export function SkillSettingsPanel({
         </ul>
       )}
 
-      <p className="mt-3 border-t border-line pt-2 text-[9px] leading-relaxed text-ink-faint">
+      <p className="mt-3 border-t border-line pt-2 text-[12px] leading-relaxed text-ink-faint">
         技能存在这台电脑的浏览器里，和会话文件分开保存；最多 50
         个。停用只是让它不自动命中，在输入框里用 / 仍然可以手动引用。
       </p>

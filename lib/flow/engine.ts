@@ -282,10 +282,10 @@ export function reviseFlowStage(
   return { run: next, event };
 }
 
-/** 确认卡片没有给出决定（用户没回应就发了新消息，或点了停止）：阶段回到 active，停在原地。 */
+/** 确认卡片未得到决定，阶段回到 active，保留产出供重新提交。 */
 export function settleFlowGateWithoutDecision(
   run: FlowRun,
-  input: { outcome: 'dismissed' | 'cancelled'; now?: number },
+  input: { outcome: 'dismissed' | 'cancelled' | 'interrupted'; now?: number },
 ): FlowMutation {
   if (run.status !== 'active') {
     throw new FlowError('流程已经结束，没有待确认的阶段。', 'finished');
@@ -299,8 +299,11 @@ export function settleFlowGateWithoutDecision(
   const target = next.stages[next.currentStage] as FlowStageState;
   target.status = 'active';
   next.updatedAt = now;
-  const reason =
-    input.outcome === 'dismissed' ? '用户没有回应就直接发了新消息' : '用户停止了这一轮';
+  const reason = {
+    dismissed: '用户没有回应就直接发了新消息',
+    cancelled: '用户停止了这一轮',
+    interrupted: '后台中断，原确认卡片已失效',
+  }[input.outcome];
   const event = pushEvent(
     next,
     {

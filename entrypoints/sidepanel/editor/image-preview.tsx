@@ -75,7 +75,7 @@ function PreviewCard({ state, rect }: { state: PreviewState; rect: DOMRect }) {
       <div key={`in-${state.current.id}`} className="ph-image-preview-layer ph-image-preview-in">
         <img src={state.current.src} alt="" draggable={false} />
       </div>
-      <span className="pointer-events-none absolute bottom-1.5 right-2 rounded-md bg-black/45 px-1.5 py-0.5 font-mono text-[8.5px] text-white/80">
+      <span className="pointer-events-none absolute bottom-1.5 right-2 rounded-md bg-black/45 px-1.5 py-0.5 font-mono text-[12px] text-white/80">
         {state.current.status === 'preparing'
           ? '处理中…'
           : state.current.status === 'error'

@@ -55,7 +55,7 @@ function Flag({ label, value, bad }: { label: string; value: string | number; ba
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9px] tabular-nums',
+        'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[12px] tabular-nums',
         bad ? 'border-warning/35 bg-warning/[0.08] text-ink' : 'border-line bg-app text-ink-soft',
       )}
     >
@@ -70,8 +70,8 @@ function RunSummary({ run }: { run: DebugTraceRun }) {
   return (
     <div className="space-y-2">
       <div className="rounded-xl border border-line bg-app px-2.5 py-2">
-        <p className="text-[10px] font-semibold leading-relaxed text-ink">{run.prompt}</p>
-        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[9px] text-ink-soft">
+        <p className="text-[13px] font-semibold leading-relaxed text-ink">{run.prompt}</p>
+        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-ink-soft">
           <span>模型：{run.model?.modelId ?? '未配置'}</span>
           <span>图片能力：{run.model?.supportsImages ? '开' : '关'}</span>
           <span>状态：{statusLabel(run.status)}</span>
@@ -79,12 +79,12 @@ function RunSummary({ run }: { run: DebugTraceRun }) {
           <span>耗时：{run.endedAt ? `${run.endedAt - run.startedAt} ms` : '进行中'}</span>
         </div>
         {run.page && (
-          <p className="mt-1 truncate text-[9px] text-ink-faint" title={run.page.url}>
+          <p className="mt-1 truncate text-[12px] text-ink-faint" title={run.page.url}>
             页面：{run.page.title || '（无标题）'} · {run.page.url}
           </p>
         )}
         {run.usage && run.usage.calls > 0 && (
-          <p className="mt-1 text-[9px] tabular-nums text-ink-soft">
+          <p className="mt-1 text-[12px] tabular-nums text-ink-soft">
             {run.usage.totalTokens > 0
               ? `Token：${run.usage.calls} 次调用 · 输入 ${run.usage.input} · 输出 ${run.usage.output} · 合计 ${run.usage.totalTokens}${
                   run.usage.cacheRead > 0 ? `（缓存命中 ${run.usage.cacheRead}）` : ''
@@ -93,7 +93,7 @@ function RunSummary({ run }: { run: DebugTraceRun }) {
           </p>
         )}
         {run.notes.length > 0 && (
-          <p className="mt-1 text-[9px] text-warning">备注：{run.notes.join('；')}</p>
+          <p className="mt-1 text-[12px] text-warning">备注：{run.notes.join('；')}</p>
         )}
       </div>
 
@@ -131,17 +131,17 @@ function RunSummary({ run }: { run: DebugTraceRun }) {
         {run.steps.map((step) => (
           <li key={`${run.id}-${step.seq}`}>
             <details className="group rounded-lg border border-line bg-app px-2 py-1.5">
-              <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[9.5px]">
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[12px]">
                 <span className="w-4 flex-shrink-0 text-right tabular-nums text-ink-faint">
                   {step.seq}
                 </span>
                 <span className="font-semibold text-ink">{step.tool}</span>
-                <span className="rounded bg-surface px-1 py-px text-[8.5px] text-ink-soft">
+                <span className="rounded bg-surface px-1 py-px text-[12px] text-ink-soft">
                   {step.channel}
                 </span>
                 <span
                   className={cn(
-                    'rounded px-1 py-px text-[8.5px]',
+                    'rounded px-1 py-px text-[12px]',
                     step.status === 'error'
                       ? 'bg-danger/10 text-danger'
                       : step.status === 'ok'
@@ -157,24 +157,24 @@ function RunSummary({ run }: { run: DebugTraceRun }) {
                 </span>
               </summary>
               <div className="mt-1.5 space-y-1.5 border-t border-line/70 pt-1.5">
-                <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-all rounded bg-surface p-1.5 text-[8.5px] leading-relaxed text-ink-soft">
+                <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-all rounded bg-surface p-1.5 text-[12px] leading-relaxed text-ink-soft">
                   参数：{pretty(step.args)}
                 </pre>
                 {step.resultPreview && (
-                  <pre className="max-h-36 overflow-auto whitespace-pre-wrap break-all rounded bg-surface p-1.5 text-[8.5px] leading-relaxed text-ink-soft">
+                  <pre className="max-h-36 overflow-auto whitespace-pre-wrap break-all rounded bg-surface p-1.5 text-[12px] leading-relaxed text-ink-soft">
                     结果：{step.resultPreview}
                   </pre>
                 )}
                 {step.errorCode && (
-                  <p className="text-[8.5px] text-danger">错误码：{step.errorCode}</p>
+                  <p className="text-[12px] text-danger">错误码：{step.errorCode}</p>
                 )}
                 {step.target?.label && (
-                  <p className="text-[8.5px] text-ink-faint">
+                  <p className="text-[12px] text-ink-faint">
                     目标：{step.target.role ?? step.target.tag}「{step.target.label}」
                   </p>
                 )}
                 {step.images.length > 0 && (
-                  <p className="text-[8.5px] text-ink-faint">
+                  <p className="text-[12px] text-ink-faint">
                     图片：{step.images.length} 张 ·{' '}
                     {step.images.reduce((sum, image) => sum + image.bytes, 0)} 字节
                   </p>
@@ -184,7 +184,7 @@ function RunSummary({ run }: { run: DebugTraceRun }) {
           </li>
         ))}
         {run.steps.length === 0 && (
-          <li className="rounded-lg border border-dashed border-line px-2 py-3 text-center text-[9px] text-ink-faint">
+          <li className="rounded-lg border border-dashed border-line px-2 py-3 text-center text-[12px] text-ink-faint">
             还没有工具调用。
           </li>
         )}
@@ -267,7 +267,7 @@ export function TraceSheet({
             <h2 className="font-serif text-[18px] font-semibold tracking-tight text-ink">
               运行记录
             </h2>
-            <p className="mt-1 text-[10px] leading-relaxed text-ink-soft">
+            <p className="mt-1 text-[13px] leading-relaxed text-ink-soft">
               这一轮 Agent 收到的任务、调用的工具和错误，按时间倒序。
             </p>
           </div>
@@ -277,7 +277,7 @@ export function TraceSheet({
                 type="button"
                 onClick={exportTrace}
                 disabled={exporting}
-                className="flex items-center gap-1 rounded-lg border border-line-strong bg-surface px-2 py-1.5 text-[9.5px] font-semibold text-ink-soft transition hover:border-brand/40 hover:text-ink disabled:opacity-50"
+                className="flex items-center gap-1 rounded-lg border border-line-strong bg-surface px-2 py-1.5 text-[12px] font-semibold text-ink-soft transition hover:border-brand/40 hover:text-ink disabled:opacity-50"
                 aria-label="导出开发者诊断包"
               >
                 <Download size={12} />
@@ -299,14 +299,14 @@ export function TraceSheet({
           <section className="mb-4 rounded-xl border border-brand/25 bg-brand/[0.03] p-2.5">
             <div className="mb-2 flex items-center justify-between gap-2">
               <div>
-                <h3 className="text-[11px] font-semibold text-ink">开发者诊断</h3>
-                <p className="mt-0.5 text-[9px] text-ink-faint">
+                <h3 className="text-[13px] font-semibold text-ink">开发者诊断</h3>
+                <p className="mt-0.5 text-[12px] text-ink-faint">
                   仅 debug 模式可见，不会进入模型上下文；导出包含 trace.json、summary.md 和截图。
                 </p>
               </div>
               {runs.length > 1 && (
                 <Select value={selectedRun.id} onValueChange={(value) => setSelectedRunId(value)}>
-                  <SelectTrigger className="h-7 w-32 text-[9px]" aria-label="选择运行轮次">
+                  <SelectTrigger className="h-7 w-32 text-[12px]" aria-label="选择运行轮次">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -314,7 +314,7 @@ export function TraceSheet({
                       .slice()
                       .reverse()
                       .map((run, index) => (
-                        <SelectItem key={run.id} value={run.id} className="text-[10px]">
+                        <SelectItem key={run.id} value={run.id} className="text-[13px]">
                           {index === 0 ? '最新' : `第 ${runs.length - index} 轮`}
                         </SelectItem>
                       ))}
@@ -323,22 +323,22 @@ export function TraceSheet({
               )}
             </div>
             <RunSummary run={selectedRun} />
-            {exportError && <p className="mt-2 text-[9px] text-danger">导出失败：{exportError}</p>}
+            {exportError && <p className="mt-2 text-[12px] text-danger">导出失败：{exportError}</p>}
           </section>
         )}
 
         {debugEnabled && debugTrace && runs.length === 0 && (
-          <p className="mb-4 rounded-xl border border-dashed border-line bg-app px-3 py-4 text-center text-[10px] text-ink-faint">
+          <p className="mb-4 rounded-xl border border-dashed border-line bg-app px-3 py-4 text-center text-[13px] text-ink-faint">
             还没有结构化诊断。发出第一条任务后，这里会出现工具链、flags 和导出按钮。
           </p>
         )}
 
         <details className="group" open>
-          <summary className="mb-2 cursor-pointer list-none text-[10px] font-semibold text-ink-soft">
+          <summary className="mb-2 cursor-pointer list-none text-[13px] font-semibold text-ink-soft">
             事件时间线
           </summary>
           {ordered.length === 0 ? (
-            <p className="rounded-xl bg-app px-3 py-8 text-center text-[10px] leading-relaxed text-ink-faint">
+            <p className="rounded-xl bg-app px-3 py-8 text-center text-[13px] leading-relaxed text-ink-faint">
               还没有运行记录。发出第一条任务后，这里会显示每一步。
             </p>
           ) : (
@@ -349,13 +349,13 @@ export function TraceSheet({
                     className={`absolute -left-[17px] top-1 size-2 rounded-full border-2 border-surface ${DOT_COLOR[entry.kind]}`}
                   />
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-[11px] font-medium text-ink">{entry.title}</span>
-                    <time className="flex-shrink-0 text-[9px] tabular-nums text-ink-faint">
+                    <span className="text-[13px] font-medium text-ink">{entry.title}</span>
+                    <time className="flex-shrink-0 text-[12px] tabular-nums text-ink-faint">
                       {formatTime(entry.at)}
                     </time>
                   </div>
                   {entry.detail && (
-                    <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap break-words text-[10px] leading-relaxed text-ink-soft">
+                    <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-soft">
                       {entry.detail}
                     </p>
                   )}

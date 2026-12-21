@@ -51,7 +51,7 @@ export function BrowserPermissionsPanel() {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-start gap-2 rounded-[10px] border border-line bg-surface px-3 py-2.5 text-[10px] leading-relaxed text-ink-soft">
+      <div className="flex items-start gap-2 rounded-[10px] border border-line bg-surface px-3 py-2.5 text-[13px] leading-relaxed text-ink-soft">
         <ShieldCheck size={13} className="mt-px flex-none text-brand-strong" />
         <p className="m-0">
           这些权限只给 <span className="font-medium text-ink">chrome_api</span> 用：读浏览器数据、
@@ -68,17 +68,17 @@ export function BrowserPermissionsPanel() {
             className="flex items-start justify-between gap-3 rounded-[10px] border border-line bg-surface px-3 py-2.5"
           >
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-ink">
+              <div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
                 {entry.label}
                 {allowed ? <Check size={11} className="text-success" /> : null}
               </div>
-              <p className="mt-0.5 text-[10px] leading-relaxed text-ink-soft">{entry.summary}</p>
+              <p className="mt-0.5 text-[13px] leading-relaxed text-ink-soft">{entry.summary}</p>
             </div>
             <Button
               variant={allowed ? 'ghost' : 'outline'}
               size="sm"
               className={cn(
-                'h-7 flex-none px-2 text-[10px]',
+                'h-7 flex-none px-2 text-[13px]',
                 !allowed && 'border-brand/30 text-brand-strong',
               )}
               disabled={busy === entry.id}
@@ -90,7 +90,7 @@ export function BrowserPermissionsPanel() {
         );
       })}
 
-      {message ? <p className="m-0 text-[10px] leading-relaxed text-ink-soft">{message}</p> : null}
+      {message ? <p className="m-0 text-[13px] leading-relaxed text-ink-soft">{message}</p> : null}
     </div>
   );
 }

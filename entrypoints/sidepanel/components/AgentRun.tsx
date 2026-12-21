@@ -1,12 +1,19 @@
 import { AlertTriangle, Ban, CheckCircle2, ChevronDown, ExternalLink, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { toolActivity } from '@/lib/agent/progress';
 import { formatTokenCount } from '@/lib/agent/run-stop';
 import { cn } from '@/lib/utils';
 import { parseVfsUri } from '@/lib/vfs/paths';
 import { openVfsPage } from '../lib/open-vfs';
 import type { ToolItem } from '../lib/runs';
-import { describeRun, formatDuration, formatElapsed, type RunView, toolLabel } from '../lib/runs';
+import {
+  describeRun,
+  formatDuration,
+  formatElapsed,
+  type RunView,
+  type ToolGroup,
+} from '../lib/runs';
 
 function pretty(value: unknown): string {
   if (value === undefined) return '无';
@@ -52,7 +59,7 @@ function RunMeter({
           style={{ width: `${Math.max(2, percent)}%` }}
         />
       </div>
-      <div className="mt-1 flex items-center gap-1 text-[8.5px] tabular-nums text-ink-faint">
+      <div className="mt-1 flex items-center gap-1 text-[12px] tabular-nums text-ink-faint">
         <span>{run.stepCount} 步</span>
         {progress?.limit ? (
           <span>
@@ -75,26 +82,6 @@ function RunMeter({
       </div>
     </div>
   );
-}
-
-function StatusMark({ run }: { run: RunView }) {
-  if (run.status === 'running') {
-    return <Loader2 size={13} className="flex-shrink-0 animate-spin text-brand" />;
-  }
-  if (
-    run.stopReason === 'stuck' ||
-    run.stopReason === 'llm_timeout' ||
-    run.stopReason === 'iteration_limit'
-  ) {
-    return <AlertTriangle size={13} className="flex-shrink-0 text-warning" />;
-  }
-  if (run.status === 'error') {
-    return <AlertTriangle size={13} className="flex-shrink-0 text-danger" />;
-  }
-  if (run.status === 'stopped') {
-    return <Ban size={13} className="flex-shrink-0 text-ink-faint" />;
-  }
-  return <CheckCircle2 size={13} className="flex-shrink-0 text-success" />;
 }
 
 function StepRow({
@@ -144,17 +131,17 @@ function StepRow({
         className="group h-auto w-full justify-start gap-1.5 rounded-md px-0 py-1 text-left hover:bg-transparent"
         aria-expanded={expanded}
         aria-controls={detailId}
-        aria-label={`第 ${step} 步详情：${toolLabel(tool.name)}`}
+        aria-label={`第 ${step} 步详情：${toolActivity(tool.name, tool.args)}`}
       >
         <span className="min-w-0 flex-1">
-          <b className="block truncate text-[10.5px] font-semibold text-ink transition group-hover:text-brand-strong">
-            {toolLabel(tool.name)}
+          <b className="block truncate text-[13px] font-semibold text-ink transition group-hover:text-brand-strong">
+            {toolActivity(tool.name, tool.args)}
           </b>
-          <span className="block truncate text-[9.5px] leading-relaxed text-ink-soft">
+          <span className="block truncate text-[12px] leading-relaxed text-ink-soft">
             {summary}
           </span>
         </span>
-        <span className="flex flex-shrink-0 items-center gap-1 text-[9px] tabular-nums text-ink-faint">
+        <span className="flex flex-shrink-0 items-center gap-1 text-[12px] tabular-nums text-ink-faint">
           {running && <Loader2 size={10} className="animate-spin" />}
           {tool.status === 'ok' && <CheckCircle2 size={10} className="text-success" />}
           {failed && <AlertTriangle size={10} className="text-danger" />}
@@ -178,7 +165,7 @@ function StepRow({
             <Button
               variant="outline"
               size="sm"
-              className="h-7 w-full justify-start gap-1.5 rounded-md px-2 text-[10px] font-normal"
+              className="h-7 w-full justify-start gap-1.5 rounded-md px-2 text-[13px] font-normal"
               aria-label={`在文件页打开 ${written.path}`}
               onClick={() => openVfsPage(written.sessionId, written.path)}
             >
@@ -187,18 +174,18 @@ function StepRow({
             </Button>
           )}
           <div>
-            <div className="mb-1 text-[8px] font-bold uppercase tracking-[0.08em] text-ink-faint">
+            <div className="mb-1 text-[12px] font-bold uppercase tracking-[0.08em] text-ink-faint">
               参数
             </div>
-            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-app p-1.5 font-mono text-[8.5px] leading-relaxed text-ink-soft">
+            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-app p-1.5 font-mono text-[12px] leading-relaxed text-ink-soft">
               {pretty(tool.args)}
             </pre>
           </div>
           <div>
-            <div className="mb-1 text-[8px] font-bold uppercase tracking-[0.08em] text-ink-faint">
+            <div className="mb-1 text-[12px] font-bold uppercase tracking-[0.08em] text-ink-faint">
               结果
             </div>
-            <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-md bg-app p-1.5 font-mono text-[8.5px] leading-relaxed text-ink-soft">
+            <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-md bg-app p-1.5 font-mono text-[12px] leading-relaxed text-ink-soft">
               {pretty(tool.details)}
             </pre>
             {tool.images?.map((image) => (
@@ -218,10 +205,14 @@ function StepRow({
 
 export function AgentRun({
   run,
+  group,
+  single,
   progress,
   contextRatio,
 }: {
   run: RunView;
+  group: ToolGroup;
+  single: boolean;
   progress?: { calls: number; tokens: number; limit?: number | null } | null;
   contextRatio?: number | null;
 }) {
@@ -229,23 +220,36 @@ export function AgentRun({
   const [now, setNow] = useState(() => Date.now());
   const [expandedToolId, setExpandedToolId] = useState<string | null>(null);
 
+  const running = run.status === 'running' && group.tools.some((tool) => tool.status === 'running');
+  const failed = group.tools.some((tool) => tool.status === 'error');
+  const stopped =
+    run.status === 'stopped' && (single || group.tools.some((tool) => tool.status === 'running'));
+  const error = failed || (single && run.status === 'error');
   useEffect(() => {
-    if (run.status === 'error') setOpen(true);
-  }, [run.status]);
-
+    if (error && run.status === 'error') setOpen(true);
+  }, [error, run.status]);
   useEffect(() => {
-    if (run.status !== 'running') return;
+    if (!running) return;
+    setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(timer);
-  }, [run.status]);
+  }, [running]);
 
-  const liveElapsedMs =
-    run.startedAt === null
-      ? 0
-      : Math.max(0, (run.status === 'running' ? now : (run.endedAt ?? now)) - run.startedAt);
-  // 结束后以运行时记录的本轮耗时为准确值；运行中才用时间戳现算。
-  const elapsedMs = run.status === 'running' ? liveElapsedMs : run.elapsedMs;
-  const bodyId = `run-body-${run.id}`;
+  const bodyId = `run-body-${group.id}`;
+  const endStep = group.firstStep + group.tools.length - 1;
+  const range =
+    group.tools.length === 1 ? `第 ${endStep} 步` : `第 ${group.firstStep}–${endStep} 步`;
+  const activeTool = group.tools.findLast((tool) => tool.status === 'running') ?? run.currentTool;
+  const title = running
+    ? `${range} · 正在${activeTool ? toolActivity(activeTool.name, activeTool.args) : ''}`
+    : stopped || error
+      ? single
+        ? describeRun(run)
+        : failed
+          ? `${range} · 有操作未成功`
+          : `${range} · 已停止`
+      : `${range} · 已完成`;
+  const Icon = running ? Loader2 : stopped ? Ban : error ? AlertTriangle : CheckCircle2;
 
   return (
     <div>
@@ -261,15 +265,22 @@ export function AgentRun({
         aria-controls={bodyId}
         className="h-auto w-full justify-start gap-[7px] rounded-lg px-0.5 py-1 text-left hover:bg-ink/[0.03]"
       >
-        <StatusMark run={run} />
-        <span className="min-w-0 flex-1 truncate text-[10.5px] font-semibold tracking-[0.01em] text-ink-soft">
-          {describeRun(run, elapsedMs)}
+        <Icon
+          size={13}
+          className={cn(
+            'flex-shrink-0',
+            running
+              ? 'animate-spin text-brand'
+              : stopped
+                ? 'text-ink-faint'
+                : error
+                  ? 'text-warning'
+                  : 'text-success',
+          )}
+        />
+        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-[0.01em] text-ink-soft">
+          {title}
         </span>
-        {run.status === 'running' && run.startedAt !== null && (
-          <span className="flex-shrink-0 text-[9px] tabular-nums text-ink-faint">
-            {formatElapsed(elapsedMs)}
-          </span>
-        )}
         <ChevronDown
           size={12}
           className={cn(
@@ -279,30 +290,18 @@ export function AgentRun({
         />
       </Button>
 
-      {run.status === 'running' && run.startedAt !== null ? (
+      {running && run.startedAt !== null && (
         <RunMeter run={run} progress={progress} contextRatio={contextRatio} now={now} />
-      ) : null}
+      )}
 
       {open && (
         <div id={bodyId} className="pt-1">
-          {run.notes.length > 0 && (
-            <div className="mb-2 ml-[20px] space-y-1">
-              {run.notes.map((note) => (
-                <p
-                  key={note.id}
-                  className="line-clamp-4 whitespace-pre-wrap break-words text-[9.5px] leading-relaxed text-ink-faint"
-                >
-                  {note.text}
-                </p>
-              ))}
-            </div>
-          )}
           <ol>
-            {run.tools.map((tool, index) => (
+            {group.tools.map((tool, index) => (
               <StepRow
                 key={tool.id}
                 tool={tool}
-                step={index + 1}
+                step={group.firstStep + index}
                 now={now}
                 expanded={expandedToolId === tool.id}
                 onToggle={() =>
@@ -311,9 +310,6 @@ export function AgentRun({
               />
             ))}
           </ol>
-          {run.tools.length === 0 && (
-            <p className="pb-1 pl-[26px] text-[9.5px] text-ink-faint">正在等模型返回…</p>
-          )}
         </div>
       )}
     </div>

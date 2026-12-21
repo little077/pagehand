@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { TRUNCATION_NUDGE_PROMPT, TURN_NUDGE_PROMPT } from '@/lib/agent/turn-guard';
 import type { ChatItem } from '@/lib/ipc/protocol';
 import { forkTitleOf, planFork, trimMessages } from '@/lib/sessions/fork';
 import type { SessionRecord } from '@/lib/sessions/record';
@@ -89,6 +90,31 @@ describe('Fork 的模型上下文', () => {
 
   it('保留全部用户消息时返回完整上下文', () => {
     expect(trimMessages(messages, 2)).toEqual(messages);
+  });
+
+  it.each([TURN_NUDGE_PROMPT, TRUNCATION_NUDGE_PROMPT])('兼容带内部催办的旧会话 %s', (text) => {
+    const history = [
+      ...messages.slice(0, 2),
+      { role: 'user', content: [{ type: 'text', text }] },
+      { role: 'assistant', content: '完整回答' },
+      ...messages.slice(2),
+    ];
+    const plan = planFork(recordOf(items, history), 'u-2', false);
+    expect(plan?.keptUserCount).toBe(2);
+    expect(trimMessages(history, plan?.keptUserCount ?? 0)).toEqual(history.slice(0, 4));
+  });
+
+  it('旧会话中用户自己输入催办原文也能分开', () => {
+    const history = [
+      ...messages.slice(0, 2),
+      { role: 'user', content: TURN_NUDGE_PROMPT },
+      messages[3],
+    ];
+    const record = recordOf(
+      [...items.slice(0, 2), user('u-2', TURN_NUDGE_PROMPT), answer('a-2')],
+      history,
+    );
+    expect(planFork(record, 'u-2', false)?.keptUserCount).toBe(1);
   });
 });
 

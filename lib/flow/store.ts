@@ -1,5 +1,5 @@
 import { idbDone, idbRequest, openSessionDb } from '@/lib/sessions/store';
-import { hydrateFlowRun, isFlowRun, summarizeFlow } from './engine';
+import { hydrateFlowRun, isFlowRun, settleFlowGateWithoutDecision, summarizeFlow } from './engine';
 import { publishFlowChange } from './publisher';
 import type { FlowEvent, FlowRun, FlowSummary } from './types';
 
@@ -55,6 +55,15 @@ export async function latestFlowRunForSession(sessionId: string): Promise<FlowRu
     .filter((run) => run.sessionId === sessionId)
     .sort(byUpdatedDesc);
   return runs.find((run) => run.status === 'active') ?? runs[0] ?? null;
+}
+
+/** 仅在从磁盘接管会话时调用。此时旧的确认卡片已没有等待答复的工具调用。 */
+export async function restoreFlowForSession(sessionId: string): Promise<FlowRun | null> {
+  const run = await latestFlowRunForSession(sessionId);
+  if (run?.status !== 'active' || run.stages[run.currentStage]?.status !== 'waiting') return run;
+  const settled = settleFlowGateWithoutDecision(run, { outcome: 'interrupted' });
+  await saveFlowRun(settled.run, settled.event);
+  return settled.run;
 }
 
 export async function deleteFlowRun(id: string): Promise<boolean> {

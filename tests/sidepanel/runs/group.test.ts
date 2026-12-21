@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupConversation } from '@/entrypoints/sidepanel/lib/runs';
+import { groupConversation, runParts } from '@/entrypoints/sidepanel/lib/runs';
 import { assistant, requireRun, runOf, tool, user } from './fixtures';
 
 describe('groupConversation', () => {
@@ -48,7 +48,7 @@ describe('groupConversation', () => {
     expect(run.tools).toHaveLength(2);
   });
 
-  it('工具调用之间的文字是过程说明，最后一次回答单独成气泡', () => {
+  it('工具前的方案与工具后的回答按时间独立显示', () => {
     const items = [
       user('查一下'),
       assistant('我先检查页面。'),
@@ -57,7 +57,11 @@ describe('groupConversation', () => {
     ];
     const run = runOf(items);
 
-    expect(run.notes.map((note) => note.text)).toEqual(['我先检查页面。']);
+    expect(runParts(run.items)).toMatchObject([
+      { kind: 'assistant', text: '我先检查页面。' },
+      { kind: 'tools', firstStep: 1 },
+      { kind: 'assistant', text: '找到搜索框了。' },
+    ]);
     expect(run.answer?.text).toBe('找到搜索框了。');
   });
 
@@ -69,7 +73,7 @@ describe('groupConversation', () => {
     expect(run.status).toBe('done');
   });
 
-  it('用户刚发出任务、模型还没返回时生成可折叠的运行块', () => {
+  it('用户刚发出任务、模型还没返回时保留运行状态', () => {
     const blocks = groupConversation([user('看看这个页面')], { busy: true, now: 2_000 });
     const run = requireRun(blocks);
 

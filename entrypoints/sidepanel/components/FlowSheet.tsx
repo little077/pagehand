@@ -101,19 +101,19 @@ function FlowDetail({
           <GitBranch size={13} className="mt-0.5 flex-none text-ink-soft" />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <p className="min-w-0 flex-1 truncate text-[11.5px] font-semibold text-ink">
+              <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">
                 {flow.title}
               </p>
               <span
                 className={cn(
-                  'flex-none rounded-full border px-1.5 py-px text-[8.5px]',
+                  'flex-none rounded-full border px-1.5 py-px text-[12px]',
                   runStatus.cls,
                 )}
               >
                 {runStatus.label}
               </span>
             </div>
-            <p className="mt-0.5 text-[9px] text-ink-faint">
+            <p className="mt-0.5 text-[12px] text-ink-faint">
               {flow.flowTitle} · {flow.stages.length} 个阶段 · 开始于 {formatTime(flow.createdAt)} ·
               更新于 {formatTime(flow.updatedAt)}
             </p>
@@ -122,7 +122,7 @@ function FlowDetail({
       </div>
 
       <section>
-        <h3 className="mb-1.5 text-[10px] font-semibold text-ink-soft">阶段产出与确认</h3>
+        <h3 className="mb-1.5 text-[13px] font-semibold text-ink-soft">阶段产出与确认</h3>
         <ul className="space-y-1.5">
           {flow.stages.map((stage, index) => {
             const status = STAGE_STATUS[stage.status];
@@ -141,12 +141,12 @@ function FlowDetail({
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] font-semibold text-ink">
+                      <span className="text-[13px] font-semibold text-ink">
                         {index + 1}. {stage.title}
                       </span>
                       <span
                         className={cn(
-                          'rounded-full border px-1.5 py-px text-[8.5px]',
+                          'rounded-full border px-1.5 py-px text-[12px]',
                           stage.status === 'pending'
                             ? 'border-line bg-surface text-ink-faint'
                             : status.cls,
@@ -155,11 +155,11 @@ function FlowDetail({
                         {status.label}
                       </span>
                       {stage.round > 1 && (
-                        <span className="text-[8.5px] text-ink-faint">第 {stage.round} 次提交</span>
+                        <span className="text-[12px] text-ink-faint">第 {stage.round} 次提交</span>
                       )}
                     </div>
                     {stage.summary && (
-                      <p className="mt-1 whitespace-pre-wrap break-words text-[10px] leading-relaxed text-ink-soft">
+                      <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-soft">
                         {stage.summary}
                       </p>
                     )}
@@ -171,7 +171,7 @@ function FlowDetail({
                               aria-hidden="true"
                               className="mt-[5px] size-1 flex-none rounded-full bg-brand"
                             />
-                            <span className="min-w-0 flex-1 whitespace-pre-line break-words text-[9.5px] leading-relaxed text-ink-soft">
+                            <span className="min-w-0 flex-1 whitespace-pre-line break-words text-[12px] leading-relaxed text-ink-soft">
                               {point}
                             </span>
                           </li>
@@ -179,12 +179,12 @@ function FlowDetail({
                       </ul>
                     )}
                     {stage.feedback && (
-                      <p className="mt-1 whitespace-pre-wrap break-words rounded-lg border border-warning/25 bg-warning/[0.07] px-2 py-1 text-[9.5px] leading-relaxed text-ink">
+                      <p className="mt-1 whitespace-pre-wrap break-words rounded-lg border border-warning/25 bg-warning/[0.07] px-2 py-1 text-[12px] leading-relaxed text-ink">
                         用户意见：{stage.feedback}
                       </p>
                     )}
                     {stage.decidedAt && (
-                      <p className="mt-1 text-[9px] tabular-nums text-ink-faint">
+                      <p className="mt-1 text-[12px] tabular-nums text-ink-faint">
                         确认于 {formatTime(stage.decidedAt)}
                       </p>
                     )}
@@ -194,7 +194,7 @@ function FlowDetail({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="h-6 flex-none px-1.5 text-[9.5px]"
+                      className="h-6 flex-none px-1.5 text-[12px]"
                       aria-expanded={expanded === stage.id}
                       aria-label={`${expanded === stage.id ? '收起' : '查看'}「${stage.title}」的产出`}
                       onClick={() => onToggleStage(expanded === stage.id ? null : stage.id)}
@@ -215,7 +215,7 @@ function FlowDetail({
       </section>
 
       <section>
-        <h3 className="mb-1.5 text-[10px] font-semibold text-ink-soft">事件时间线（最新在前）</h3>
+        <h3 className="mb-1.5 text-[13px] font-semibold text-ink-soft">事件时间线（最新在前）</h3>
         <ol className="ml-1 border-l border-line pl-3">
           {orderedEvents.map((event) => (
             <li key={event.id} className="relative pb-2.5 last:pb-0">
@@ -227,14 +227,14 @@ function FlowDetail({
                 )}
               />
               <div className="flex items-baseline justify-between gap-2">
-                <span className="text-[10px] font-medium text-ink">
+                <span className="text-[13px] font-medium text-ink">
                   {FLOW_EVENT_LABEL[event.type]}
                 </span>
-                <time className="flex-none text-[9px] tabular-nums text-ink-faint">
+                <time className="flex-none text-[12px] tabular-nums text-ink-faint">
                   {formatTime(event.at)}
                 </time>
               </div>
-              <p className="mt-0.5 whitespace-pre-wrap break-words text-[9.5px] leading-relaxed text-ink-soft">
+              <p className="mt-0.5 whitespace-pre-wrap break-words text-[12px] leading-relaxed text-ink-soft">
                 {event.text}
               </p>
             </li>
@@ -246,7 +246,7 @@ function FlowDetail({
         <div className="flex justify-end border-t border-line pt-2">
           {confirmDelete ? (
             <div className="flex items-center gap-1.5">
-              <span className="text-[9.5px] text-danger">删除后不能恢复</span>
+              <span className="text-[12px] text-danger">删除后不能恢复</span>
               <Button type="button" variant="destructive" size="sm" onClick={onConfirmDelete}>
                 确认删除
               </Button>
@@ -259,7 +259,7 @@ function FlowDetail({
               type="button"
               variant="ghost"
               size="sm"
-              className="text-[10px] text-ink-faint hover:bg-danger/10 hover:text-danger"
+              className="text-[13px] text-ink-faint hover:bg-danger/10 hover:text-danger"
               onClick={onAskDelete}
             >
               <Trash2 size={11} />
@@ -359,7 +359,7 @@ export function FlowSheet({
             <h2 className="font-serif text-[18px] font-semibold tracking-tight text-ink">
               流程记录
             </h2>
-            <p className="mt-1 text-[10px] leading-relaxed text-ink-soft">
+            <p className="mt-1 text-[13px] leading-relaxed text-ink-soft">
               每一步的产出、你的确认与意见、发生的每一件事都记在本机；随时可以回来看。
             </p>
           </div>
@@ -386,19 +386,19 @@ export function FlowSheet({
           </div>
         </div>
 
-        {error && <p className="mb-3 text-[10px] leading-relaxed text-danger">{error}</p>}
+        {error && <p className="mb-3 text-[13px] leading-relaxed text-danger">{error}</p>}
 
         <section className="mb-3">
-          <h3 className="mb-1.5 text-[10px] font-semibold text-ink-soft">
+          <h3 className="mb-1.5 text-[13px] font-semibold text-ink-soft">
             全部记录{flows.length > 0 ? `（${flows.length}）` : ''}
           </h3>
           {flowsLoading && flows.length === 0 ? (
-            <p className="rounded-xl bg-app px-3 py-6 text-center text-[10px] text-ink-faint">
+            <p className="rounded-xl bg-app px-3 py-6 text-center text-[13px] text-ink-faint">
               正在读取流程记录…
             </p>
           ) : flows.length === 0 ? (
-            <p className="rounded-xl bg-app px-3 py-6 text-center text-[10px] leading-relaxed text-ink-faint">
-              还没有流程记录。用「求职投递」这类流程技能时，每一步都会记在这里。
+            <p className="rounded-xl bg-app px-3 py-6 text-center text-[13px] leading-relaxed text-ink-faint">
+              还没有流程记录。使用绑定流程的技能时，每一步都会记在这里。
             </p>
           ) : (
             <ul className="space-y-1.5">
@@ -420,19 +420,19 @@ export function FlowSheet({
                       )}
                     >
                       <span className="flex w-full min-w-0 items-center gap-1.5">
-                        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-ink">
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">
                           {flow.title}
                         </span>
                         <span
                           className={cn(
-                            'flex-none rounded-full border px-1.5 py-px text-[8.5px] font-medium',
+                            'flex-none rounded-full border px-1.5 py-px text-[12px] font-medium',
                             status.cls,
                           )}
                         >
                           {status.label}
                         </span>
                       </span>
-                      <span className="flex w-full min-w-0 items-center gap-1 text-[9px] font-normal text-ink-faint">
+                      <span className="flex w-full min-w-0 items-center gap-1 text-[12px] font-normal text-ink-faint">
                         <span className="flex-none">{flow.flowTitle}</span>
                         <span className="min-w-0 flex-1 truncate">
                           · 第 {Math.min(flow.currentStage + 1, flow.stageCount)}/{flow.stageCount}{' '}
@@ -450,7 +450,7 @@ export function FlowSheet({
 
         {selectedId && (
           <section>
-            <h3 className="mb-1.5 text-[10px] font-semibold text-ink-soft">这条流程的明细</h3>
+            <h3 className="mb-1.5 text-[13px] font-semibold text-ink-soft">这条流程的明细</h3>
             {visibleDetail ? (
               <FlowDetail
                 flow={visibleDetail}
@@ -465,11 +465,11 @@ export function FlowSheet({
                 onCancelDelete={() => setConfirmDelete(false)}
               />
             ) : detailLoading ? (
-              <p className="rounded-xl bg-app px-3 py-6 text-center text-[10px] text-ink-faint">
+              <p className="rounded-xl bg-app px-3 py-6 text-center text-[13px] text-ink-faint">
                 正在读取明细…
               </p>
             ) : (
-              <p className="rounded-xl bg-app px-3 py-6 text-center text-[10px] leading-relaxed text-ink-faint">
+              <p className="rounded-xl bg-app px-3 py-6 text-center text-[13px] leading-relaxed text-ink-faint">
                 {selectedSummary ? '正在读取这条记录的明细…' : '这条记录已经不在了，可能刚被删除。'}
               </p>
             )}

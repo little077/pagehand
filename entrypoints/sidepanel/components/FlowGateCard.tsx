@@ -43,10 +43,10 @@ export function FlowGateCard({ item, queue, onRespond, onCollapse }: Interaction
     >
       <div className="flex items-center gap-1.5">
         <GitBranch size={13} strokeWidth={1.9} className="flex-shrink-0 text-brand" />
-        <span className="truncate text-[10.5px] font-medium text-ink-soft">
+        <span className="truncate text-[13px] font-medium text-ink-soft">
           {item.flowTitle ?? '流程'} · 第 {item.stepLabel ?? ''} 步
         </span>
-        <span className="ml-auto flex flex-shrink-0 items-center gap-1.5 text-[9px] text-ink-faint">
+        <span className="ml-auto flex flex-shrink-0 items-center gap-1.5 text-[12px] text-ink-faint">
           {queue && <span className="tabular-nums">{queue}</span>}
           {onCollapse && (
             <Button
@@ -66,7 +66,7 @@ export function FlowGateCard({ item, queue, onRespond, onCollapse }: Interaction
         「{item.stageTitle ?? '当前阶段'}」这一步，等你确认
       </p>
       {item.summary && (
-        <p className="mt-1 whitespace-pre-line break-words text-[11px] leading-relaxed text-ink-soft">
+        <p className="mt-1 whitespace-pre-line break-words text-[13px] leading-relaxed text-ink-soft">
           {item.summary}
         </p>
       )}
@@ -82,7 +82,7 @@ export function FlowGateCard({ item, queue, onRespond, onCollapse }: Interaction
                 aria-hidden="true"
                 className="mt-[6px] size-1.5 flex-none rounded-full bg-brand"
               />
-              <span className="min-w-0 flex-1 whitespace-pre-line break-words text-[10.5px] leading-relaxed text-ink">
+              <span className="min-w-0 flex-1 whitespace-pre-line break-words text-[13px] leading-relaxed text-ink">
                 {point}
               </span>
             </li>
@@ -99,7 +99,7 @@ export function FlowGateCard({ item, queue, onRespond, onCollapse }: Interaction
             aria-expanded={showOutput}
             aria-controls="ph-flow-gate-output"
             onClick={() => setShowOutput((value) => !value)}
-            className="h-7 w-full justify-between rounded-lg border border-line bg-surface px-2 text-[10px] font-normal text-ink-soft hover:border-line-strong hover:bg-surface"
+            className="h-7 w-full justify-between rounded-lg border border-line bg-surface px-2 text-[13px] font-normal text-ink-soft hover:border-line-strong hover:bg-surface"
           >
             <span>{showOutput ? '收起完整产出' : `查看完整产出（${output.length} 字）`}</span>
             <ChevronDown
@@ -124,7 +124,7 @@ export function FlowGateCard({ item, queue, onRespond, onCollapse }: Interaction
         placeholder="修改意见或补充说明（可选），例如：投 1、3 号"
         aria-label="给这一步的修改意见或补充说明"
         maxLength={500}
-        className="mt-2 h-8 text-[10.5px]"
+        className="mt-2 h-8 text-[13px]"
       />
 
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -147,7 +147,7 @@ export function FlowGateCard({ item, queue, onRespond, onCollapse }: Interaction
         </Button>
       </div>
 
-      <p className="mt-2 text-[9px] leading-relaxed text-ink-faint">
+      <p className="mt-2 text-[12px] leading-relaxed text-ink-faint">
         通过后 Agent 才会进入下一步；退回会停在「{item.stageTitle ?? '当前阶段'}
         」按你的意见改完再提交；终止会结束整条流程。完整产出保存在「流程记录」里，发送、投递等动作仍会单独确认。
       </p>

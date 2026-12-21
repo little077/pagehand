@@ -1,10 +1,7 @@
 import {
   ArrowLeft,
-  Brain,
   Check,
   ExternalLink,
-  FileText,
-  FolderOpen,
   Info,
   KeyRound,
   Lock,
@@ -50,17 +47,7 @@ import { ProfileSettingsPanel } from './ProfileSettingsPanel';
 import { SearchSettingsPanel } from './SearchSettingsPanel';
 import { type SkillDraftInput, SkillSettingsPanel } from './SkillSettingsPanel';
 
-type SectionId =
-  | 'general'
-  | 'model'
-  | 'skills'
-  | 'profile'
-  | 'memory'
-  | 'permissions'
-  | 'files'
-  | 'privacy'
-  | 'advanced'
-  | 'about';
+type SectionId = 'connection' | 'knowledge' | 'safety' | 'about';
 
 interface SkillPanelProps {
   skills: SkillView[];
@@ -116,15 +103,9 @@ interface SettingsPageProps extends SkillPanelProps, MemoryPanelProps, ProfilePa
 }
 
 const SECTIONS: { id: SectionId; label: string; icon: typeof SlidersHorizontal }[] = [
-  { id: 'general', label: '通用', icon: SlidersHorizontal },
-  { id: 'model', label: '模型', icon: KeyRound },
-  { id: 'skills', label: '技能', icon: Sparkles },
-  { id: 'profile', label: '档案', icon: FileText },
-  { id: 'memory', label: '记忆', icon: Brain },
-  { id: 'permissions', label: '浏览器权限', icon: Lock },
-  { id: 'files', label: '文件', icon: FolderOpen },
-  { id: 'privacy', label: '隐私与安全', icon: ShieldCheck },
-  { id: 'advanced', label: '高级', icon: Wrench },
+  { id: 'connection', label: '模型与使用', icon: KeyRound },
+  { id: 'knowledge', label: '技能与资料', icon: Sparkles },
+  { id: 'safety', label: '权限与数据', icon: ShieldCheck },
   { id: 'about', label: '关于', icon: Info },
 ];
 
@@ -153,14 +134,23 @@ function PageHead({
 }) {
   return (
     <div className="mb-3.5">
-      <div className="mb-1.5 flex items-center gap-1.5 text-[9px] font-semibold text-brand-strong">
+      <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-brand-strong">
         <span className="size-1.5 rounded-full bg-success" />
         {kicker}
       </div>
       <h1 className="font-serif text-[19px] font-semibold leading-tight tracking-tight text-ink">
         {title}
       </h1>
-      <p className="mt-1.5 text-[10px] leading-relaxed text-ink-soft">{description}</p>
+      <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">{description}</p>
+    </div>
+  );
+}
+
+function SectionHeading({ title, description }: { title: string; description: string }) {
+  return (
+    <div className="mt-5 mb-2">
+      <h2 className="text-[14px] font-semibold text-ink">{title}</h2>
+      <p className="mt-1 text-[13px] leading-relaxed text-ink-soft">{description}</p>
     </div>
   );
 }
@@ -180,9 +170,9 @@ function Panel({
     <section className="overflow-hidden rounded-[13px] border border-line bg-surface">
       <div className="flex items-start justify-between gap-3 border-b border-line px-3 py-2.5">
         <div>
-          <h2 className="text-[11.5px] font-semibold text-ink">{title}</h2>
+          <h2 className="text-[13px] font-semibold text-ink">{title}</h2>
           {description && (
-            <p className="mt-0.5 text-[9px] leading-relaxed text-ink-soft">{description}</p>
+            <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">{description}</p>
           )}
         </div>
         {icon && <span className="mt-0.5 flex-shrink-0 text-ink-faint">{icon}</span>}
@@ -211,8 +201,8 @@ function Row({
       )}
     >
       <div className="min-w-0">
-        <div className="text-[11px] font-medium text-ink">{name}</div>
-        {help && <p className="mt-0.5 text-[9px] leading-relaxed text-ink-soft">{help}</p>}
+        <div className="text-[13px] font-medium text-ink">{name}</div>
+        {help && <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">{help}</p>}
       </div>
       <div className={cn('flex items-center gap-2', !stacked && 'flex-shrink-0')}>{children}</div>
     </div>
@@ -223,8 +213,8 @@ function Boundary({ title, help }: { title: string; help: string }) {
   return (
     <div className="flex items-start justify-between gap-3 py-[11px]">
       <div className="min-w-0">
-        <div className="text-[10.5px] font-medium text-ink">{title}</div>
-        <p className="mt-0.5 text-[8.5px] leading-relaxed text-ink-soft">{help}</p>
+        <div className="text-[13px] font-medium text-ink">{title}</div>
+        <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">{help}</p>
       </div>
       <Lock size={14} className="mt-0.5 flex-shrink-0 text-success" />
     </div>
@@ -274,7 +264,7 @@ export function SettingsPage({
   onSaveUiSettings,
   onClearLocalData,
 }: SettingsPageProps) {
-  const [section, setSection] = useState<SectionId>('general');
+  const [section, setSection] = useState<SectionId>('connection');
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
@@ -393,9 +383,9 @@ export function SettingsPage({
             <h2 className="font-serif text-[16px] font-semibold leading-none tracking-tight text-ink">
               设置
             </h2>
-            <p className="mt-1 text-[10px] leading-none text-ink-soft">浏览器侧边栏 · 个人空间</p>
+            <p className="mt-1 text-[13px] leading-none text-ink-soft">浏览器侧边栏 · 个人空间</p>
           </div>
-          <span className="rounded-full border border-line bg-app px-1.5 py-px text-[9px] font-medium text-ink-soft">
+          <span className="rounded-full border border-line bg-app px-1.5 py-px text-[12px] font-medium text-ink-soft">
             页工
           </span>
         </div>
@@ -410,13 +400,13 @@ export function SettingsPage({
                 onClick={() => openSection(id)}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'h-[27px] flex-shrink-0 gap-1 rounded-full border px-2 text-[9.5px]',
+                  'h-8 flex-shrink-0 gap-1 rounded-full border px-2.5 text-[12px]',
                   active
                     ? 'border-brand/[0.28] bg-brand/[0.07] font-semibold text-brand-strong'
                     : 'border-transparent text-ink-soft',
                 )}
               >
-                <Icon size={12} />
+                <Icon size={14} />
                 {label}
               </Button>
             );
@@ -428,11 +418,21 @@ export function SettingsPage({
         ref={mainRef}
         className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-[13px] py-[13px] pb-4"
       >
-        {section === 'general' && (
+        {section === 'connection' && (
           <>
             <PageHead
-              kicker="所有更改仅保存在此设备"
-              title="让 Pagehand 按你的习惯工作"
+              kicker="使用你自己的 API Key"
+              title="连接一个模型"
+              description="请求由扩展后台直接发往你填写的端点，Pagehand 不设代理服务器。"
+            />
+            <ModelSettingsPanel config={config} onSave={onSaveConfig} onListModels={onListModels} />
+          </>
+        )}
+
+        {section === 'connection' && (
+          <>
+            <SectionHeading
+              title="使用偏好"
               description="控制打开方式与安全边界，设置会立即生效。"
             />
             <Panel
@@ -456,8 +456,8 @@ export function SettingsPage({
                           active && 'border-brand/45 bg-brand/[0.07] text-ink',
                         )}
                       >
-                        <span className="text-[10px] font-semibold">{option.label}</span>
-                        <span className="mt-0.5 text-[8.5px] font-normal text-ink-faint">
+                        <span className="text-[13px] font-semibold">{option.label}</span>
+                        <span className="mt-0.5 text-[12px] font-normal text-ink-faint">
                           {option.hint}
                         </span>
                       </Button>
@@ -472,89 +472,73 @@ export function SettingsPage({
               >
                 <div className="w-full space-y-2.5">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="inline-flex items-center gap-1 text-[9.5px] font-medium text-success">
+                    <span className="inline-flex items-center gap-1 text-[12px] font-medium text-success">
                       <Lock size={10} />
                       始终开启
                     </span>
                     <Switch label="高风险操作前确认，始终开启且不可关闭" checked disabled />
                   </div>
-                  <p className="text-[10px] leading-relaxed text-ink-soft">
+                  <p className="text-[13px] leading-relaxed text-ink-soft">
                     这一项固定在开启状态，无法关闭：付款、删除、发布都无法撤销，关掉确认等于允许模型在你看不到的时候替你动手。不想执行某次操作时，在确认卡片上拒绝即可，这次不会执行。
                   </p>
                 </div>
               </Row>
             </Panel>
-            <Panel
-              title="运行护栏"
-              description="控制一轮任务最多跑多少次模型请求，以及完成后是否自动沉淀经验。"
-              icon={<ShieldCheck size={15} />}
-            >
-              <Row
-                stacked
-                name="每轮迭代上限"
-                help="按模型请求次数计：模型每回复一次算 1 次（不管这条回复里带几个工具调用）。到上限后如果还要求继续调工具，就停下并提示你回复「继续」。关闭后不限制次数。"
+            <details className="rounded-[13px] border border-line bg-surface">
+              <summary className="cursor-pointer px-3 py-3 text-[13px] font-semibold text-ink">
+                高级选项 · 运行上限
+              </summary>
+              <Panel
+                title="运行护栏"
+                description="控制一轮任务最多跑多少次模型请求，以及完成后是否自动沉淀经验。"
+                icon={<ShieldCheck size={15} />}
               >
-                <div className="w-full space-y-2.5">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-[9.5px] text-ink-soft">
-                      {iterationLimitEnabled ? '已开启' : '已关闭，不限制迭代次数'}
-                    </span>
-                    <Switch
-                      label="每轮迭代上限"
-                      checked={iterationLimitEnabled}
-                      onCheckedChange={toggleIterationLimit}
-                    />
+                <Row
+                  stacked
+                  name="每轮迭代上限"
+                  help="按模型请求次数计：模型每回复一次算 1 次（不管这条回复里带几个工具调用）。到上限后如果还要求继续调工具，就停下并提示你回复「继续」。关闭后不限制次数。"
+                >
+                  <div className="w-full space-y-2.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[12px] text-ink-soft">
+                        {iterationLimitEnabled ? '已开启' : '已关闭，不限制迭代次数'}
+                      </span>
+                      <Switch
+                        label="每轮迭代上限"
+                        checked={iterationLimitEnabled}
+                        onCheckedChange={toggleIterationLimit}
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[13px] text-ink-soft">一轮最多</span>
+                      <Input
+                        type="number"
+                        inputMode="numeric"
+                        min={ITERATION_LIMIT_MIN}
+                        max={ITERATION_LIMIT_MAX}
+                        step={1}
+                        aria-label="每轮最多模型请求次数"
+                        value={maxIterDraft}
+                        disabled={!iterationLimitEnabled}
+                        onChange={(event) => setMaxIterDraft(event.target.value)}
+                        onBlur={commitMaxIterations}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') event.currentTarget.blur();
+                        }}
+                        className="h-8 w-[74px] text-center tabular-nums"
+                      />
+                      <span className="text-[13px] text-ink-soft">
+                        次模型请求（{ITERATION_LIMIT_MIN}–{ITERATION_LIMIT_MAX}，默认{' '}
+                        {DEFAULT_MAX_ITERATIONS}）
+                      </span>
+                    </div>
+                    <p className="text-[12px] leading-relaxed text-ink-faint">
+                      上下文压缩、自动提炼经验的内部调用不计入；用户发「继续」会开始新的一轮，重新计数。
+                    </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] text-ink-soft">一轮最多</span>
-                    <Input
-                      type="number"
-                      inputMode="numeric"
-                      min={ITERATION_LIMIT_MIN}
-                      max={ITERATION_LIMIT_MAX}
-                      step={1}
-                      aria-label="每轮最多模型请求次数"
-                      value={maxIterDraft}
-                      disabled={!iterationLimitEnabled}
-                      onChange={(event) => setMaxIterDraft(event.target.value)}
-                      onBlur={commitMaxIterations}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') event.currentTarget.blur();
-                      }}
-                      className="h-8 w-[74px] text-center tabular-nums"
-                    />
-                    <span className="text-[10px] text-ink-soft">
-                      次模型请求（{ITERATION_LIMIT_MIN}–{ITERATION_LIMIT_MAX}，默认{' '}
-                      {DEFAULT_MAX_ITERATIONS}）
-                    </span>
-                  </div>
-                  <p className="text-[9px] leading-relaxed text-ink-faint">
-                    上下文压缩、自动提炼经验的内部调用不计入；用户发「继续」会开始新的一轮，重新计数。
-                  </p>
-                </div>
-              </Row>
-              <Row
-                stacked
-                name="自动提炼经验"
-                help="每轮正常完成且至少 3 次模型请求时，额外向模型发一次请求，从这一轮里提炼记忆并自动写入（不弹确认卡）。会带上已有记忆清单：同一主题改写原条、相似重复合并、矛盾或过时停用（不删除），变更记进记忆页的整理记录。"
-              >
-                <div className="flex w-full items-center justify-between gap-3">
-                  <span className="text-[9.5px] text-ink-soft">
-                    {!memoryEnabled
-                      ? '需要先开启跨会话记忆'
-                      : memoryAutoExtract
-                        ? '已开启：每轮达标任务多一次模型请求'
-                        : '已关闭（默认）'}
-                  </span>
-                  <Switch
-                    label="自动提炼经验"
-                    checked={memoryAutoExtract}
-                    disabled={!memoryEnabled}
-                    onCheckedChange={toggleMemoryAutoExtract}
-                  />
-                </div>
-              </Row>
-            </Panel>
+                </Row>
+              </Panel>
+            </details>
             <Panel
               title="联网搜索"
               description="模型需要查外部资料时，会在后台标签页里用这个引擎搜索"
@@ -567,18 +551,7 @@ export function SettingsPage({
           </>
         )}
 
-        {section === 'model' && (
-          <>
-            <PageHead
-              kicker="使用你自己的 API Key"
-              title="连接一个模型"
-              description="请求由扩展后台直接发往你填写的端点，Pagehand 不设代理服务器。"
-            />
-            <ModelSettingsPanel config={config} onSave={onSaveConfig} onListModels={onListModels} />
-          </>
-        )}
-
-        {section === 'skills' && (
+        {section === 'knowledge' && (
           <>
             <PageHead
               kicker="沉淀下来，下次直接用"
@@ -601,10 +574,9 @@ export function SettingsPage({
           </>
         )}
 
-        {section === 'profile' && (
+        {section === 'knowledge' && (
           <>
-            <PageHead
-              kicker="跨会话的长期资料"
+            <SectionHeading
               title="档案"
               description="求职这类流程会用到的长期资料（例如简历档案）存在这里；每次写入都先让你确认，随时可以查看或删除。"
             />
@@ -621,10 +593,9 @@ export function SettingsPage({
           </>
         )}
 
-        {section === 'memory' && (
+        {section === 'knowledge' && (
           <>
-            <PageHead
-              kicker="记该记的，用得上才拿出来"
+            <SectionHeading
               title="记忆"
               description="用户确认过的偏好、口径和事实跨会话保留；置顶的进常驻提示，其余按需检索。"
             />
@@ -651,10 +622,33 @@ export function SettingsPage({
               onToggle={onToggleMemory}
               onClear={onClearMemories}
             />
+            <Panel title="记忆整理">
+              <Row
+                stacked
+                name="自动提炼经验"
+                help="每轮正常完成且至少 3 次模型请求时，额外向模型发一次请求，从这一轮里提炼记忆并自动写入（不弹确认卡）。会带上已有记忆清单：同一主题改写原条、相似重复合并、矛盾或过时停用（不删除），变更记进记忆页的整理记录。"
+              >
+                <div className="flex w-full items-center justify-between gap-3">
+                  <span className="text-[12px] text-ink-soft">
+                    {!memoryEnabled
+                      ? '需要先开启跨会话记忆'
+                      : memoryAutoExtract
+                        ? '已开启：每轮达标任务多一次模型请求'
+                        : '已关闭（默认）'}
+                  </span>
+                  <Switch
+                    label="自动提炼经验"
+                    checked={memoryAutoExtract}
+                    disabled={!memoryEnabled}
+                    onCheckedChange={toggleMemoryAutoExtract}
+                  />
+                </div>
+              </Row>
+            </Panel>
           </>
         )}
 
-        {section === 'permissions' && (
+        {section === 'safety' && (
           <>
             <PageHead
               kicker="用到再开，随时能撤"
@@ -665,12 +659,12 @@ export function SettingsPage({
           </>
         )}
 
-        {section === 'files' && (
+        {section === 'safety' && (
           <>
-            <PageHead kicker="按类型浏览" title="文件" description="所有会话的产物。" />
+            <SectionHeading title="文件" description="所有会话的产物。" />
             <Button
               variant="outline"
-              className="h-10 w-full justify-start gap-2 px-3 text-[11px]"
+              className="h-10 w-full justify-start gap-2 px-3 text-[13px]"
               onClick={openAllVfsPage}
             >
               <ExternalLink size={13} />
@@ -679,11 +673,10 @@ export function SettingsPage({
           </>
         )}
 
-        {section === 'privacy' && (
+        {section === 'safety' && (
           <>
-            <PageHead
-              kicker="默认安全"
-              title="决定哪些网站可以操作"
+            <SectionHeading
+              title="网站授权"
               description="授权按站点和工具分别记录，随时可以撤回。"
             />
             <Panel
@@ -692,7 +685,7 @@ export function SettingsPage({
               icon={<ShieldCheck size={15} />}
             >
               {grants.length === 0 ? (
-                <p className="py-4 text-[10.5px] leading-relaxed text-ink-soft">
+                <p className="py-4 text-[13px] leading-relaxed text-ink-soft">
                   还没有站点授权。首次读取其他标签页或执行页面操作时会先问你。
                 </p>
               ) : (
@@ -702,8 +695,8 @@ export function SettingsPage({
                     className="flex items-center justify-between gap-3 py-3"
                   >
                     <div className="min-w-0">
-                      <div className="truncate font-mono text-[9.5px] text-ink">{grant.origin}</div>
-                      <p className="mt-0.5 text-[8.5px] text-ink-soft">
+                      <div className="truncate font-mono text-[12px] text-ink">{grant.origin}</div>
+                      <p className="mt-0.5 text-[12px] text-ink-soft">
                         {TOOL_LABELS[grant.toolName] ?? grant.toolName}
                       </p>
                     </div>
@@ -731,9 +724,9 @@ export function SettingsPage({
           </>
         )}
 
-        {section === 'advanced' && (
+        {section === 'safety' && (
           <>
-            <PageHead kicker="谨慎操作" title="本地数据与诊断" description="删除后无法恢复。" />
+            <SectionHeading title="本地数据" description="删除后无法恢复。" />
             <Panel
               title="本地数据"
               description="会话、工具截图和页面快照都存在这台电脑的浏览器里。"
@@ -769,10 +762,10 @@ export function SettingsPage({
 
       <footer className="flex flex-shrink-0 items-center gap-3 border-t border-line bg-surface/[0.96] px-3 py-2 backdrop-blur">
         <div className="min-w-0 flex-1">
-          <strong className="block truncate text-[10.5px] text-ink">
+          <strong className="block truncate text-[13px] text-ink">
             {notice ?? '所有更改已保存'}
           </strong>
-          <span className="text-[9px] text-ink-soft">v{version} · 本地优先</span>
+          <span className="text-[12px] text-ink-soft">v{version} · 本地优先</span>
         </div>
         <Button type="button" onClick={onClose} className="min-w-[92px]">
           <Check size={14} />

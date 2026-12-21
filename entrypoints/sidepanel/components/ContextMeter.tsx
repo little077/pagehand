@@ -125,9 +125,9 @@ export function ContextMeter({
             style={{ width: `${Math.max(2, usedPercent)}%` }}
           />
         </span>
-        <span className="font-mono text-[10px] font-semibold tabular-nums text-ink-faint">
+        <span className="font-mono text-[13px] font-semibold tabular-nums text-ink-faint">
           {Math.round(context.ratio * 100)}
-          <span className="text-[8.5px]">%</span>
+          <span className="text-[12px]">%</span>
         </span>
       </button>
 
@@ -143,14 +143,14 @@ export function ContextMeter({
             <b className="font-serif text-[15px] font-semibold text-ink">上下文窗口</b>
             <span
               className={cn(
-                'font-mono text-[10.5px] font-semibold text-ink-soft',
+                'font-mono text-[13px] font-semibold text-ink-soft',
                 level === 'high' && 'text-danger',
               )}
             >
               {Math.round(context.ratio * 100)}%
             </span>
           </div>
-          <p className="m-0 mt-1 text-[9.5px] leading-relaxed text-ink-soft">
+          <p className="m-0 mt-1 text-[12px] leading-relaxed text-ink-soft">
             {STATE_TEXT[context.state]}
           </p>
 
@@ -181,10 +181,12 @@ export function ContextMeter({
             />
           </div>
 
-          <div className="mt-2 flex items-baseline justify-between text-[8.5px] text-ink-faint">
+          <div className="mt-2 flex items-baseline justify-between text-[12px] text-ink-faint">
             <span>
               已用{' '}
-              <b className="font-mono text-[9px] text-ink-soft">{formatTokenCount(context.used)}</b>{' '}
+              <b className="font-mono text-[12px] text-ink-soft">
+                {formatTokenCount(context.used)}
+              </b>{' '}
               tokens{context.source === 'estimate' ? '（估算）' : ''}
             </span>
             <span>窗口 {formatTokenCount(context.window)}</span>
@@ -208,26 +210,28 @@ export function ContextMeter({
                   className="size-1.5 flex-none rounded-full"
                   style={{ backgroundColor: SEGMENT_COLORS[segment.kind] }}
                 />
-                <span className="w-[52px] flex-none text-[9px] text-ink-soft">{segment.label}</span>
-                <span className="w-[32px] flex-none text-right font-mono text-[9px] font-semibold text-ink">
+                <span className="w-[52px] flex-none text-[12px] text-ink-soft">
+                  {segment.label}
+                </span>
+                <span className="w-[32px] flex-none text-right font-mono text-[12px] font-semibold text-ink">
                   {Math.round(segment.ratio * 100)}%
                 </span>
-                <span className="w-[44px] flex-none text-right font-mono text-[9px] text-ink-faint">
+                <span className="w-[44px] flex-none text-right font-mono text-[12px] text-ink-faint">
                   {formatTokenCount(segment.tokens)}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-right text-[8.5px] text-ink-faint">
+                <span className="min-w-0 flex-1 truncate text-right text-[12px] text-ink-faint">
                   {segment.note ?? (segment.items !== undefined ? `${segment.items} 项` : '')}
                 </span>
               </button>
             ))}
           </div>
 
-          <p className="m-0 mt-1.5 text-[8.5px] leading-relaxed text-ink-faint">
+          <p className="m-0 mt-1.5 text-[12px] leading-relaxed text-ink-faint">
             进度条只表示用了多少；把指针移到下面某一行，会标出它占的那一截。
           </p>
 
           {context.checkpoint ? (
-            <p className="m-0 mt-2 text-[8.5px] text-ink-faint">
+            <p className="m-0 mt-2 text-[12px] text-ink-faint">
               已压缩 {context.checkpoint.count} 条 · 释放{' '}
               {formatTokenCount(Math.max(0, context.checkpoint.before - context.checkpoint.after))}{' '}
               token
@@ -240,7 +244,7 @@ export function ContextMeter({
             onClick={onCompact}
             disabled={disabled}
             className={cn(
-              'mt-2.5 flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] border border-line bg-surface-soft text-[10.5px] font-semibold text-ink-soft transition',
+              'mt-2.5 flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] border border-line bg-surface-soft text-[13px] font-semibold text-ink-soft transition',
               disabled
                 ? 'cursor-default opacity-55'
                 : 'hover:border-brand/20 hover:bg-brand/[0.08] hover:text-brand-strong',
@@ -249,7 +253,7 @@ export function ContextMeter({
             {context.state === 'compacting' ? <Loader2 size={11} className="animate-spin" /> : null}
             {actionText(context, busy)}
           </button>
-          <p className="m-0 mt-1.5 text-center text-[8.5px] text-ink-faint">
+          <p className="m-0 mt-1.5 text-center text-[12px] text-ink-faint">
             压缩后保留最近 4 轮和当前页地址/标题
           </p>
         </div>

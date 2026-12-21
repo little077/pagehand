@@ -1,3 +1,4 @@
+import { TRUNCATION_NUDGE_PROMPT, TURN_NUDGE_PROMPT } from '@/lib/agent/turn-guard';
 import type { ChatItem } from '@/lib/ipc/protocol';
 import {
   resolveTitle,
@@ -9,8 +10,44 @@ import {
 export interface ForkPlan {
   /** 新分支保留的 UI 条目（已去掉跑到一半的步骤）。 */
   items: ChatItem[];
-  /** 保留这些条目后，模型上下文里应该留下几条用户消息。 */
+  /** 需要保留的模型 user 消息数，包括先前轮次的内部催办。 */
   keptUserCount: number;
+}
+
+// 旧记录没有 promptIndex。只有模型多出了 user 消息且内容完整匹配时，才把它算作催办。
+function legacyPromptCount(record: SessionRecord, kept: number): number {
+  const users = record.items.filter((item) => item.kind === 'user');
+  const prompts: { content: unknown; repliesBefore: number }[] = [];
+  let replies = 0;
+  for (const raw of record.messages) {
+    const message = raw as { role?: string; content?: unknown } | null;
+    if (message?.role === 'assistant') replies++;
+    if (message?.role === 'user')
+      prompts.push({ content: message.content, repliesBefore: replies });
+  }
+  let extra = prompts.length - users.length;
+  if (extra <= 0 || kept === 0) return kept;
+  let visible = 0;
+  let turnStart = 0;
+  for (const [index, prompt] of prompts.entries()) {
+    const { content, repliesBefore } = prompt;
+    const text = Array.isArray(content) && content.length === 1 ? content[0]?.text : content;
+    // 用户也可能原样粘贴催办文案，此时用上一轮实际回复数判定它是否已经结束。
+    const previousCalls = users[visible - 1]?.run?.calls ?? 0;
+    if (
+      extra > 0 &&
+      visible > 0 &&
+      (users[visible]?.text !== text || repliesBefore - turnStart < previousCalls) &&
+      (text === TURN_NUDGE_PROMPT || text === TRUNCATION_NUDGE_PROMPT)
+    ) {
+      extra--;
+      continue;
+    }
+    if (visible === kept) return index;
+    turnStart = repliesBefore;
+    visible++;
+  }
+  return prompts.length;
 }
 
 /**
@@ -48,7 +85,11 @@ export function planFork(
   }
 
   const items = record.items.slice(0, end);
-  return { items, keptUserCount: items.filter((item) => item.kind === 'user').length };
+  const next = record.items.slice(end).find((item) => item.kind === 'user');
+  const keptUserCount =
+    next?.promptIndex ??
+    legacyPromptCount(record, items.filter((item) => item.kind === 'user').length);
+  return { items, keptUserCount };
 }
 
 /**

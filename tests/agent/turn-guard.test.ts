@@ -1,5 +1,52 @@
 import { describe, expect, it } from 'vitest';
-import { isProgressNarration, shouldNudgeTruncated, shouldNudgeTurn } from '@/lib/agent/turn-guard';
+import {
+  hasSideEffect,
+  isProgressNarration,
+  shouldNudgeTruncated,
+  shouldNudgeTurn,
+} from '@/lib/agent/turn-guard';
+import {
+  isBatchable,
+  methodNames,
+  methodSpec,
+  namespaceList,
+} from '@/lib/tools/chrome-api-whitelist';
+
+describe('自动续答的操作判断', () => {
+  it('Chrome 单次操作和批量操作都遵循浏览器工具的读写规则', () => {
+    for (const namespace of namespaceList()) {
+      for (const method of methodNames(namespace)) {
+        expect(hasSideEffect('chrome_api', { namespace, method })).toBe(
+          methodSpec(namespace, method)?.write === true,
+        );
+      }
+      expect(hasSideEffect('chrome_api', { namespace, method: 'batch' })).toBe(
+        isBatchable(namespace),
+      );
+    }
+    expect(hasSideEffect('chrome_api', { namespace: 'help', method: 'bookmarks' })).toBe(false);
+  });
+
+  it.each(['memory', 'skill', 'profile'])('%s 新增、覆盖、删除后不再催办，读取仍可续答', (tool) => {
+    for (const action of ['write', 'delete']) expect(hasSideEffect(tool, { action })).toBe(true);
+    for (const action of ['list', 'read', 'search'])
+      expect(hasSideEffect(tool, { action })).toBe(false);
+  });
+
+  it('区分状态变更、普通读取和实际保存的上传文件', () => {
+    for (const action of ['start', 'submit', 'reopen', 'cancel'])
+      expect(hasSideEffect('flow', { action })).toBe(true);
+    expect(hasSideEffect('flow', { action: 'status' })).toBe(false);
+    expect(hasSideEffect('todo', { items: [] })).toBe(true);
+    expect(hasSideEffect('interact', { action: 'click' })).toBe(true);
+    for (const action of ['scroll', 'wait_for'])
+      expect(hasSideEffect('interact', { action })).toBe(false);
+    expect(hasSideEffect('ask_file', {}, { savedCount: 1 })).toBe(true);
+    expect(hasSideEffect('ask_file', {}, { savedCount: 0 })).toBe(false);
+    for (const tool of ['read_file', 'web_search', 'fetch_url', 'collect'])
+      expect(hasSideEffect(tool, {})).toBe(false);
+  });
+});
 
 describe('进度叙述识别', () => {
   it('「我先看看」这类收尾算进度叙述', () => {

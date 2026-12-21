@@ -91,9 +91,9 @@ function Panel({
     <section className="overflow-hidden rounded-[13px] border border-line bg-surface">
       <div className="flex items-start justify-between gap-3 border-b border-line px-3 py-2.5">
         <div>
-          <h2 className="text-[11.5px] font-semibold text-ink">{title}</h2>
+          <h2 className="text-[13px] font-semibold text-ink">{title}</h2>
           {description && (
-            <p className="mt-0.5 text-[9px] leading-relaxed text-ink-soft">{description}</p>
+            <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">{description}</p>
           )}
         </div>
         {icon && <span className="mt-0.5 flex-shrink-0 text-ink-faint">{icon}</span>}
@@ -142,7 +142,7 @@ function MemoryEditor({
       <div className="space-y-1.5">
         <div className="flex items-baseline justify-between gap-2">
           <Label htmlFor="ph-memory-content">记住什么</Label>
-          <span className="text-[9px] text-ink-faint">
+          <span className="text-[12px] text-ink-faint">
             {chars} / {MEMORY_CONTENT_MAX_CHARS}
           </span>
         </div>
@@ -155,7 +155,7 @@ function MemoryEditor({
           aria-invalid={form.content.trim() === ''}
           onChange={(event) => onChange({ ...form, content: event.target.value })}
         />
-        <p className="text-[9.5px] leading-relaxed text-ink-faint">
+        <p className="text-[12px] leading-relaxed text-ink-faint">
           写成一句独立可读的话。密码、验证码、银行卡、证件号不要填；步骤和流程请存成技能。
         </p>
       </div>
@@ -203,15 +203,15 @@ function MemoryEditor({
             onChange={(event) => onChange({ ...form, host: event.target.value })}
           />
         )}
-        <p className="text-[9.5px] leading-relaxed text-ink-faint">
+        <p className="text-[12px] leading-relaxed text-ink-faint">
           只在某个网站成立的口径选「只在某个网站」，别的网站不会看到它，也不会进入常驻提示。
         </p>
       </div>
 
       <div className="flex items-center justify-between gap-3 rounded-[11px] border border-line bg-app px-2.5 py-2">
         <div className="min-w-0">
-          <p className="text-[10.5px] font-medium text-ink">放进常驻段</p>
-          <p className="mt-0.5 text-[9px] leading-relaxed text-ink-soft">
+          <p className="text-[13px] font-medium text-ink">放进常驻段</p>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
             置顶后每次会话都会带上它（全局范围生效）；不置顶时需要时由 Agent 检索。
           </p>
         </div>
@@ -222,7 +222,7 @@ function MemoryEditor({
         />
       </div>
 
-      {error && <p className="text-[10px] leading-relaxed text-danger">{error}</p>}
+      {error && <p className="text-[13px] leading-relaxed text-danger">{error}</p>}
 
       <div className="flex items-center justify-end gap-2 pt-1">
         <Button variant="ghost" size="sm" onClick={onCancel}>
@@ -320,8 +320,8 @@ export function MemorySettingsPanel({
     >
       <div className="flex items-start justify-between gap-3 border-b border-line pb-2.5">
         <div className="min-w-0">
-          <p className="text-[11px] font-medium text-ink">启用跨会话记忆</p>
-          <p className="mt-0.5 text-[9px] leading-relaxed text-ink-soft">
+          <p className="text-[13px] font-medium text-ink">启用跨会话记忆</p>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
             关闭后不再把记忆放进系统提示，Agent 也不能调用 memory
             工具；已保存的记忆仍留在这里，不会被删除。
           </p>
@@ -336,7 +336,7 @@ export function MemorySettingsPanel({
       <div className="flex items-center gap-2 py-2">
         <Button
           size="sm"
-          className="h-8 rounded-lg px-2.5 text-[10.5px]"
+          className="h-8 rounded-lg px-2.5 text-[13px]"
           onClick={() => {
             setForm(EMPTY_FORM);
             setEditingId(null);
@@ -346,25 +346,25 @@ export function MemorySettingsPanel({
           <Plus size={12} />
           添加记忆
         </Button>
-        <Button variant="ghost" size="sm" className="h-8 px-2 text-[10.5px]" onClick={onRefresh}>
+        <Button variant="ghost" size="sm" className="h-8 px-2 text-[13px]" onClick={onRefresh}>
           刷新
         </Button>
-        <span className="ml-auto text-[9.5px] text-ink-faint">
+        <span className="ml-auto text-[12px] text-ink-faint">
           {memories.length} / {MEMORY_MAX_COUNT}
         </span>
       </div>
 
       <div className="mb-2 flex items-center gap-2 rounded-[11px] border border-line bg-app px-2.5 py-2">
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-medium text-ink">整理记忆</p>
-          <p className="mt-0.5 text-[9px] leading-relaxed text-ink-soft">
+          <p className="text-[13px] font-medium text-ink">整理记忆</p>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
             让模型通读启用的记忆：合并相似重复、停用矛盾或过时的条目；不新增，停用不删除。
           </p>
         </div>
         <Button
           variant="outline"
           size="sm"
-          className="h-7 flex-shrink-0 px-2 text-[10px]"
+          className="h-7 flex-shrink-0 px-2 text-[13px]"
           disabled={organizing}
           aria-label="立即整理记忆"
           onClick={onOrganize}
@@ -374,17 +374,17 @@ export function MemorySettingsPanel({
         </Button>
       </div>
 
-      {error && <p className="pb-2 text-[10px] leading-relaxed text-danger">{error}</p>}
+      {error && <p className="pb-2 text-[13px] leading-relaxed text-danger">{error}</p>}
       {notice && !error && (
-        <p className="pb-2 text-[10px] leading-relaxed text-ink-soft">{notice}</p>
+        <p className="pb-2 text-[13px] leading-relaxed text-ink-soft">{notice}</p>
       )}
 
       {loading ? (
-        <p className="rounded-xl bg-app px-3 py-8 text-center text-[10px] leading-relaxed text-ink-faint">
+        <p className="rounded-xl bg-app px-3 py-8 text-center text-[13px] leading-relaxed text-ink-faint">
           正在读取本机记忆…
         </p>
       ) : memories.length === 0 ? (
-        <p className="rounded-xl bg-app px-3 py-8 text-center text-[10px] leading-relaxed text-ink-faint">
+        <p className="rounded-xl bg-app px-3 py-8 text-center text-[13px] leading-relaxed text-ink-faint">
           还没有记忆。对 Agent 说「记住…」，或者点上面的「添加记忆」。
         </p>
       ) : (
@@ -406,15 +406,15 @@ export function MemorySettingsPanel({
                     strokeWidth={1.7}
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="break-words text-[11.5px] leading-relaxed text-ink">
+                    <p className="break-words text-[13px] leading-relaxed text-ink">
                       {memory.content}
                       {!memory.enabled && (
-                        <span className="ml-1 text-[9px] text-ink-faint">
+                        <span className="ml-1 text-[12px] text-ink-faint">
                           已停用{memory.disabledReason ? `：${memory.disabledReason}` : ''}
                         </span>
                       )}
                     </p>
-                    <p className="mt-1 text-[9px] text-ink-faint">
+                    <p className="mt-1 text-[12px] text-ink-faint">
                       {MEMORY_KIND_LABELS[memory.kind]} · {scopeLabel(memory.scope)} ·{' '}
                       {ORIGIN_LABEL[memory.origin]} · {formatRelativeTime(memory.updatedAt, now)}
                       {memory.auto
@@ -425,7 +425,7 @@ export function MemorySettingsPanel({
                 </div>
 
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                  <span className="flex items-center gap-1.5 text-[9.5px] text-ink-soft">
+                  <span className="flex items-center gap-1.5 text-[12px] text-ink-soft">
                     置顶
                     <Switch
                       label={`置顶记忆：${label}`}
@@ -433,7 +433,7 @@ export function MemorySettingsPanel({
                       onCheckedChange={(checked) => onToggle(memory.id, { pinned: checked })}
                     />
                   </span>
-                  <span className="flex items-center gap-1.5 text-[9.5px] text-ink-soft">
+                  <span className="flex items-center gap-1.5 text-[12px] text-ink-soft">
                     启用
                     <Switch
                       label={`启用记忆：${label}`}
@@ -445,7 +445,7 @@ export function MemorySettingsPanel({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-7 px-2 text-[10px]"
+                      className="h-7 px-2 text-[13px]"
                       aria-label={`编辑记忆：${label}`}
                       onClick={() => {
                         setForm(formFromMemory(memory));
@@ -459,7 +459,7 @@ export function MemorySettingsPanel({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-7 px-2 text-[10px] hover:bg-danger/10 hover:text-danger"
+                      className="h-7 px-2 text-[13px] hover:bg-danger/10 hover:text-danger"
                       aria-label={`删除记忆：${label}`}
                       onClick={() => setConfirmId(confirmId === memory.id ? null : memory.id)}
                     >
@@ -471,14 +471,14 @@ export function MemorySettingsPanel({
 
                 {confirmId === memory.id && (
                   <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.05] px-2.5 py-1.5">
-                    <span className="text-[10px] text-danger">
+                    <span className="text-[13px] text-danger">
                       删除后不能恢复，以后会话不会再看到
                     </span>
                     <div className="flex items-center gap-1.5">
                       <Button
                         variant="destructive"
                         size="sm"
-                        className="h-7 rounded-md px-2 text-[10px]"
+                        className="h-7 rounded-md px-2 text-[13px]"
                         onClick={() => {
                           setConfirmId(null);
                           onDelete(memory.id);
@@ -489,7 +489,7 @@ export function MemorySettingsPanel({
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-7 px-2 text-[10px]"
+                        className="h-7 px-2 text-[13px]"
                         onClick={() => setConfirmId(null)}
                       >
                         取消
@@ -507,14 +507,14 @@ export function MemorySettingsPanel({
         <div className="mt-3 border-t border-line pt-2">
           {confirmClear ? (
             <div className="flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.05] px-2.5 py-1.5">
-              <span className="text-[10px] text-danger">
+              <span className="text-[13px] text-danger">
                 要清除全部 {memories.length} 条记忆吗？
               </span>
               <div className="flex items-center gap-1.5">
                 <Button
                   variant="destructive"
                   size="sm"
-                  className="h-7 rounded-md px-2 text-[10px]"
+                  className="h-7 rounded-md px-2 text-[13px]"
                   onClick={() => {
                     setConfirmClear(false);
                     onClear();
@@ -525,7 +525,7 @@ export function MemorySettingsPanel({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-7 px-2 text-[10px]"
+                  className="h-7 px-2 text-[13px]"
                   onClick={() => setConfirmClear(false)}
                 >
                   取消
@@ -536,7 +536,7 @@ export function MemorySettingsPanel({
             <Button
               variant="ghost"
               size="sm"
-              className="h-7 px-2 text-[10px] text-danger hover:bg-danger/[0.06] hover:text-danger"
+              className="h-7 px-2 text-[13px] text-danger hover:bg-danger/[0.06] hover:text-danger"
               onClick={() => setConfirmClear(true)}
             >
               <Trash2 size={11} />
@@ -548,11 +548,11 @@ export function MemorySettingsPanel({
 
       {logs.length > 0 && (
         <div className="mt-3 border-t border-line pt-2">
-          <p className="text-[10px] font-medium text-ink">最近整理记录</p>
+          <p className="text-[13px] font-medium text-ink">最近整理记录</p>
           <ul className="mt-1.5 space-y-1.5">
             {logs.slice(0, 3).map((log) => (
               <li key={log.id} className="rounded-[10px] border border-line bg-app px-2.5 py-2">
-                <p className="text-[9.5px] leading-relaxed text-ink-soft">
+                <p className="text-[12px] leading-relaxed text-ink-soft">
                   {formatRelativeTime(log.at, now)} ·{' '}
                   {log.kind === 'extract' ? '自动提炼' : '立即整理'} · {log.summary}
                 </p>
@@ -561,7 +561,7 @@ export function MemorySettingsPanel({
                     {log.details.map((detail) => (
                       <li
                         key={`${log.id}:${detail}`}
-                        className="break-words text-[9px] leading-relaxed text-ink-faint"
+                        className="break-words text-[12px] leading-relaxed text-ink-faint"
                       >
                         {detail}
                       </li>
@@ -574,7 +574,7 @@ export function MemorySettingsPanel({
         </div>
       )}
 
-      <p className="mt-3 border-t border-line pt-2 text-[9px] leading-relaxed text-ink-faint">
+      <p className="mt-3 border-t border-line pt-2 text-[12px] leading-relaxed text-ink-faint">
         记忆只保存在这台电脑的浏览器里，不会上传到 Pagehand
         服务器；但会随请求发给你自己配置的模型。写入、修改、删除都会立即生效。
       </p>

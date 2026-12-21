@@ -8,10 +8,10 @@ function Row({ label, values }: { label: string; values: string[] }) {
   if (values.length === 0) return null;
   return (
     <div className="mt-2">
-      <p className="m-0 text-[9px] font-semibold tracking-[0.08em] text-ink-faint">{label}</p>
+      <p className="m-0 text-[12px] font-semibold tracking-[0.08em] text-ink-faint">{label}</p>
       <ul className="m-0 mt-1 list-none space-y-0.5 p-0">
         {values.map((value) => (
-          <li key={value} className="text-[10px] leading-relaxed text-ink-soft">
+          <li key={value} className="text-[13px] leading-relaxed text-ink-soft">
             · {value}
           </li>
         ))}
@@ -34,7 +34,7 @@ export function ContextDivider({ item }: { item: ContextDividerItem }) {
           onClick={() => setOpen((value) => !value)}
           aria-expanded={open}
           className={cn(
-            'inline-flex flex-none items-center gap-1 rounded-full border px-2.5 py-1 text-[9px] font-semibold transition',
+            'inline-flex flex-none items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-semibold transition',
             item.status === 'degraded'
               ? 'border-warning/25 bg-warning/[0.08] text-warning'
               : 'border-line bg-surface-soft text-ink-soft hover:border-line-strong hover:text-ink',
@@ -51,14 +51,14 @@ export function ContextDivider({ item }: { item: ContextDividerItem }) {
 
       {open ? (
         <div className="mx-auto mt-2 max-w-[92%] rounded-xl border border-line bg-surface-soft/70 px-3 py-2.5">
-          <p className="m-0 text-[10px] leading-relaxed text-ink-soft">
+          <p className="m-0 text-[13px] leading-relaxed text-ink-soft">
             模型现在只看到下面这份工作记忆；上方原文仍保存在本机，不会发给模型。
           </p>
-          <p className="m-0 mt-2 text-[10.5px] font-semibold text-ink">
+          <p className="m-0 mt-2 text-[13px] font-semibold text-ink">
             目标：{memory.goal || '（未记录）'}
           </p>
           {memory.page ? (
-            <p className="m-0 mt-1 text-[9.5px] text-ink-faint">
+            <p className="m-0 mt-1 text-[12px] text-ink-faint">
               当前页：{memory.page.title || '（无标题）'} · {memory.page.url}
             </p>
           ) : null}
@@ -75,11 +75,11 @@ export function ContextDivider({ item }: { item: ContextDividerItem }) {
             label="踩过的坑"
             values={memory.errors.map((entry) => `${entry.what}；避免：${entry.avoid}`)}
           />
-          <p className="m-0 mt-2 text-[9.5px] leading-relaxed text-ink-soft">
+          <p className="m-0 mt-2 text-[12px] leading-relaxed text-ink-soft">
             下一步：{memory.nextStep || '（未记录）'}
           </p>
           {memory.refs.length > 0 ? (
-            <p className="m-0 mt-2 break-all text-[9px] text-ink-faint">
+            <p className="m-0 mt-2 break-all text-[12px] text-ink-faint">
               原文句柄：{memory.refs.join(' · ')}
             </p>
           ) : null}

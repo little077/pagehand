@@ -21,11 +21,11 @@ import {
   isDebugTrace,
   markLlmFirstToken,
   markLlmStalled,
-  setRunAnswer,
+  recordAssistantOutput,
 } from '@/lib/debug/trace';
 import { renderFlowForPrompt } from '@/lib/flow/engine';
 import { bindFlowChangeListener } from '@/lib/flow/publisher';
-import { deleteFlowsForSession, latestFlowRunForSession } from '@/lib/flow/store';
+import { deleteFlowsForSession, restoreFlowForSession } from '@/lib/flow/store';
 import { FLOW_EVENT_LABEL, type FlowEvent, type FlowRun } from '@/lib/flow/types';
 import type {
   BgToUi,
@@ -37,6 +37,7 @@ import type {
   ImageAttachment,
   InteractionItem,
   ProviderConfig,
+  RunProgress,
   SessionSnapshot,
   SkillRef,
   TaskItem,
@@ -65,7 +66,7 @@ import {
   type SessionRecord,
   type SessionTitle,
 } from '@/lib/sessions/record';
-import { repairRecord } from '@/lib/sessions/repair';
+import { repairRecord, repairToolResults } from '@/lib/sessions/repair';
 import {
   listSessions,
   loadCurrentSessionId,
@@ -89,12 +90,21 @@ import { RuntimeKeepAlive } from './keepalive';
 import { judgeLlmCall, LLM_IDLE_TIMEOUT_MS } from './llm-watchdog';
 import { toPiModel } from './model';
 import { evaluateToolGate, TOOL_GATES } from './permission-gate';
+import { toolActivity, toolOutcome } from './progress';
 import { buildSystemPrompt } from './prompt';
+import { publicReasoningSummary } from './reasoning-summary';
 import { RepeatGuard } from './repeat-guard';
-import { type RunStopInfo, type StopReason, shouldStopForIterationLimit } from './run-stop';
+import {
+  iterationWrapUpStart,
+  type RunStopInfo,
+  type StopReason,
+  shouldStopForIterationLimit,
+} from './run-stop';
 import { clearToolTargets, releaseToolTarget } from './tool-targets';
 import {
-  SIDE_EFFECT_TOOLS,
+  hasSideEffect,
+  ITERATION_FINAL_PROMPT,
+  ITERATION_WRAP_UP_PROMPT,
   shouldNudgeTruncated,
   shouldNudgeTurn,
   TRUNCATION_NUDGE_PROMPT,
@@ -103,6 +113,16 @@ import {
 
 const MAX_TRACE = 100;
 const openAICompatibleStreams = openAICompletionsApi();
+const ITERATION_WRAP_UP_TOOLS = new Set([
+  'create_dir',
+  'edit_file',
+  'list_files',
+  'read_artifact',
+  'read_file',
+  'todo',
+  'write_file',
+  'job_report',
+]);
 
 const INTERACTION_STATUS_LABEL: Record<InteractionStatus, string> = {
   answered: '已收到回答',
@@ -144,8 +164,6 @@ export class AgentSession {
 
   private agent: Agent | null = null;
   private seq = 0;
-  /** 压缩归档的序号：同一会话里按 turn-1、turn-2 递增，便于按时间回读。 */
-  private archiveSeq = 0;
   private streamingId: string | null = null;
   private sessionId: string | null = null;
   private sessionCreatedAt = 0;
@@ -158,6 +176,8 @@ export class AgentSession {
   private restoredMessages: unknown[] | null = null;
   /** 落盘串行执行，避免一次长任务里并发写同一条记录。 */
   private writeChain: Promise<void> = Promise.resolve();
+  /** 新会话首次落盘成功后才更新恢复指针。 */
+  private pendingCurrentId: string | null = null;
   /** 正在跑的那一轮，用于发新消息时先把它收尾。 */
   private running: Promise<void> | null = null;
   /** 本次 Service Worker 生命周期里是否已经读过磁盘，重连时不能再读一次盖掉内存。 */
@@ -177,6 +197,9 @@ export class AgentSession {
   private runUsage = { calls: 0, tokens: 0, cacheRead: 0 };
   /** 本轮是由哪条用户消息发起的，结束时把结果写回它。 */
   private runUserId: string | null = null;
+  private progress: RunProgress | null = null;
+  private lastTextElapsedMs: number | undefined;
+  private llmRequestedAt: number | undefined;
   /** 上下文压缩检查点；随会话落盘。 */
   private checkpoints: ContextCheckpoint[] = [];
   /** 每次请求前重建上下文、到水位时压缩。 */
@@ -198,6 +221,8 @@ export class AgentSession {
   } | null = null;
   /** 收尾守卫每轮最多提醒一次。 */
   private turnNudged = false;
+  /** 只统计真正进入执行阶段的操作，不能依赖可选的调试记录。 */
+  private sideEffectCalls = 0;
   /** 上一条模型响应的结束原因；用来识别「输出被截断」。 */
   private lastFinishReason: string | null = null;
   /** 用户点过停止：即使模型刚好结束，也不要再自动催它继续。 */
@@ -211,6 +236,8 @@ export class AgentSession {
   /** 单轮模型请求上限（来自界面设置，默认开启、150 次）。 */
   private iterationLimitEnabled = true;
   private maxIterations = DEFAULT_MAX_ITERATIONS;
+  private iterationWrapUpActive = false;
+  private iterationFinalPrompted = false;
   /** 正在后台跑的自动提炼 / 整理任务数；期间保持 Service Worker 存活。 */
   private autoMemoryTasks = 0;
 
@@ -233,6 +260,7 @@ export class AgentSession {
       trace: this.trace,
       debugTrace: this.debugTrace,
       busy: this.busy,
+      progress: this.progress,
       sessionId: this.sessionId,
       title: this.title,
       context: this.contextSnapshot,
@@ -453,6 +481,7 @@ export class AgentSession {
     if (!this.sessionId) {
       const sessionId = crypto.randomUUID();
       this.sessionId = sessionId;
+      this.pendingCurrentId = sessionId;
       setReadScope(sessionId);
       this.sessionCreatedAt = Date.now();
       this.title = createSessionTitle(titleSeed);
@@ -470,10 +499,14 @@ export class AgentSession {
     }
 
     const userId = `u-${++this.seq}`;
+    const history = this.agent?.state.messages ?? this.restoredMessages ?? [];
     this.items.push({
       kind: 'user',
       id: userId,
       text,
+      promptIndex: history.filter(
+        (message) => (message as { role?: string } | null)?.role === 'user',
+      ).length,
       ...(skills.length > 0 ? { skills } : {}),
       ...(images.length > 0 ? { attachments: images } : {}),
       ...(storedFiles.length > 0 ? { files: storedFiles } : {}),
@@ -538,6 +571,7 @@ export class AgentSession {
     this.abortRequested = false;
     this.startRun();
     this.setBusy(true);
+    this.reportProgress('正在准备任务');
 
     const turn = this.runTurn(promptText, images);
     this.running = turn;
@@ -617,13 +651,14 @@ export class AgentSession {
     const sessionId = this.sessionId;
     if (!sessionId || !text.trim()) return [];
 
-    this.archiveSeq += 1;
+    // 后台重启后不能复用历史归档路径，同一次归档的分片共享一个编号。
+    const archiveId = crypto.randomUUID();
     const chunks = archiveChunks(text);
     const refs: string[] = [];
     try {
       for (const [index, chunk] of chunks.entries()) {
         const suffix = chunks.length > 1 ? `-${index + 1}` : '';
-        const path = joinPath('cache/archive', `turn-${this.archiveSeq}${suffix}.md`);
+        const path = joinPath('cache/archive', `turn-${archiveId}${suffix}.md`);
         const info = await putTextFile({
           sessionId,
           path,
@@ -697,7 +732,7 @@ export class AgentSession {
         })),
       );
       // 模型用一句「我先看看」收尾时催一次；只催一次，且只在没动手时。
-      const nudge = this.runStopReason ? null : this.maybeNudgeTurn();
+      const nudge = this.maybeNudgeTurn();
       if (nudge) await agent.prompt(nudge);
     } catch (error) {
       const message = errorMessage(error);
@@ -707,6 +742,10 @@ export class AgentSession {
     } finally {
       this.endLlmWatch();
       clearToolTargets();
+      // 手动停止会让执行器提前退出，续聊前先补齐同批未完成的工具结果。
+      if (this.agent && (this.runAborted || this.abortRequested || this.runFailed)) {
+        this.agent.state.messages = repairToolResults(this.agent.state.messages) as AgentMessage[];
+      }
       const digest = this.buildAutoExtractDigest();
       const info = this.finishRun();
       this.finishDebugRun(
@@ -805,10 +844,16 @@ export class AgentSession {
    * 只提醒一次；用户点过停止就不再催。
    */
   private maybeNudgeTurn(): string | null {
-    if (this.turnNudged || this.abortRequested) return null;
+    if (
+      this.turnNudged ||
+      this.abortRequested ||
+      this.runStopReason ||
+      this.runAborted ||
+      this.runFailed
+    )
+      return null;
     const answer = this.lastAssistantAnswer();
-    const sideEffectCalls =
-      this.currentDebugRun?.steps.filter((step) => SIDE_EFFECT_TOOLS.has(step.tool)).length ?? 0;
+    const { sideEffectCalls } = this;
     const truncated = shouldNudgeTruncated({
       answer,
       sideEffectCalls,
@@ -816,6 +861,7 @@ export class AgentSession {
       finishReason: this.lastFinishReason,
     });
     if (!truncated && !shouldNudgeTurn({ answer, sideEffectCalls, nudged: false })) return null;
+    if (this.stopForIterationLimit('nudge')) return null;
 
     this.turnNudged = true;
     if (truncated) {
@@ -836,11 +882,13 @@ export class AgentSession {
     return '';
   }
 
-  /** 每次模型请求开始：记一条调用事件，并启动看门狗。 */
+  /** 收到流式响应后启动看门狗。诊断耗时包含等待响应头的时间。 */
   private startLlmWatch(): void {
     this.endLlmWatch();
     const now = Date.now();
-    const event = this.currentDebugRun ? beginLlmCall(this.currentDebugRun, now) : null;
+    const event = this.currentDebugRun
+      ? beginLlmCall(this.currentDebugRun, this.llmRequestedAt ?? now)
+      : null;
     this.llmWatch = {
       startedAt: now,
       lastActivityAt: now,
@@ -856,14 +904,19 @@ export class AgentSession {
    * 任何增量都算「还在动」；但「首 token」只在用户看到第一个字时打点，
    * 否则思考型模型的 TTFT 会被思考阶段污染，没法用来判断响应快慢。
    */
-  private touchLlmActivity(updateType: string): void {
+  private touchLlmActivity(
+    update: Extract<AgentEvent, { type: 'message_update' }>['assistantMessageEvent'],
+  ): void {
     const watch = this.llmWatch;
     if (!watch) return;
     watch.lastActivityAt = Date.now();
-    if (updateType !== 'text_delta') return;
-    if (watch.event && watch.event.firstTokenAt === undefined) {
-      markLlmFirstToken(watch.event, watch.lastActivityAt);
-    }
+    if (update.type === 'thinking_delta') this.reportProgress('模型正在分析');
+    if (update.type === 'toolcall_start' || update.type === 'toolcall_delta')
+      this.reportProgress('正在准备下一步操作');
+    if (update.type !== 'text_delta' || !update.delta.trim()) return;
+    this.lastTextElapsedMs = this.elapsedRunMs(watch.lastActivityAt);
+    if (watch.event) markLlmFirstToken(watch.event, watch.lastActivityAt);
+    this.reportProgress('正在生成正文');
   }
 
   private checkLlmWatch(): void {
@@ -888,14 +941,7 @@ export class AgentSession {
         `已 ${idleSeconds} 秒没有新输出，本次调用累计 ${totalSeconds} 秒`,
       );
       this.addDebugNote(`单次模型调用 ${idleSeconds} 秒没有新输出，已提示用户`);
-      if (this.streamingId) {
-        this.emit({
-          type: 'assistant_delta',
-          id: this.streamingId,
-          text: `（模型响应较慢：已 ${idleSeconds} 秒没有新输出，仍在生成；可按停止中断。）\n\n`,
-        });
-      }
-      return;
+      this.reportProgress('模型响应较慢，仍在等待输出');
     }
 
     if (verdict === 'timeout' || verdict === 'overrun') {
@@ -932,10 +978,53 @@ export class AgentSession {
     this.emitDebugTrace();
   }
 
-  /** 本轮开始时重置计时与用量：不设上限，只记录这一轮花了多少。 */
+  /** 只在阶段变化或操作结束时推送，计时由侧栏本地刷新。 */
+  private reportProgress(
+    activity: string,
+    toolCallId?: string,
+    result?: string,
+    failed = false,
+  ): void {
+    if (!this.runUserId) return;
+    const previous = this.progress;
+    // 进度包含正在等待的这一次，迭代上限仍按已结束的回复计算。
+    const calls = this.runUsage.calls + (this.llmRequestedAt !== undefined ? 1 : 0);
+    const unchanged =
+      !toolCallId &&
+      previous?.activity === activity &&
+      previous.calls === calls &&
+      previous.pausedAt === this.runPausedAt;
+    // 连续输出时只同步最新正文时间，避免为每个字重复发送进度或记日志。
+    if (unchanged && (this.lastTextElapsedMs ?? 0) - (previous?.lastTextElapsedMs ?? 0) < 2_000)
+      return;
+    this.progress = {
+      userId: this.runUserId,
+      startedAt: this.runStartedAt,
+      pausedAt: this.runPausedAt,
+      pausedMs: this.runPausedMs,
+      activity,
+      latest: result ?? previous?.latest,
+      lastTextElapsedMs: this.lastTextElapsedMs,
+      steps: (previous?.steps ?? 0) + (result ? 1 : 0),
+      failed: (previous?.failed ?? 0) + (failed ? 1 : 0),
+      calls,
+      tokens: this.runUsage.tokens,
+      limit: this.iterationLimitEnabled ? this.maxIterations : null,
+    };
+    this.emit({ type: 'run_progress', ...this.progress });
+    const run = this.currentDebugRun;
+    if (unchanged || run?.status !== 'running') return;
+    run.progressEvents ??= [];
+    run.progressEvents.push({ at: Date.now(), activity, toolCallId, result });
+  }
+
   private startRun(): void {
+    this.sideEffectCalls = 0;
     this.repeatGuard = new RepeatGuard({ isReadOnly: isReadOnlyTool });
     this.runStartedAt = Date.now();
+    this.lastTextElapsedMs = undefined;
+    this.llmRequestedAt = undefined;
+    this.progress = null;
     this.runPausedAt = null;
     this.runPausedMs = 0;
     this.runStopReason = null;
@@ -943,14 +1032,95 @@ export class AgentSession {
     this.runFailed = false;
     this.runUsage = { calls: 0, tokens: 0, cacheRead: 0 };
     this.lastFinishReason = null;
+    this.iterationWrapUpActive = false;
+    this.iterationFinalPrompted = false;
+  }
+
+  private queueIterationPrompt(prompt: string, limit: number, final = false): void {
+    const calls = this.runUsage.calls;
+    const budgetNote = final
+      ? `下一次是第 ${calls + 1}/${limit} 次请求，也是本轮最后一次请求。`
+      : `当前已用 ${calls}/${limit} 次请求，剩余 ${limit - calls} 次。`;
+    this.agent?.steer({
+      role: 'user',
+      content: `${prompt}\n\n${budgetNote}`,
+      timestamp: Date.now(),
+    });
+  }
+
+  private canUseIterationWrapUpTool(toolName: string): boolean {
+    if (!ITERATION_WRAP_UP_TOOLS.has(toolName)) return false;
+    return toolName !== 'todo' || this.tasks.length > 0;
+  }
+
+  private advanceIterationWrapUp(): void {
+    if (!this.iterationLimitEnabled || !Number.isFinite(this.maxIterations)) return;
+    const limit = Math.max(1, Math.floor(this.maxIterations));
+    if (this.runUsage.calls >= limit) return;
+    const start = iterationWrapUpStart(this.maxIterations);
+    if (start === null) return;
+
+    if (!this.iterationWrapUpActive && this.runUsage.calls >= start) {
+      this.iterationWrapUpActive = true;
+      this.pushTrace(
+        'run',
+        '请求预算进入收尾阶段',
+        `${this.runUsage.calls}/${limit} 次模型请求，开始保存已有进度`,
+      );
+      if (this.runUsage.calls >= limit - 1) {
+        this.iterationFinalPrompted = true;
+        this.queueIterationPrompt(
+          `${ITERATION_WRAP_UP_PROMPT}\n\n${ITERATION_FINAL_PROMPT}`,
+          limit,
+          true,
+        );
+        return;
+      }
+      this.queueIterationPrompt(ITERATION_WRAP_UP_PROMPT, limit);
+    }
+
+    if (
+      this.iterationWrapUpActive &&
+      !this.iterationFinalPrompted &&
+      this.runUsage.calls >= limit - 1
+    ) {
+      this.iterationFinalPrompted = true;
+      this.pushTrace('run', '已预留最后一次请求用于总结');
+      this.queueIterationPrompt(ITERATION_FINAL_PROMPT, limit, true);
+    }
+  }
+
+  private stopForIterationLimit(next: 'tools' | 'nudge'): boolean {
+    if (
+      !shouldStopForIterationLimit({
+        enabled: this.iterationLimitEnabled,
+        calls: this.runUsage.calls,
+        maxIterations: this.maxIterations,
+        hasToolCalls: next === 'tools',
+        needsNudge: next === 'nudge',
+      })
+    )
+      return false;
+
+    // 由 beforeToolCall 拒绝整批工具，再由 finishTurn 收轮。直接 abort 会让后续调用缺少配对结果。
+    this.runStopReason = 'iteration_limit';
+    this.pushTrace(
+      'run',
+      '达到本轮迭代上限，已停止',
+      `${this.runUsage.calls}/${this.maxIterations} 次模型请求`,
+    );
+    this.addDebugNote(`迭代上限：第 ${this.runUsage.calls} 次模型请求后已停止`);
+    return true;
+  }
+
+  private elapsedRunMs(at: number): number {
+    return Math.max(0, (this.runPausedAt ?? at) - this.runStartedAt - this.runPausedMs);
   }
 
   /** 一轮结束时收口：写回耗时与用量，通知侧边栏，并清空本轮状态。 */
   private finishRun(): RunStopInfo | null {
     if (!this.runUserId) return null;
-    const end = Date.now();
-    const paused = this.runPausedAt === null ? 0 : Math.max(0, end - this.runPausedAt);
-    const elapsedMs = Math.max(0, end - this.runStartedAt - this.runPausedMs - paused);
+    const elapsedMs = this.elapsedRunMs(Date.now());
     const reason: StopReason =
       this.runStopReason ?? (this.runAborted ? 'aborted' : this.runFailed ? 'error' : 'completed');
     const info: RunStopInfo = {
@@ -962,6 +1132,7 @@ export class AgentSession {
     };
     const userId = this.runUserId;
     this.runUserId = null;
+    this.progress = null;
     const item = this.findItem(userId);
     if (item?.kind === 'user') item.run = info;
     this.emit({ type: 'run_end', userId, info });
@@ -1094,10 +1265,10 @@ export class AgentSession {
     this.title = record.title;
     this.items = repaired.items;
     this.restoredMessages = repaired.messages;
-    this.checkpoints = Array.isArray(record.checkpoints) ? record.checkpoints : [];
+    this.checkpoints = repaired.checkpoints;
     this.tasks = normalizeTasks(record.tasks);
     setTasks(this.tasks);
-    this.flow = await latestFlowRunForSession(record.id).catch(() => null);
+    this.flow = null;
     this.contextRunner = null;
     this.contextSnapshot = null;
     this.repeatGuard = null;
@@ -1114,6 +1285,14 @@ export class AgentSession {
     this.setBusy(false);
     // 历史消息的 id 是 u-1 / a-2 这种自增形式，新消息必须接着编号，否则 UI 的 key 会撞车。
     this.seq = resumeSequence(repaired.items);
+    try {
+      this.flow = await restoreFlowForSession(record.id);
+    } catch (error) {
+      this.emit({
+        type: 'error',
+        message: `恢复流程失败，重新打开会话可重试：${errorMessage(error)}`,
+      });
+    }
 
     if (repaired.interrupted > 0) {
       this.emit({
@@ -1237,11 +1416,13 @@ export class AgentSession {
     if (!guard || !result.content || result.content.length === 0) return null;
     const outcome = guard.apply({ tool, args, blocks: result.content });
     if (outcome.stuck) {
-      // 连续多次读到逐字相同的内容：继续跑只是重复烧 token，直接收轮。
-      // 先写 stopReason 再 abort，abort 的回调才不会把原因覆盖成 aborted。
+      // 交给 beforeToolCall 拦截剩余操作，再由 finishTurn 收轮，保留配对的工具结果。
       this.runStopReason ??= 'stuck';
-      this.pushTrace('run', '连续没有新进展，已停止', `${tool} · 第 ${outcome.repeat} 次相同结果`);
-      this.agent?.abort();
+      this.pushTrace(
+        'run',
+        '连续没有新进展，已停止',
+        `${tool} · 连续 ${outcome.consecutive} 次相同结果`,
+      );
       return outcome.blocks;
     }
     if (outcome.action === 'none') return null;
@@ -1298,7 +1479,13 @@ export class AgentSession {
     if (!this.sessionId) return;
     const record = this.toRecord();
     this.writeChain = this.writeChain
-      .then(() => writeSession(record))
+      .then(async () => {
+        await writeSession(record);
+        if (this.pendingCurrentId === record.id && this.sessionId === record.id) {
+          await saveCurrentSessionId(record.id);
+          if (this.pendingCurrentId === record.id) this.pendingCurrentId = null;
+        }
+      })
       .catch((error: unknown) => {
         console.error('[pagehand] failed to persist session', error);
       });
@@ -1329,12 +1516,19 @@ export class AgentSession {
         tools,
         thinkingLevel: 'off',
       },
-      streamFn: (model, context, options) =>
-        openAICompatibleStreams.streamSimple(model, context, options),
+      streamFn: (model, context, options) => {
+        // 从发起请求开始计数。部分接口要等到收到响应头后才会发 message_start。
+        this.llmRequestedAt = Date.now();
+        this.reportProgress('正在等待模型响应');
+        return openAICompatibleStreams.streamSimple(model, context, options);
+      },
       getApiKey: () => this.config?.apiKey,
       // 同批混有成功结果时，单个工具的 terminate 不会结束 pi 循环。
       finishTurn: () => (this.runStopReason || this.runAborted ? { action: 'end' } : undefined),
       beforeToolCall: async ({ toolCall, args }, signal) => {
+        if (this.runStopReason === 'stuck') {
+          return { block: true, terminate: true, reason: '连续读取没有新进展，后续操作均未执行。' };
+        }
         if (this.runStopReason === 'permission_denied') {
           return { block: true, terminate: true, reason: '用户已拒绝授权，本轮后续操作均未执行。' };
         }
@@ -1347,6 +1541,12 @@ export class AgentSession {
         }
         if (!ALLOWED_TOOL_NAMES.has(toolCall.name)) {
           return { block: true, reason: `工具 ${toolCall.name} 当前未开放。` };
+        }
+        if (this.iterationWrapUpActive && !this.canUseIterationWrapUpTool(toolCall.name)) {
+          return {
+            block: true,
+            reason: '本轮已进入请求预算收尾阶段，请停止搜索和页面操作，只保存已有成果并整理摘要。',
+          };
         }
         if (this.repeatGuard?.blocked(toolCall.name, args)) {
           return {
@@ -1366,6 +1566,9 @@ export class AgentSession {
         );
       },
       afterToolCall: async (context) => {
+        if (hasSideEffect(context.toolCall.name, context.args, context.result.details)) {
+          this.sideEffectCalls += 1;
+        }
         releaseToolTarget(context.toolCall.id);
         this.notifyVfsIfChanged(context.toolCall.name);
         this.syncTasksIfChanged(context.toolCall.name);
@@ -1466,8 +1669,20 @@ export class AgentSession {
       case 'message_update': {
         if (!this.streamingId) return;
         const update = event.assistantMessageEvent;
-        // 思考与工具参数的增量同样说明流还活着，只是不显示给用户，不能因此判超时。
-        this.touchLlmActivity(update.type);
+        // 只对外提供状态和供应商标记的公开摘要，其他增量仅用于保活。
+        this.touchLlmActivity(update);
+        if (update.type === 'thinking_end') {
+          const summary = publicReasoningSummary(update.partial);
+          const item = this.findItem(this.streamingId);
+          if (summary && item?.kind === 'assistant' && item.reasoningSummary !== summary) {
+            item.reasoningSummary = summary;
+            this.emit({
+              type: 'assistant_summary',
+              id: this.streamingId,
+              reasoningSummary: summary,
+            });
+          }
+        }
         if (update.type !== 'text_delta') return;
         const item = this.findItem(this.streamingId);
         if (item?.kind === 'assistant') {
@@ -1482,24 +1697,35 @@ export class AgentSession {
         this.streamingId = null;
         if (!id) return;
         const message = event.message;
-        const text = assistantText(message);
+        const item = this.findItem(id);
+        const previous = item?.kind === 'assistant' ? item : null;
+        const interrupted = message.stopReason === 'aborted' || message.stopReason === 'error';
+        if (message.stopReason === 'aborted') this.runAborted = true;
+        // 兼容只在增量里发送正文，收尾帧仅返回工具的端点。
+        const finalText = assistantText(message);
+        const text = finalText.trim() ? finalText : (previous?.text ?? '');
+        const reasoningSummary =
+          publicReasoningSummary(message) ?? (interrupted ? previous?.reasoningSummary : undefined);
+        if (text.trim() && !previous?.text.trim())
+          this.lastTextElapsedMs = this.elapsedRunMs(Date.now());
         const failed = message.stopReason === 'error';
         let error = failed ? (message.errorMessage ?? '模型请求失败') : undefined;
         if (failed && this.lastTurnUsedImages()) {
           error = `${error}\n\n如果当前端点不接受图片，请在设置里关闭「该模型支持图片输入」或换一个支持视觉的模型。`;
         }
 
-        const item = this.findItem(id);
         if (item?.kind === 'assistant') {
           item.text = text;
           item.status = failed ? 'error' : 'done';
+          item.reasoningSummary = reasoningSummary;
           item.error = error;
         }
-        this.emit({ type: 'assistant_end', id, text, error });
+        this.emit({ type: 'assistant_end', id, text, error, reasoningSummary });
         this.endLlmWatch(message);
+        this.llmRequestedAt = undefined;
+        this.runUsage.calls += 1;
         this.lastFinishReason = message.stopReason ?? null;
         const usage = message.usage;
-        this.runUsage.calls += 1;
         this.runUsage.tokens +=
           usage.totalTokens ||
           (usage.input ?? 0) +
@@ -1507,41 +1733,30 @@ export class AgentSession {
             (usage.cacheRead ?? 0) +
             (usage.cacheWrite ?? 0);
         this.runUsage.cacheRead += usage.cacheRead ?? 0;
-        if (this.runUserId) {
-          this.emit({
-            type: 'run_progress',
-            userId: this.runUserId,
-            calls: this.runUsage.calls,
-            tokens: this.runUsage.tokens,
-            limit: this.iterationLimitEnabled ? this.maxIterations : null,
-          });
+        const toolCallIds = message.content.flatMap((block) =>
+          block.type === 'toolCall' ? [block.id] : [],
+        );
+        const hasToolCalls = toolCallIds.length > 0;
+        if (!interrupted) this.reportProgress(hasToolCalls ? '正在准备下一步操作' : '正在整理输出');
+        if (hasToolCalls && !failed && !this.runAborted && !this.runStopReason) {
+          this.stopForIterationLimit('tools');
         }
-        const hasToolCalls = message.content.some((block) => block.type === 'toolCall');
-        if (
-          this.runStopReason === null &&
-          shouldStopForIterationLimit({
-            enabled: this.iterationLimitEnabled,
-            calls: this.runUsage.calls,
-            maxIterations: this.maxIterations,
-            hasToolCalls,
-          })
-        ) {
-          // 第 N 次回复还带着工具调用：不执行这批工具，直接收轮，避免再发第 N+1 次请求。
-          this.runStopReason = 'iteration_limit';
-          this.pushTrace(
-            'run',
-            '达到本轮迭代上限，已停止',
-            `${this.runUsage.calls}/${this.maxIterations} 次模型请求`,
-          );
-          this.addDebugNote(
-            `迭代上限：第 ${this.runUsage.calls} 次模型请求仍要调用工具，已中止本轮`,
-          );
-          this.agent?.abort();
-        }
+        if (!interrupted && !this.runAborted && !this.runStopReason) this.advanceIterationWrapUp();
         if (failed) this.runFailed = true;
         if (this.currentDebugRun) {
           addRunUsage(this.currentDebugRun, message.usage);
-          if (text.trim()) setRunAnswer(this.currentDebugRun, text);
+          recordAssistantOutput(this.currentDebugRun, {
+            id,
+            call: this.runUsage.calls,
+            at: Date.now(),
+            messageType:
+              failed || message.stopReason === 'aborted' || message.stopReason === 'length'
+                ? 'partial'
+                : 'progress',
+            text,
+            reasoningSummary,
+            toolCallIds,
+          });
           this.emitDebugTrace();
         }
         if (failed) {
@@ -1552,7 +1767,7 @@ export class AgentSession {
         return;
       }
       case 'tool_execution_start': {
-        // 达到迭代上限后中止的那批工具调用只留作 transcript 配对，不建 UI 步骤。
+        // 停止后跳过的工具调用只做上下文配对，不建 UI 步骤。
         if (this.runStopReason || this.runAborted) return;
         const id = `t-${++this.seq}`;
         const startedAt = Date.now();
@@ -1566,6 +1781,7 @@ export class AgentSession {
           summary: '正在执行…',
           startedAt,
         });
+        this.reportProgress(`正在${toolActivity(event.toolName, event.args)}`, event.toolCallId);
         this.pushTrace('tool', `调用 ${event.toolName}`, JSON.stringify(event.args ?? {}));
         if (this.currentDebugRun) {
           beginStep(this.currentDebugRun, {
@@ -1597,6 +1813,19 @@ export class AgentSession {
           item.details = (event.result as { details?: unknown } | null)?.details;
           item.images = extractToolImages(event.result);
           item.durationMs = durationMs;
+          const active = this.items.findLast(
+            (candidate) =>
+              candidate.kind === 'user' ||
+              (candidate.kind === 'tool' && candidate.status === 'running'),
+          );
+          this.reportProgress(
+            active?.kind === 'tool'
+              ? `正在${toolActivity(active.name, active.args)}`
+              : '正在整理操作结果',
+            event.toolCallId,
+            toolOutcome(item),
+            event.isError,
+          );
           this.emit({
             type: 'tool_end',
             id: item.id,
@@ -1697,6 +1926,7 @@ export class AgentSession {
             ? '等你确认流程节点'
             : '等你上传文件';
     this.pushTrace('run', waitingTitle, request.title);
+    this.reportProgress(waitingTitle, request.toolCallId);
     if (request.kind === 'gate') {
       this.addDebugNote(`流程节点确认：${request.title}（${request.summary}）`);
     }
@@ -1713,7 +1943,7 @@ export class AgentSession {
   ): void {
     const item = this.findItem(id);
     if (item?.kind !== 'interaction') return;
-    if (this.runPausedAt !== null) {
+    if (this.runPausedAt !== null && this.bridge.pendingCount === 0) {
       this.runPausedMs += Date.now() - this.runPausedAt;
       this.runPausedAt = null;
     }
@@ -1740,6 +1970,7 @@ export class AgentSession {
         this.emitDebugTrace();
       }
     }
+    if (!this.bridge.pendingCount) this.reportProgress('正在处理你的选择', item.toolCallId);
     this.emit({ type: 'interaction_settle', id, status, answers: values });
     this.pushTrace('run', INTERACTION_STATUS_LABEL[status], item.title);
     this.syncKeepAlive();

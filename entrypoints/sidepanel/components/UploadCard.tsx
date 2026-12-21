@@ -134,8 +134,8 @@ export function UploadCard({ item, queue, onRespond, onCollapse }: InteractionCa
     >
       <div className="flex items-center gap-1.5">
         <Upload size={13} strokeWidth={1.9} className="flex-shrink-0 text-brand" />
-        <span className="truncate text-[10.5px] font-medium text-ink-soft">{item.title}</span>
-        <span className="ml-auto flex flex-shrink-0 items-center gap-1.5 text-[9px] text-ink-faint">
+        <span className="truncate text-[13px] font-medium text-ink-soft">{item.title}</span>
+        <span className="ml-auto flex flex-shrink-0 items-center gap-1.5 text-[12px] text-ink-faint">
           {queue && <span className="tabular-nums">{queue}</span>}
           {onCollapse && (
             <Button
@@ -153,7 +153,7 @@ export function UploadCard({ item, queue, onRespond, onCollapse }: InteractionCa
       </div>
 
       {item.uploadMessage && (
-        <p className="mt-1.5 whitespace-pre-line text-[10.5px] leading-relaxed text-ink-soft">
+        <p className="mt-1.5 whitespace-pre-line text-[13px] leading-relaxed text-ink-soft">
           {item.uploadMessage}
         </p>
       )}
@@ -179,10 +179,10 @@ export function UploadCard({ item, queue, onRespond, onCollapse }: InteractionCa
         )}
       >
         <Upload size={16} className="text-brand" />
-        <span className="text-[11px] font-medium leading-snug text-ink">
+        <span className="text-[13px] font-medium leading-snug text-ink">
           {dragging ? '松手放到这里' : '把文件拖到这里，或点击选择文件'}
         </span>
-        <span className="whitespace-normal text-[9px] font-normal leading-relaxed text-ink-faint">
+        <span className="whitespace-normal text-[12px] font-normal leading-relaxed text-ink-faint">
           支持 {formatsText(accept)} · 单个 ≤ 20 MB · 最多 {maxFiles} 个
         </span>
       </Button>
@@ -194,7 +194,7 @@ export function UploadCard({ item, queue, onRespond, onCollapse }: InteractionCa
       />
 
       {error && (
-        <p className="mt-1.5 whitespace-pre-line text-[9.5px] leading-relaxed text-danger">
+        <p className="mt-1.5 whitespace-pre-line text-[12px] leading-relaxed text-danger">
           {error}
         </p>
       )}
@@ -207,10 +207,10 @@ export function UploadCard({ item, queue, onRespond, onCollapse }: InteractionCa
               className="flex items-center gap-1.5 rounded-lg border border-line bg-app px-2 py-1.5"
             >
               <FileText size={12} className="flex-none text-ink-soft" />
-              <span className="min-w-0 flex-1 truncate text-[10.5px] text-ink" title={file.name}>
+              <span className="min-w-0 flex-1 truncate text-[13px] text-ink" title={file.name}>
                 {file.name}
               </span>
-              <span className="flex-none text-[9px] tabular-nums text-ink-faint">
+              <span className="flex-none text-[12px] tabular-nums text-ink-faint">
                 {bytesLabel(file.size)}
               </span>
               <Button
@@ -250,7 +250,7 @@ export function UploadCard({ item, queue, onRespond, onCollapse }: InteractionCa
         </Button>
       </div>
 
-      <p className="mt-2 text-[9px] leading-relaxed text-ink-faint">
+      <p className="mt-2 text-[12px] leading-relaxed text-ink-faint">
         文件只存进这次会话的会话文件里，交给你自己配置的模型读取；不会上传到 Pagehand
         服务器。上传前你可以看一眼文件列表。
       </p>

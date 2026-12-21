@@ -173,8 +173,8 @@ export function InteractionCard({ item, queue, onRespond, onCollapse }: Interact
     >
       <div className="flex items-center gap-1.5">
         <Icon size={13} strokeWidth={1.9} className="flex-shrink-0 text-brand" />
-        <span className="truncate text-[10.5px] font-medium text-ink-soft">{item.title}</span>
-        <span className="ml-auto flex flex-shrink-0 items-center gap-1.5 text-[9px] text-ink-faint">
+        <span className="truncate text-[13px] font-medium text-ink-soft">{item.title}</span>
+        <span className="ml-auto flex flex-shrink-0 items-center gap-1.5 text-[12px] text-ink-faint">
           {queue && <span className="tabular-nums">{queue}</span>}
           {onCollapse && (
             <Button
@@ -192,7 +192,7 @@ export function InteractionCard({ item, queue, onRespond, onCollapse }: Interact
 
       {isPermission ? (
         <>
-          <p className="mt-2 text-[12px] font-semibold leading-relaxed text-ink">{item.reason}</p>
+          <p className="mt-2 text-[14px] font-semibold leading-relaxed text-ink">{item.reason}</p>
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
             <Button size="sm" onClick={() => onRespond(item.toolCallId, { status: 'answered' })}>
               仅本次允许
@@ -225,12 +225,12 @@ export function InteractionCard({ item, queue, onRespond, onCollapse }: Interact
                 {question.question}
               </p>
               {question.message && (
-                <p className="mt-1 whitespace-pre-line text-[10px] leading-relaxed text-ink-soft">
+                <p className="mt-1 whitespace-pre-line text-[13px] leading-relaxed text-ink-soft">
                   {question.message}
                 </p>
               )}
               {question.multiple && (
-                <p className="mt-1 text-[9px] text-ink-faint">
+                <p className="mt-1 text-[12px] text-ink-faint">
                   可多选，选完按 Enter 或点「下一步」
                 </p>
               )}
@@ -259,7 +259,7 @@ export function InteractionCard({ item, queue, onRespond, onCollapse }: Interact
                   >
                     <span
                       className={cn(
-                        'flex size-[22px] flex-shrink-0 items-center justify-center rounded-full border text-[9.5px] font-semibold tabular-nums transition',
+                        'flex size-[22px] flex-shrink-0 items-center justify-center rounded-full border text-[12px] font-semibold tabular-nums transition',
                         chosen
                           ? 'border-brand bg-brand text-white'
                           : highlighted
@@ -271,17 +271,17 @@ export function InteractionCard({ item, queue, onRespond, onCollapse }: Interact
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5">
-                        <span className="truncate text-[11px] font-medium text-ink">
+                        <span className="truncate text-[13px] font-medium text-ink">
                           {option.label}
                         </span>
                         {option.recommended && (
-                          <span className="flex-shrink-0 rounded-full border border-line bg-surface px-1.5 py-px text-[8px] text-ink-soft">
+                          <span className="flex-shrink-0 rounded-full border border-line bg-surface px-1.5 py-px text-[12px] text-ink-soft">
                             推荐
                           </span>
                         )}
                       </span>
                       {option.description && (
-                        <span className="mt-0.5 block truncate text-[9.5px] text-ink-soft">
+                        <span className="mt-0.5 block truncate text-[12px] text-ink-soft">
                           {option.description}
                         </span>
                       )}
@@ -334,7 +334,7 @@ export function InteractionCard({ item, queue, onRespond, onCollapse }: Interact
               }}
               placeholder="输入其他答案"
               aria-label="输入其他答案"
-              className="h-7 min-w-0 flex-1 rounded-none border-0 border-b border-dashed bg-transparent px-0 text-[11px] focus-visible:border-brand/60 focus-visible:ring-0"
+              className="h-7 min-w-0 flex-1 rounded-none border-0 border-b border-dashed bg-transparent px-0 text-[13px] focus-visible:border-brand/60 focus-visible:ring-0"
             />
           </div>
 
@@ -344,7 +344,7 @@ export function InteractionCard({ item, queue, onRespond, onCollapse }: Interact
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-7 px-1.5 text-[10px]"
+                  className="h-7 px-1.5 text-[13px]"
                   onClick={() => {
                     setStep(Math.max(0, step - 1));
                     setPicked([]);
@@ -357,12 +357,12 @@ export function InteractionCard({ item, queue, onRespond, onCollapse }: Interact
                 </Button>
               )}
               {questions.length > 1 && (
-                <span className="text-[9px] tabular-nums text-ink-faint">
+                <span className="text-[12px] tabular-nums text-ink-faint">
                   第 {step + 1} / {questions.length} 题
                 </span>
               )}
               {!isPermission && (
-                <span className="text-[9px] text-ink-faint">
+                <span className="text-[12px] text-ink-faint">
                   {options.length > 0
                     ? cursorPicked
                       ? '↑↓ 选择 · Enter 提交 · 数字直接选'
@@ -385,7 +385,7 @@ export function InteractionCard({ item, queue, onRespond, onCollapse }: Interact
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 px-1.5 text-[10px] text-ink-faint hover:text-ink"
+                className="h-7 px-1.5 text-[13px] text-ink-faint hover:text-ink"
                 onClick={skip}
               >
                 不想回答

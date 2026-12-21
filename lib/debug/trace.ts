@@ -1,6 +1,7 @@
 import { estimateTextTokens, IMAGE_TOKENS } from '@/lib/context/tokens';
 import type { ContextTraceEvent } from '@/lib/context/types';
 import type {
+  DebugAssistantMessage,
   DebugTrace,
   DebugTraceChannel,
   DebugTraceFlags,
@@ -180,6 +181,7 @@ export function beginLlmCall(run: DebugTraceRun, at: number = Date.now()): Debug
 
 /** 记下第一段可见文本到达的时间；只记第一次，之后不再覆盖。 */
 export function markLlmFirstToken(event: DebugTraceLlmEvent, at: number = Date.now()): void {
+  event.lastTextAt = at;
   if (event.firstTokenAt !== undefined) return;
   event.firstTokenAt = at;
   event.firstTokenMs = at - event.startedAt;
@@ -314,8 +316,17 @@ export function finishStep(
   annotateRun(run);
 }
 
-export function setRunAnswer(run: DebugTraceRun, answer: string): void {
-  run.answer = answer;
+/** 保存可见输出。只有整轮正常收尾时才把末次非工具正文标为最终回答。 */
+export function recordAssistantOutput(run: DebugTraceRun, output: DebugAssistantMessage): void {
+  const event = run.llmEvents?.at(-1);
+  if (output.text.trim()) {
+    if (event && event.firstTokenAt === undefined) markLlmFirstToken(event, output.at);
+    run.firstTextAt ??= event?.firstTokenAt ?? output.at;
+    run.lastTextAt = event?.lastTextAt ?? output.at;
+  }
+  if (!output.text.trim() && !output.reasoningSummary) return;
+  run.assistantMessages ??= [];
+  run.assistantMessages.push(output);
 }
 
 /** 上下文事件只增不改；单轮最多留 60 条，避免诊断包无限长。 */
@@ -334,6 +345,20 @@ export function finishRun(
   run.status = status;
   run.endedAt = at;
   if (stop?.reason) run.stopReason = stop.reason;
+  const last = run.assistantMessages?.at(-1);
+  const call = run.llmEvents?.at(-1);
+  if (
+    status === 'done' &&
+    call?.finishReason === 'stop' &&
+    last &&
+    last.call === call.call &&
+    last.messageType === 'progress' &&
+    last.toolCallIds.length === 0 &&
+    last.text.trim()
+  ) {
+    last.messageType = 'final';
+    run.answer = last.text;
+  }
   annotateRun(run);
 }
 
@@ -659,6 +684,35 @@ export function traceSummaryMarkdown(trace: DebugTrace): string {
     }
     if (run.steps.length === 0) lines.push('| — | 还没有工具调用 | — | — | — | — | — | — |');
     lines.push('');
+    if (run.assistantMessages?.length) {
+      lines.push('### 模型输出时间线', '');
+      for (const output of run.assistantMessages) {
+        const label =
+          output.messageType === 'final'
+            ? '最终回答'
+            : output.messageType === 'partial'
+              ? '未完成输出'
+              : '过程说明';
+        const calls = output.toolCallIds.length ? ` · 工具 ${output.toolCallIds.join('、')}` : '';
+        lines.push(
+          `- ${relativeSeconds(output.at, run.startedAt)} · 第 ${output.call} 次 · ${label}${calls}`,
+        );
+        if (output.reasoningSummary)
+          lines.push(`  - 公开推理摘要　${markdownCell(output.reasoningSummary)}`);
+        if (output.text && output.messageType !== 'final')
+          lines.push(`  - ${markdownCell(output.text)}`);
+      }
+      lines.push('');
+    }
+    if (run.progressEvents?.length) {
+      lines.push('### 执行进度', '');
+      for (const event of run.progressEvents) {
+        lines.push(
+          `- ${relativeSeconds(event.at, run.startedAt)} · ${markdownCell(event.activity)}${event.result ? ` · ${markdownCell(event.result)}` : ''}`,
+        );
+      }
+      lines.push('');
+    }
     if (run.answer) {
       lines.push('### 最终回答');
       lines.push('');

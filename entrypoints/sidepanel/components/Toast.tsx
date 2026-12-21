@@ -11,7 +11,7 @@ export function Toast({ message, onDismiss }: ToastProps) {
     <div className="pointer-events-none fixed inset-x-0 bottom-[202px] z-50 flex justify-center px-3.5">
       <div
         role="status"
-        className="pointer-events-auto flex max-w-full items-start gap-[7px] rounded-[10px] bg-ink px-2.5 py-2 text-[9.5px] leading-[1.55] text-white shadow-[0_12px_30px_rgb(27_31_38_/_24%)]"
+        className="pointer-events-auto flex max-w-full items-start gap-[7px] rounded-[10px] bg-ink px-2.5 py-2 text-[12px] leading-[1.55] text-white shadow-[0_12px_30px_rgb(27_31_38_/_24%)]"
       >
         <span className="mt-[5px] size-[5px] flex-shrink-0 rounded-full bg-brand" />
         <span className="min-w-0 break-words">{message}</span>

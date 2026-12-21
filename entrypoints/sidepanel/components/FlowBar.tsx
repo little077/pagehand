@@ -46,8 +46,8 @@ export function FlowBar({ flow, onOpen }: FlowBarProps) {
               active ? 'text-brand' : flow.status === 'done' ? 'text-success' : 'text-ink-faint',
             )}
           />
-          <span className="flex-none text-[10px] font-semibold text-ink-soft">流程</span>
-          <span className="min-w-0 flex-1 truncate text-left text-[9.5px] font-normal text-ink-faint">
+          <span className="flex-none text-[13px] font-semibold text-ink-soft">流程</span>
+          <span className="min-w-0 flex-1 truncate text-left text-[12px] font-normal text-ink-faint">
             {flow.title} · {statusText(flow)}
           </span>
           <span aria-hidden="true" className="flex w-9 flex-none items-center gap-[2px]">

@@ -96,6 +96,8 @@ export type ChatItem =
       kind: 'user';
       id: string;
       text: string;
+      /** 模型上下文里的第几条 user（从 0 起，包含内部催办），用来定位分叉边界。 */
+      promptIndex?: number;
       /** 本轮附加的技能引用，按插入顺序；不算进 text。 */
       skills?: SkillRef[];
       attachments?: ImageAttachment[];
@@ -109,6 +111,7 @@ export type ChatItem =
       id: string;
       text: string;
       status: 'streaming' | 'done' | 'error';
+      reasoningSummary?: string;
       error?: string;
     }
   | {
@@ -258,6 +261,7 @@ export interface DebugTraceLlmEvent {
   call: number;
   startedAt: number;
   firstTokenAt?: number;
+  lastTextAt?: number;
   endedAt?: number;
   durationMs?: number;
   /** 从发请求到第一段可见文本的时间；流式思考不算可见输出。 */
@@ -275,6 +279,32 @@ export interface DebugTraceLlmEvent {
   timedOut?: boolean;
 }
 
+export interface RunProgress {
+  userId: string;
+  startedAt: number;
+  pausedMs: number;
+  pausedAt: number | null;
+  activity: string;
+  latest?: string;
+  /** 最近一次可见正文到达时，扣除用户等待时间后的本轮耗时。 */
+  lastTextElapsedMs?: number;
+  steps: number;
+  failed: number;
+  calls: number;
+  tokens: number;
+  limit: number | null;
+}
+
+export interface DebugAssistantMessage {
+  id: string;
+  call: number;
+  at: number;
+  messageType: 'progress' | 'partial' | 'final';
+  text: string;
+  reasoningSummary?: string;
+  toolCallIds: string[];
+}
+
 export interface DebugTraceRun {
   id: string;
   startedAt: number;
@@ -290,6 +320,10 @@ export interface DebugTraceRun {
   page: { url: string; title: string } | null;
   steps: DebugTraceStep[];
   answer: string;
+  assistantMessages?: DebugAssistantMessage[];
+  firstTextAt?: number;
+  lastTextAt?: number;
+  progressEvents?: { at: number; activity: string; toolCallId?: string; result?: string }[];
   status: 'running' | 'done' | 'error' | 'stopped';
   /** 运行时写入的终止原因；旧诊断包没有这个字段。 */
   stopReason?: StopReason;
@@ -314,6 +348,7 @@ export interface SessionSnapshot {
   trace: TraceEntry[];
   debugTrace: DebugTrace | null;
   busy: boolean;
+  progress?: RunProgress | null;
   sessionId: string | null;
   title: SessionTitle;
   /** 本轮实际发给模型的上下文占比与分段。 */
@@ -452,7 +487,7 @@ export type UiToBg =
     };
 
 export type BgToUi =
-  | ({ type: 'ready' } & SessionSnapshot)
+  | ({ type: 'ready'; workerStartedAt?: number } & SessionSnapshot)
   | { type: 'config'; config: ProviderConfig | null }
   | {
       type: 'user_message';
@@ -469,7 +504,8 @@ export type BgToUi =
     }
   | { type: 'assistant_start'; id: string }
   | { type: 'assistant_delta'; id: string; text: string }
-  | { type: 'assistant_end'; id: string; text: string; error?: string }
+  | { type: 'assistant_summary'; id: string; reasoningSummary: string }
+  | { type: 'assistant_end'; id: string; text: string; error?: string; reasoningSummary?: string }
   | {
       type: 'tool_start';
       id: string;
@@ -505,7 +541,7 @@ export type BgToUi =
   | { type: 'context_checkpoint'; item: ContextDividerItem }
   | { type: 'run_end'; userId: string; info: RunStopInfo }
   /** 运行中的轻量进度：模型请求次数、token 用量与可选的迭代上限（关闭时为 null）。 */
-  | { type: 'run_progress'; userId: string; calls: number; tokens: number; limit?: number | null }
+  | ({ type: 'run_progress' } & RunProgress)
   | { type: 'busy'; value: boolean }
   | { type: 'interaction_open'; item: InteractionItem }
   | {

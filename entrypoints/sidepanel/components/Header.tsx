@@ -14,6 +14,7 @@ interface HeaderProps {
   scrolled?: boolean;
   onNewThread: () => void;
   onOpenTrace: () => void;
+  showTrace?: boolean;
   onOpenSessions: () => void;
   onOpenFiles: () => void;
   onOpenSettings: () => void;
@@ -68,7 +69,7 @@ function FilesButton({
     >
       <Files size={14} strokeWidth={1.7} />
       {count > 0 && (
-        <span className="absolute -right-0.5 -top-0.5 min-w-[12px] rounded-full bg-brand px-1 text-center text-[8px] font-semibold leading-3 text-white">
+        <span className="absolute -right-0.5 -top-0.5 min-w-[12px] rounded-full bg-brand px-1 text-center text-[12px] font-semibold leading-3 text-white">
           {count > 99 ? '99+' : count}
         </span>
       )}
@@ -86,6 +87,7 @@ export function Header({
   scrolled = false,
   onNewThread,
   onOpenTrace,
+  showTrace = false,
   onOpenSessions,
   onOpenFiles,
   onOpenSettings,
@@ -111,7 +113,7 @@ export function Header({
         <div className="flex min-w-0 items-center gap-2.5">
           <span
             className={cn(
-              'text-[9.5px] font-semibold tracking-[0.26em] transition-colors',
+              'text-[12px] font-semibold tracking-[0.26em] transition-colors',
               scrolled ? 'text-ink' : 'text-white/90',
             )}
           >
@@ -119,7 +121,7 @@ export function Header({
           </span>
           <span
             className={cn(
-              'inline-flex items-center gap-1 text-[8.5px] tracking-[0.04em] transition-colors',
+              'inline-flex items-center gap-1 text-[12px] tracking-[0.04em] transition-colors',
               scrolled ? 'text-ink-faint' : 'text-white/65',
             )}
           >
@@ -148,17 +150,19 @@ export function Header({
             <History size={14} strokeWidth={1.7} />
             <TopTip label="历史会话" desc="存在这台电脑，接着上次的活" />
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onClick={onOpenTrace}
-            aria-label="运行记录"
-            className={cn('group relative', iconClass)}
-          >
-            <Activity size={14} strokeWidth={1.8} />
-            <TopTip label="运行记录" desc="每一步调了什么，可导出" />
-          </Button>
+          {showTrace && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={onOpenTrace}
+              aria-label="运行记录"
+              className={cn('group relative', iconClass)}
+            >
+              <Activity size={14} strokeWidth={1.8} />
+              <TopTip label="运行记录" desc="每一步调了什么，可导出" />
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -182,8 +186,8 @@ export function Header({
       </span>
 
       <div className="min-w-0 flex-1">
-        <b className="block truncate text-[12px] font-semibold leading-tight text-ink">{title}</b>
-        <div className="mt-1 flex items-center gap-1 text-[9px] leading-none text-ink-faint">
+        <b className="block truncate text-[14px] font-semibold leading-tight text-ink">{title}</b>
+        <div className="mt-1 flex items-center gap-1 text-[12px] leading-none text-ink-faint">
           <i className={cn('size-1 rounded-full', statusColor, statusPulse && 'animate-pulse')} />
           <span className="truncate">{statusText}</span>
         </div>
@@ -213,17 +217,19 @@ export function Header({
           <History size={14} strokeWidth={1.7} />
           <TopTip label="历史会话" desc="存在这台电脑，接着上次的活" />
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          onClick={onOpenTrace}
-          aria-label="运行记录"
-          className="group relative"
-        >
-          <Activity size={14} strokeWidth={1.8} />
-          <TopTip label="运行记录" desc="每一步调了什么，可导出" />
-        </Button>
+        {showTrace && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={onOpenTrace}
+            aria-label="运行记录"
+            className="group relative"
+          >
+            <Activity size={14} strokeWidth={1.8} />
+            <TopTip label="运行记录" desc="每一步调了什么，可导出" />
+          </Button>
+        )}
         <Button
           type="button"
           variant="ghost"

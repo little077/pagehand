@@ -2,6 +2,7 @@ import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core';
 import { Type } from 'typebox';
 import { type Browser, browser } from 'wxt/browser';
 import {
+  releaseToolTarget,
   requireToolTarget,
   toolTargetErrorCode,
   toolTargetErrorMessage,
@@ -84,7 +85,7 @@ const injectScript = browser.scripting.executeScript as unknown as (details: {
   target: { tabId: number };
   world: 'MAIN';
   func: typeof runScriptInPage;
-  args: [string, number];
+  args: [string, number, string];
 }) => Promise<InjectionResult[]>;
 
 class PageTimeoutError extends Error {}
@@ -130,9 +131,8 @@ export const executeJsTool: AgentTool<typeof parameters, ExecuteJsDetails> = {
   label: '执行页面脚本',
   description:
     '在指定标签页里执行一小段 JavaScript 并把返回值带回来。只在 read_page、collect、inspect + interact 都拿不到时才用：' +
-    '虚拟列表要边滚边累积、数据在页面 JS 状态或 localStorage 里、要调用页面自己暴露的函数。' +
-    '代码跑在页面主世界，会真实修改页面，也可能带着该站点的登录状态发请求；只在结构化工具拿不到时使用。' +
-    '一次只做一件事，只 return 数据，不 console.log；不要用它做登录、支付、提交订单或绕过验证码。',
+    '每次都必须经用户单独确认，拒绝后停止。脚本会真实修改页面，也可能以用户身份发请求。' +
+    '一次只做一件事，传 label 说明目的，只 return 数据。不要用它做登录、发送、支付、提交、删除或绕过验证码。',
   parameters,
   replay: 'never',
   executionMode: 'sequential',
@@ -161,8 +161,11 @@ export const executeJsTool: AgentTool<typeof parameters, ExecuteJsDetails> = {
       );
     }
 
+    if (signal?.aborted) {
+      return errorResult('执行已取消。', { ...base, code: 'aborted' });
+    }
     try {
-      requireToolTarget(toolCallId, 'execute_js', target);
+      requireToolTarget(toolCallId, 'execute_js', { ...target, script: params.code });
     } catch (error) {
       const code = toolTargetErrorCode(error);
       return errorResult(code ? toolTargetErrorMessage(code) : errorMessage(error), {
@@ -171,6 +174,8 @@ export const executeJsTool: AgentTool<typeof parameters, ExecuteJsDetails> = {
         origin: target.origin,
         code: code ?? 'exec_failed',
       });
+    } finally {
+      releaseToolTarget(toolCallId);
     }
 
     const timeoutMs = params.timeout_ms ?? DEFAULT_TIMEOUT_MS;
@@ -187,7 +192,7 @@ export const executeJsTool: AgentTool<typeof parameters, ExecuteJsDetails> = {
           target: { tabId: target.tabId },
           world: 'MAIN',
           func: runScriptInPage,
-          args: [params.code, MAX_RESULT_CHARS],
+          args: [params.code, MAX_RESULT_CHARS, target.url],
         }),
         timeoutMs,
       );
@@ -213,6 +218,13 @@ export const executeJsTool: AgentTool<typeof parameters, ExecuteJsDetails> = {
     const durationMs = Date.now() - startedAt;
 
     switch (outcome.kind) {
+      case 'target_changed':
+        return errorResult(toolTargetErrorMessage('permission_target_mismatch'), {
+          ...scoped,
+          durationMs,
+          code: 'permission_target_mismatch',
+        });
+
       case 'value':
         return {
           content: [{ type: 'text', text: outcome.text }],

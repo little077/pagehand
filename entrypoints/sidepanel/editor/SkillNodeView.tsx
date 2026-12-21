@@ -37,7 +37,7 @@ export function SkillNodeView({ node, deleteNode, selected }: ReactNodeViewProps
         as="span"
         contentEditable={false}
         className={cn(
-          'ph-composer-skill group inline-flex max-w-full select-none items-center gap-1 rounded-[7px] border px-1.5 py-[1px] align-middle text-[10px] font-medium transition',
+          'ph-composer-skill group inline-flex max-w-full select-none items-center gap-1 rounded-[7px] border px-1.5 py-[1px] align-middle text-[13px] font-medium transition',
           selected
             ? 'border-brand/60 bg-brand/[0.12] text-brand-strong'
             : 'border-brand/30 bg-brand/[0.07] text-brand-strong',
@@ -76,11 +76,11 @@ export function SkillNodeView({ node, deleteNode, selected }: ReactNodeViewProps
             }}
             className="pointer-events-none z-50 rounded-[10px] border border-line bg-surface px-2.5 pb-2 pt-1.5 text-left shadow-[0_14px_30px_rgb(58_42_24_/_20%),0_1px_0_#fff_inset]"
           >
-            <p className="font-serif text-[11.5px] font-semibold leading-snug text-ink">{title}</p>
-            <p className="mt-1 line-clamp-5 whitespace-pre-wrap break-words text-[9.5px] leading-relaxed text-ink-soft">
+            <p className="font-serif text-[13px] font-semibold leading-snug text-ink">{title}</p>
+            <p className="mt-1 line-clamp-5 whitespace-pre-wrap break-words text-[12px] leading-relaxed text-ink-soft">
               {description}
             </p>
-            <p className="mt-1 truncate text-[8.5px] text-ink-faint">{name}</p>
+            <p className="mt-1 truncate text-[12px] text-ink-faint">{name}</p>
           </div>,
           document.body,
         )}

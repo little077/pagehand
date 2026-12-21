@@ -26,7 +26,7 @@
    颜色或 Tailwind 默认色板（`slate-*`、`blue-*` 等）。一次性阴影可以用任意值，但要与现有
    视觉一致。
 4. **尺寸基准是侧边栏 380px。** 控件默认高度 `h-10`、圆角 `rounded-xl`、正文
-   `text-[12px]`，小字 `text-[10.5px]` / `text-[9.5px]`，纵向间距 `space-y-3.5`。不要为了
+   `text-[14px]`，设置项与控件 `text-[13px]`，辅助说明至少 `text-[12px]`，纵向间距 `space-y-3.5`。不要为了
    桌面宽度做布局，侧栏才是主场景。
 5. **新增 shadcn 组件走标准流程。** 优先
    `pnpm dlx shadcn@latest add <component>`，生成到 `components/ui`；随后把默认的

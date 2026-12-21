@@ -46,6 +46,7 @@ function finish(input: {
   checkpoint.afterTokens = contextTokens(
     buildRequestMessages(input.messages, checkpoint),
     checkpoint,
+    input.plan.toolTokens,
   );
   return checkpoint;
 }
@@ -182,6 +183,7 @@ export async function compact(input: {
     checkpoint.afterTokens = contextTokens(
       buildRequestMessages(input.messages, checkpoint),
       checkpoint,
+      input.plan.toolTokens,
     );
   }
   return { checkpoint, usageTokens: 0 };

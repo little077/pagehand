@@ -172,36 +172,19 @@ export function estimateToolTokens(tools: readonly ToolSchemaLike[]): ToolTokenE
   return { tokens, items: tools.length };
 }
 
-function estimateByMessages(messages: readonly AgentMessage[]): number {
-  return estimateTokens(messages);
-}
-
 function safeContextEstimate(
   messages: readonly AgentMessage[],
   checkpoint?: ContextCheckpoint,
   toolTokens = 0,
 ): { tokens: number; usageTokens: number } {
-  // 压缩后，最后一条 assistant 的 usage 是“压缩前那次请求”的真实用量；
-  // 拿它当锚点会把新的小上下文算回旧的大上下文。只有它发生在 checkpoint
-  // 之后，才说明它是按新上下文生成的真实用量。
-  const lastAssistant = [...messages]
-    .reverse()
-    .find((message) => message.role === 'assistant' && message.usage);
-  const usageIsFresh =
-    !checkpoint || (lastAssistant !== undefined && lastAssistant.timestamp > checkpoint.createdAt);
-  if (!usageIsFresh) {
-    // 没有可信锚点时按消息估算；工具定义是固定成本，要一起算进去。
-    return { tokens: estimateByMessages(messages) + toolTokens, usageTokens: 0 };
-  }
-
   try {
-    const estimate = estimateContextTokens(messages);
+    const estimate = estimateContextTokens(messages, checkpoint?.createdAt);
     // 有锚点时工具定义已经在 usage 里；没有锚点（首轮、压缩后）才需要补上。
     const tokens = estimate.usageTokens > 0 ? estimate.tokens : estimate.tokens + toolTokens;
     return { tokens, usageTokens: estimate.usageTokens };
   } catch {
     // 旧记录/测试夹具可能缺 usage；退回逐条估算，别让整个快照挂掉。
-    return { tokens: estimateByMessages(messages), usageTokens: 0 };
+    return { tokens: estimateTokens(messages) + toolTokens, usageTokens: 0 };
   }
 }
 
@@ -287,6 +270,7 @@ function defaultState(
 ): ContextSnapshotState {
   if (input.state) return input.state;
   if (ratio >= thresholds.stop) return 'exhausted';
+  if (input.checkpoint?.degraded) return 'degraded';
   if (ratio >= thresholds.compact) return 'near';
   return input.checkpoint ? 'compacted' : 'ok';
 }
@@ -329,6 +313,7 @@ export function buildContextSnapshot(input: SnapshotInput): ContextSnapshot {
 export function contextTokens(
   messages: readonly AgentMessage[],
   checkpoint?: ContextCheckpoint,
+  toolTokens = 0,
 ): number {
-  return Math.max(0, safeContextEstimate(messages, checkpoint).tokens);
+  return Math.max(0, safeContextEstimate(messages, checkpoint, toolTokens).tokens);
 }

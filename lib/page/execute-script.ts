@@ -8,6 +8,7 @@
 export type PageScriptOutcome =
   | { kind: 'value'; text: string; chars: number }
   | { kind: 'no_value' }
+  | { kind: 'target_changed' }
   | { kind: 'unserializable'; type: string }
   | { kind: 'too_large'; chars: number }
   | { kind: 'csp_blocked' }
@@ -16,7 +17,10 @@ export type PageScriptOutcome =
 export async function runScriptInPage(
   source: string,
   maxChars: number,
+  expectedUrl?: string,
 ): Promise<PageScriptOutcome> {
+  // 后台检查到脚本注入之间，标签页仍可能发生导航。
+  if (expectedUrl !== undefined && location.href !== expectedUrl) return { kind: 'target_changed' };
   let compiled: () => Promise<unknown>;
   try {
     compiled = new Function(`return (async () => {\n${source}\n})()`) as () => Promise<unknown>;

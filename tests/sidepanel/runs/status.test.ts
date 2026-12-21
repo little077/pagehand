@@ -16,12 +16,12 @@ function userWithRun(run: RunStopInfo): ChatItem {
 describe('运行块头部文案', () => {
   it('工具执行中显示正在做什么', () => {
     const run = runOf([user('查一下'), tool('inspect', 'running')], true);
-    expect(describeRun(run)).toBe('正在执行工具（1/1）：检查页面元素…');
+    expect(describeRun(run)).toBe('第 1 步 · 正在检查页面元素');
   });
 
   it('tab 工具显示为管理标签页', () => {
     const run = runOf([user('打开页面'), tool('tab', 'running')], true);
-    expect(describeRun(run)).toBe('正在执行工具（1/1）：管理标签页…');
+    expect(describeRun(run)).toBe('第 1 步 · 正在管理标签页');
   });
 
   it('没有工具在跑但仍在等待模型时显示思考中', () => {
@@ -71,6 +71,14 @@ describe('运行块头部文案', () => {
     expect(describeRun(run)).toBe('已执行 1 个工具 · 2 秒');
   });
 
+  it('结束时使用实际耗时，不把等待授权的时间算回去', () => {
+    const run = runOf([
+      userWithRun({ reason: 'completed', calls: 2, tokens: 0, cacheRead: 0, elapsedMs: 1700 }),
+      tool('ask_user', 'ok', { durationMs: 95_000 }),
+    ]);
+    expect(run.elapsedMs).toBe(1700);
+  });
+
   it('模型调用超时时说明停在哪一步，而不是显示为完成', () => {
     const run = runOf([
       userWithRun({
@@ -88,6 +96,21 @@ describe('运行块头部文案', () => {
     expect(describeRun(run)).toBe('模型响应超时，已停在第 1 步');
   });
 
+  it('拒绝授权与主动停止分开显示', () => {
+    const run = runOf([
+      userWithRun({
+        reason: 'permission_denied',
+        calls: 1,
+        tokens: 10,
+        cacheRead: 0,
+        elapsedMs: 50,
+      }),
+      tool('interact', 'error'),
+    ]);
+    expect(run.status).toBe('stopped');
+    expect(describeRun(run)).toContain('拒绝授权');
+  });
+
   it('用户主动停止单独一种文案', () => {
     const run = runOf([
       userWithRun({
@@ -103,7 +126,7 @@ describe('运行块头部文案', () => {
     ]);
 
     expect(run.status).toBe('stopped');
-    expect(describeRun(run)).toBe('你已停止 · 已完成 3 步');
+    expect(describeRun(run)).toBe('本轮已停止 · 已执行 3 步');
   });
 
   it('运行时的 completed 才算完成，并带上 token', () => {

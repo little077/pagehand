@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { runInteraction } from '@/lib/page/interact';
+import { cancelPageInteraction, runInteraction } from '@/lib/page/interact';
 import { mount, resetPage, stubTopElement } from './support';
 
 beforeEach(resetPage);
@@ -377,5 +377,25 @@ describe('interact scroll 绝对定位', () => {
 
     expect(result.details).toMatchObject({ scrollable: false, at_bottom: false });
     expect(result.message).toContain('没有可垂直滚动');
+  });
+
+  it('等待懒加载期间收到停止信号，立即结束剩余等待', async () => {
+    mount('<div id="list" style="overflow-y: auto">x</div>');
+    const list = document.querySelector('#list') as HTMLElement;
+    stubScroll(list, { height: 1000, client: 200, top: 0 });
+    setTimeout(() => cancelPageInteraction(), 100);
+
+    const started = Date.now();
+    const result = await runInteraction({
+      phase: 'act',
+      action: 'scroll',
+      selector: '#list',
+      to: 'bottom',
+      settleMs: 2500,
+    });
+
+    expect(Date.now() - started).toBeLessThan(1500);
+    expect(result.ok).toBe(true);
+    expect(Number((result.details as { waited_ms?: number }).waited_ms)).toBeLessThan(1500);
   });
 });

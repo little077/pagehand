@@ -74,6 +74,8 @@ export interface ComposerHandle {
 
 interface ComposerProps {
   busy: boolean;
+  /** 已点停止、正在等当前操作收尾；按钮改成转圈并禁用，避免看起来没反应。 */
+  stopping?: boolean;
   configured: boolean;
   supportsImages: boolean;
   /** 可用于 `/` 引用的技能；顺序按「启用在前」。 */
@@ -182,6 +184,7 @@ function speechFailureText(failure: SpeechFailure): SpeechNotice {
 
 export function Composer({
   busy,
+  stopping = false,
   configured,
   supportsImages,
   skills,
@@ -244,13 +247,15 @@ export function Composer({
     if (busy || capturing) speech.stop();
   }, [busy, capturing, speech.stop]);
 
-  placeholderRef.current = busy
-    ? '正在生成，可点击右侧停止…'
-    : capturing
-      ? '正在等你在页面上完成截图…'
-      : configured
-        ? '直接说要做什么；输入 / 引用技能…'
-        : '先在设置里填入模型 API Key…';
+  placeholderRef.current = stopping
+    ? '正在停止，等当前操作收尾…'
+    : busy
+      ? '正在生成，可点击右侧停止…'
+      : capturing
+        ? '正在等你在页面上完成截图…'
+        : configured
+          ? '直接说要做什么；输入 / 引用技能…'
+          : '先在设置里填入模型 API Key…';
 
   function releaseDraft(draftId: string) {
     const draft = draftsRef.current.get(draftId);
@@ -723,7 +728,7 @@ export function Composer({
             disabled={!supportsImages || busy || capturing}
             title={supportsImages ? '拖动选择截图区域' : '当前模型不支持图片输入'}
             className={cn(
-              'flex h-[22px] flex-none items-center gap-1 rounded-[7px] px-1.5 text-[9.5px] font-semibold text-ink-soft transition hover:bg-ink/[0.045] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40',
+              'flex h-[22px] flex-none items-center gap-1 rounded-[7px] px-1.5 text-[12px] font-semibold text-ink-soft transition hover:bg-ink/[0.045] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40',
               capturing && 'bg-success/10 text-success',
             )}
           >
@@ -732,7 +737,7 @@ export function Composer({
           </button>
 
           {capturing && (
-            <span className="inline-flex min-w-0 items-center gap-1.5 text-[9px] text-success">
+            <span className="inline-flex min-w-0 items-center gap-1.5 text-[12px] text-success">
               <span className="size-1.5 flex-shrink-0 animate-pulse rounded-full bg-success" />
               <span className="truncate">在页面上拖动选择区域，Esc 取消</span>
             </span>
@@ -740,7 +745,7 @@ export function Composer({
 
           <span
             className={cn(
-              'ml-auto inline-flex h-[18px] flex-none items-center gap-1 rounded-full px-1.5 text-[8.5px] font-bold tracking-[0.01em]',
+              'ml-auto inline-flex h-[18px] flex-none items-center gap-1 rounded-full px-1.5 text-[12px] font-bold tracking-[0.01em]',
               supportsImages ? 'bg-success/[0.09] text-success' : 'bg-warning/10 text-warning',
             )}
           >
@@ -755,7 +760,7 @@ export function Composer({
               {docs.map((doc) => (
                 <span
                   key={doc.id}
-                  className="inline-flex max-w-full items-center gap-1 rounded-[7px] border border-line bg-surface px-1.5 py-1 text-[9.5px] text-ink-soft"
+                  className="inline-flex max-w-full items-center gap-1 rounded-[7px] border border-line bg-surface px-1.5 py-1 text-[12px] text-ink-soft"
                 >
                   <FileText size={11} className="flex-none text-brand" />
                   <span className="truncate">{doc.name}</span>
@@ -775,20 +780,20 @@ export function Composer({
             </div>
           )}
           {attachError && (
-            <p className="pb-1 text-[9.5px] leading-relaxed text-danger">{attachError}</p>
+            <p className="pb-1 text-[12px] leading-relaxed text-danger">{attachError}</p>
           )}
           {stats.preparing > 0 && (
-            <p className="pb-1 text-[9.5px] text-ink-faint">图片处理中，完成后可发送。</p>
+            <p className="pb-1 text-[12px] text-ink-faint">图片处理中，完成后可发送。</p>
           )}
           {imagesBlocked && (
-            <p className="pb-1 text-[9.5px] leading-relaxed text-warning">
+            <p className="pb-1 text-[12px] leading-relaxed text-warning">
               当前模型是纯文本，图片不会发给模型。请先移除图片，或在设置里切换支持图片的模型。
             </p>
           )}
           {speechError && (
             <p
               className={cn(
-                'pb-1 text-[9.5px] leading-relaxed',
+                'pb-1 text-[12px] leading-relaxed',
                 speechError.tone === 'warning' ? 'text-warning' : 'text-danger',
               )}
             >
@@ -805,7 +810,7 @@ export function Composer({
 
           {/* 未定稿：实时中间结果，灰色不可选；说完定稿会并入上面的正文，这里随即清空。 */}
           {speech.state === 'listening' && speech.partial && (
-            <p className="pointer-events-none max-h-[3.5em] select-none overflow-hidden text-[12px] leading-relaxed text-ink-faint">
+            <p className="pointer-events-none max-h-[3.5em] select-none overflow-hidden text-[14px] leading-relaxed text-ink-faint">
               {speech.partial}
             </p>
           )}
@@ -813,7 +818,7 @@ export function Composer({
 
         <div className="flex flex-none items-center gap-2 px-3.5 pb-2.5 pt-1">
           {speechActive ? (
-            <span className="mr-auto inline-flex min-w-0 items-center gap-1.5 text-[9.5px] text-brand">
+            <span className="mr-auto inline-flex min-w-0 items-center gap-1.5 text-[12px] text-brand">
               <span className="size-1.5 flex-shrink-0 animate-pulse rounded-full bg-brand" />
               <span className="truncate">
                 {speech.state === 'preparing'
@@ -825,13 +830,13 @@ export function Composer({
             <button
               type="button"
               onClick={onOpenSettings}
-              className="flex items-center gap-1 rounded-[7px] px-1 py-0.5 text-[9.5px] font-semibold text-brand-strong transition hover:text-brand"
+              className="flex items-center gap-1 rounded-[7px] px-1 py-0.5 text-[12px] font-semibold text-brand-strong transition hover:text-brand"
             >
               <Settings2 size={11} />
               配置模型
             </button>
           ) : (
-            <span className="mr-auto min-w-0 truncate text-[9.5px] text-ink-faint">
+            <span className="mr-auto min-w-0 truncate text-[12px] text-ink-faint">
               Enter 发送 · Shift + Enter 换行
               {stats.count > 0 ? ` · ${stats.count}/${MAX_ATTACHMENTS} 张图片` : ''}
               {docs.length > 0 ? ` · ${docs.length} 个文件` : ''}
@@ -873,12 +878,20 @@ export function Composer({
           {busy ? (
             <button
               type="button"
-              onClick={onStop}
-              className="flex size-[30px] flex-shrink-0 items-center justify-center rounded-full bg-ink text-white shadow-[0_4px_12px_rgb(27_31_38_/_24%)] transition hover:bg-ink/85"
-              aria-label="停止"
-              title="停止"
+              onClick={stopping ? undefined : onStop}
+              disabled={stopping}
+              className={cn(
+                'flex size-[30px] flex-shrink-0 items-center justify-center rounded-full bg-ink text-white shadow-[0_4px_12px_rgb(27_31_38_/_24%)] transition hover:bg-ink/85',
+                stopping && 'opacity-70',
+              )}
+              aria-label={stopping ? '正在停止' : '停止'}
+              title={stopping ? '正在停止，等当前操作收尾' : '停止'}
             >
-              <Square size={11} fill="currentColor" />
+              {stopping ? (
+                <Loader2 size={12} className="animate-spin" />
+              ) : (
+                <Square size={11} fill="currentColor" />
+              )}
             </button>
           ) : (
             <button
@@ -907,7 +920,7 @@ export function Composer({
               bottom: window.innerHeight - slash.top + 8,
             }}
           >
-            <p className="border-b border-line px-2.5 py-1.5 text-[9px] text-ink-faint">
+            <p className="border-b border-line px-2.5 py-1.5 text-[12px] text-ink-faint">
               {slashOptions.length > 0 ? '↑↓ 选择 · Enter 插入' : '没有匹配的技能'}
             </p>
             {slashOptions.map((skill, index) => (
@@ -922,16 +935,16 @@ export function Composer({
                   applySlash(index);
                 }}
                 className={cn(
-                  'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[10.5px] transition',
+                  'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[13px] transition',
                   index === activeSlashIndex ? 'bg-brand/[0.08] text-ink' : 'text-ink-soft',
                 )}
               >
                 <Sparkles size={11} className="flex-none text-brand" />
                 <span className="min-w-0 flex-1 truncate">{skill.title}</span>
                 {!skill.enabled && (
-                  <span className="flex-none text-[8.5px] text-ink-faint">已停用</span>
+                  <span className="flex-none text-[12px] text-ink-faint">已停用</span>
                 )}
-                <span className="flex-none text-[8.5px] text-ink-faint">{skill.name}</span>
+                <span className="flex-none text-[12px] text-ink-faint">{skill.name}</span>
               </button>
             ))}
           </div>,

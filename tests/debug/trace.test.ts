@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addRunUsage,
+  beginLlmCall,
   beginRun,
   beginStep,
   channelFor,
@@ -9,8 +10,8 @@ import {
   finishStep,
   isDebugTrace,
   pageFromDetails,
+  recordAssistantOutput,
   redactArgs,
-  setRunAnswer,
   traceSummaryMarkdown,
 } from '@/lib/debug/trace';
 import type { DebugTraceRun } from '@/lib/ipc/protocol';
@@ -124,8 +125,17 @@ describe('debug trace 纯函数', () => {
     step(run, 'read_page', {}, '没有可读内容', { totalChars: 0 });
     step(run, 'interact', { action: 'click', ref: 'e2' }, '已点击按钮「下一页」');
 
+    const call = beginLlmCall(run);
+    call.finishReason = 'stop';
+    recordAssistantOutput(run, {
+      id: 'a',
+      call: call.call,
+      at: Date.now(),
+      messageType: 'progress',
+      text: '答案',
+      toolCallIds: [],
+    });
     finishRun(run, 'done');
-    setRunAnswer(run, '答案');
 
     expect(run.flags.screenshotCount).toBe(1);
     expect(run.flags.screenshotBeforeRead).toBe(true);

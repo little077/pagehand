@@ -33,6 +33,7 @@ body,
 
 body {
   margin: 0;
+  font-size: 14px;
   background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);

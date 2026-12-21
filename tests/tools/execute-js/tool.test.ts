@@ -87,10 +87,17 @@ describe('执行', () => {
     expect(mocks.executeScript).toHaveBeenCalledTimes(1);
     const injected = mocks.executeScript.mock.calls[0]?.[0] as {
       world: string;
-      args: [string, number];
+      args: [string, number, string];
     };
     expect(injected.world).toBe('MAIN');
-    expect(injected.args[0]).toBe('return document.title');
+    expect(injected.args).toEqual(['return document.title', 200_000, tab().url]);
+    const repeat = await executeJsTool.execute(
+      'call-1',
+      { code: 'return document.title' },
+      undefined,
+    );
+    expect(repeat.details.code).toBe('permission_target_missing');
+    expect(mocks.executeScript).toHaveBeenCalledTimes(1);
   });
 
   it('没有返回值时提示补 return', async () => {
@@ -155,23 +162,55 @@ describe('执行', () => {
 });
 
 describe('目标绑定', () => {
-  it('不弹确认，只把实际执行的标签页记下来', async () => {
+  it('确认绑定实际站点和模型用途，不提供长期授权', async () => {
     const gate = TOOL_GATES.find((item) => item.toolName === 'execute_js');
     const resolution = await gate?.resolve({ code: 'return 1', label: '读数量' });
-
-    expect(resolution?.requirement).toBeNull();
+    expect(resolution?.requirement?.grant).toBeNull();
+    expect(resolution?.requirement?.reason).toContain('https://example.com');
+    expect(resolution?.requirement?.reason).toContain('读数量');
     expect(resolution?.target?.tabId).toBe(7);
   });
 
-  it('批准路径不请求任何用户输入', async () => {
-    const bridge = {
-      request: vi.fn(),
-    } as unknown as InteractionBridge;
-    const result = await evaluateToolGate(
-      { toolName: 'execute_js', toolCallId: 'call-plain', args: { code: 'return 1' } },
-      bridge,
+  it('授权卡还在等待时没有可用的执行权限', async () => {
+    const args = { code: 'return 1' };
+    const request = vi.fn(async () => {
+      const premature = await executeJsTool.execute('pending', args, undefined);
+      expect(premature.details.code).toBe('permission_target_missing');
+      expect(mocks.executeScript).not.toHaveBeenCalled();
+      return { status: 'denied' };
+    });
+    const decision = await evaluateToolGate(
+      { toolName: 'execute_js', toolCallId: 'pending', args },
+      { request } as unknown as InteractionBridge,
     );
-    expect(result).toBeUndefined();
-    expect(bridge.request).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledOnce();
+    expect(decision?.block).toBe(true);
+  });
+
+  it.each(['denied', 'cancelled', 'dismissed'])('%s 后结束整轮且不能执行', async (status) => {
+    const request = vi.fn().mockResolvedValue({ status });
+    const args = { code: 'return 1', tab_id: 19 };
+    mocks.get.mockResolvedValue(tab({ id: 19, active: false }));
+    const decision = await evaluateToolGate(
+      { toolName: 'execute_js', toolCallId: 'blocked', args },
+      { request } as unknown as InteractionBridge,
+    );
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ grantOrigin: null }), undefined);
+    expect(decision).toMatchObject({ block: true, terminate: true });
+    const result = await executeJsTool.execute('blocked', args, undefined);
+    expect(result.details.code).toBe('permission_target_missing');
+    expect(mocks.executeScript).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [tab({ url: 'https://example.com/other' }), 'return 1'],
+    [tab({ id: 9 }), 'return 1'],
+    [tab(), 'return 2'],
+  ] as const)('确认后换路径、标签页或代码都要阻止 %#', async (target, code) => {
+    await approveGate('changed', { code: 'return 1' });
+    mocks.query.mockResolvedValue([target]);
+    const result = await executeJsTool.execute('changed', { code }, undefined);
+    expect(result.details.code).toBe('permission_target_mismatch');
+    expect(mocks.executeScript).not.toHaveBeenCalled();
   });
 });

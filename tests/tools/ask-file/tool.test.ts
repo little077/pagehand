@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { InteractionBridge, type InteractionRequest } from '@/lib/agent/interactions';
+import { hasSideEffect } from '@/lib/agent/turn-guard';
 import { askFileTool } from '@/lib/tools/ask-file';
 import { bindInteractionBridge } from '@/lib/tools/bridge';
 import { setImageSupport, setReadScope } from '@/lib/tools/runtime';
@@ -140,6 +141,61 @@ describe('ask_file 工具', () => {
     expect((await statFile(SESSION, 'files/uploads/简历.docx'))?.kind).toBe('binary');
   });
 
+  it('纯图片 DOCX 虽然没有可读文字，已保存的原件仍算写入', async () => {
+    const bridge = stubBridge();
+    const running = askFileTool.execute('c-image-docx', {}, undefined);
+    await waitForRequest(1);
+    const bytes = zipSync({
+      'word/document.xml': strToU8(
+        '<w:document><w:body><w:p><w:r><w:drawing/></w:r></w:p></w:body></w:document>',
+      ),
+    });
+    bridge.respond('c-image-docx', {
+      status: 'answered',
+      files: [
+        {
+          name: '图表.docx',
+          mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          size: bytes.length,
+          data: base64Bytes(bytes),
+        },
+      ],
+    });
+    const result = await running;
+    expect(result.isError).toBe(true);
+    expect(result.details.files).toEqual([]);
+    expect((await statFile(SESSION, 'files/uploads/图表.docx'))?.kind).toBe('binary');
+    expect(hasSideEffect('ask_file', {}, result.details)).toBe(true);
+    expect(textOf(result)).toContain('原件已保存');
+  });
+
+  it('混合上传按原件数量限额，不把正文提取失败说成原件未保存', async () => {
+    const bridge = stubBridge();
+    const running = askFileTool.execute('c-mixed', { max_files: 2 }, undefined);
+    await waitForRequest(1);
+    const bytes = zipSync({ 'word/document.xml': strToU8('<w:document><w:body/></w:document>') });
+    bridge.respond('c-mixed', {
+      status: 'answered',
+      files: [
+        {
+          name: '空白.docx',
+          mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          size: bytes.length,
+          data: base64Bytes(bytes),
+        },
+        { name: '第一个.txt', mimeType: 'text/plain', size: 1, data: base64Text('a') },
+        { name: '第二个.txt', mimeType: 'text/plain', size: 1, data: base64Text('b') },
+      ],
+    });
+    const result = await running;
+    expect(result.details.savedCount).toBe(2);
+    expect(result.details.files.map((file) => file.name)).toEqual(['第一个.txt']);
+    expect(textOf(result)).toContain('原件已保存');
+    expect(textOf(result)).toContain('最多收 2 个文件');
+    expect(textOf(result)).not.toContain('没有保存的文件');
+    expect(await statFile(SESSION, 'files/uploads/第二个.txt')).toBeFalsy();
+  });
+
   it('PDF 只保存文件并给出 pdf 工具读法，不在这里解析', async () => {
     const bridge = stubBridge();
     const running = askFileTool.execute('c-pdf', {}, undefined);
@@ -263,6 +319,7 @@ describe('ask_file 工具', () => {
     const result = await running;
     expect(result.isError).toBeFalsy();
     expect(result.details.files).toHaveLength(2);
+    expect(result.details.savedCount).toBe(2);
     expect(result.details.rejected.map((item) => item.name)).toEqual(['b.md', 'd.txt']);
     expect(textOf(result)).toContain('没有保存的文件');
     expect(textOf(result)).toContain('最多收 2 个文件');

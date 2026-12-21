@@ -1,9 +1,9 @@
-import { FileText, Sparkles } from 'lucide-react';
+import { FileText, Loader2, Sparkles } from 'lucide-react';
 import { type RefObject, useMemo } from 'react';
-import type { ChatItem } from '@/lib/ipc/protocol';
+import type { ChatItem, RunProgress } from '@/lib/ipc/protocol';
 import { renderSkillRef } from '@/lib/skills/prompt';
 import { openVfsPage } from '../lib/open-vfs';
-import { groupConversation, type UserItem } from '../lib/runs';
+import { describeRun, groupConversation, runParts, type UserItem } from '../lib/runs';
 import { AgentRun } from './AgentRun';
 import { AssistantBubble } from './AssistantBubble';
 import { ContextDivider } from './ContextDivider';
@@ -13,8 +13,8 @@ interface MessageListProps {
   items: ChatItem[];
   busy: boolean;
   contentRef: RefObject<HTMLDivElement | null>;
-  progress?: { userId: string; calls: number; tokens: number; limit?: number | null } | null;
-  /** 本轮上下文占用比例，运行块的进度条按它推进，与底部上下文指示器同一口径。 */
+  progress?: RunProgress | null;
+  /** 本轮上下文占用比例，运行中的进度条按它推进，与底部上下文指示器同一口径。 */
   contextRatio?: number | null;
   /** 当前会话文件清单与 id，用来把回答里提到的文件渲染成可点链接。 */
   files?: readonly { path: string; previousPaths?: string[] }[];
@@ -46,7 +46,7 @@ function UserBubble({
             <span
               key={skill.name}
               title={skill.description || skill.name}
-              className="inline-flex max-w-full items-center gap-1 rounded-[7px] border border-brand/30 bg-brand/[0.07] px-1.5 py-[1px] text-[10px] font-medium text-brand-strong"
+              className="inline-flex max-w-full items-center gap-1 rounded-[7px] border border-brand/30 bg-brand/[0.07] px-1.5 py-[1px] text-[13px] font-medium text-brand-strong"
             >
               <Sparkles size={10} className="flex-none" strokeWidth={1.9} />
               <span className="truncate">{skill.title}</span>
@@ -62,7 +62,7 @@ function UserBubble({
               type="button"
               onClick={() => openVfsPage(sessionId ?? null, file.path)}
               title={file.path}
-              className="inline-flex max-w-full items-center gap-1 rounded-[7px] border border-line bg-surface px-2 py-1 text-[9.5px] text-ink-soft transition hover:border-line-strong hover:text-ink"
+              className="inline-flex max-w-full items-center gap-1 rounded-[7px] border border-line bg-surface px-2 py-1 text-[12px] text-ink-soft transition hover:border-line-strong hover:text-ink"
             >
               <FileText size={11} className="flex-none text-brand" />
               <span className="truncate">{file.name}</span>
@@ -129,62 +129,74 @@ export function MessageList({
             />
           );
         }
-        if (block.kind === 'divider') {
-          return <ContextDivider key={block.item.id} item={block.item} />;
-        }
 
         const { run } = block;
-        const answer = run.answer;
+        const parts = runParts(run.items);
+        const groups = parts.filter((part) => part.kind === 'tools');
+        const single = groups.length === 1;
         const liveProgress = run.userId === progress?.userId ? progress : null;
-        // 没有工具调用的纯问答不套运行块，保持简单对话的阅读节奏。
-        if (run.tools.length === 0) {
-          const waiting = run.status === 'running' && !run.answer && run.notes.length === 0;
-          if (waiting) {
-            return (
-              <AgentRun
-                key={run.id}
-                run={run}
-                progress={liveProgress}
-                contextRatio={contextRatio}
-              />
-            );
-          }
-          return (
-            <div key={run.id} className="space-y-3.5">
-              {run.notes.map((note) => (
-                <AssistantBubble
-                  key={note.id}
-                  item={note}
-                  files={files}
-                  deleted={deleted}
-                  sessionId={sessionId}
-                />
-              ))}
-              {answer && (
-                <AssistantBubble
-                  item={answer}
-                  files={files}
-                  deleted={deleted}
-                  onFork={onFork ? () => onFork(answer.id, true) : undefined}
-                  sessionId={sessionId}
-                />
-              )}
-            </div>
-          );
-        }
-
+        const toolsRunning = groups.some((part) =>
+          part.tools.some((tool) => tool.status === 'running'),
+        );
+        const lastPart = parts.at(-1);
+        const streamingText =
+          lastPart?.kind === 'assistant' &&
+          lastPart.status === 'streaming' &&
+          lastPart.text.trim().length > 0;
+        const waiting = run.status === 'running' && !toolsRunning && !streamingText;
         return (
-          <div key={run.id} className="space-y-3.5">
-            <AgentRun run={run} progress={liveProgress} contextRatio={contextRatio} />
-            {answer && (
-              <AssistantBubble
-                item={answer}
-                files={files}
-                deleted={deleted}
-                onFork={onFork ? () => onFork(answer.id, true) : undefined}
-                sessionId={sessionId}
-              />
+          <div key={run.id} className="min-w-0 space-y-2.5">
+            {parts.map((part) => {
+              if (part.kind === 'context_divider') {
+                return <ContextDivider key={part.id} item={part} />;
+              }
+              if (part.kind === 'tools') {
+                return (
+                  <AgentRun
+                    key={part.id}
+                    group={part}
+                    run={run}
+                    single={single}
+                    progress={liveProgress}
+                    contextRatio={contextRatio}
+                  />
+                );
+              }
+              const canFork = !busy && run.answer?.id === part.id && !!part.text.trim();
+              return (
+                <div key={part.id} className="min-w-0 space-y-1.5">
+                  {part.reasoningSummary && (
+                    <details className="rounded-lg bg-surface-soft px-2.5 py-2 text-[13px] text-ink-soft">
+                      <summary className="cursor-pointer font-medium">模型推理摘要</summary>
+                      <p className="mt-1.5 whitespace-pre-wrap break-words leading-relaxed">
+                        {part.reasoningSummary}
+                      </p>
+                    </details>
+                  )}
+                  {(part.text.trim() || part.status === 'error') && (
+                    <AssistantBubble
+                      item={part}
+                      files={files}
+                      deleted={deleted}
+                      sessionId={sessionId}
+                      onFork={canFork && onFork ? () => onFork(part.id, true) : undefined}
+                    />
+                  )}
+                </div>
+              );
+            })}
+            {waiting && (
+              <div className="flex items-center gap-1.5 px-0.5 py-1 text-[13px] font-semibold tracking-[0.01em] text-ink-soft">
+                <Loader2 size={13} className="flex-shrink-0 animate-spin text-brand" />
+                <span className="min-w-0 flex-1 truncate">{describeRun(run)}</span>
+              </div>
             )}
+            {!single &&
+              (run.status === 'stopped' ||
+                run.status === 'error' ||
+                (groups.length > 1 && run.status === 'done')) && (
+                <p className="text-[13px] text-ink-soft">{describeRun(run)}</p>
+              )}
           </div>
         );
       })}

@@ -116,7 +116,7 @@ export class ContextRunner {
     }
 
     // 压完仍然贴着硬顶：记录事件，并让 session 真正 abort，避免发出超窗请求。
-    const afterTokens = contextTokens(requestMessages, this.latestCheckpoint());
+    const afterTokens = contextTokens(requestMessages, this.latestCheckpoint(), plan.toolTokens);
     if (afterTokens / Math.max(1, this.options.getWindow()) >= this.policy.stopRatio) {
       this.record('exhausted', plan, afterTokens);
       this.options.onExhausted?.();
@@ -254,7 +254,7 @@ export class ContextRunner {
       thresholds: { compact: this.policy.compactRatio, stop: this.policy.stopRatio },
       ...(latest ? { checkpoint: latest } : {}),
       compactionCount: this.compactionCount,
-      ...(state ? { state } : latest?.degraded ? { state: 'degraded' } : {}),
+      ...(state ? { state } : {}),
     });
     this.lastSnapshot = snapshot;
     setContextRatio(snapshot.ratio);

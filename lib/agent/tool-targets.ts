@@ -5,6 +5,8 @@ export interface ToolTarget {
   tabId: number;
   windowId?: number;
   url: string;
+  /** 仅用于本次脚本确认，和完整页面地址一起校验。 */
+  script?: string;
   origin: string | null;
 }
 
@@ -58,6 +60,10 @@ export function assertToolTarget(
   const authorized = authorization.target;
   const sameTarget =
     authorized.tabId === target.tabId &&
+    (toolName !== 'execute_js' ||
+      (authorized.url === target.url &&
+        typeof authorized.script === 'string' &&
+        authorized.script === target.script)) &&
     (authorized.windowId === undefined ||
       target.windowId === undefined ||
       authorized.windowId === target.windowId) &&

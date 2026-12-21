@@ -98,7 +98,7 @@ export function SessionsSheet({
             <h2 className="font-serif text-[18px] font-semibold tracking-tight text-ink">
               历史会话
             </h2>
-            <p className="mt-1 text-[10px] leading-relaxed text-ink-soft">
+            <p className="mt-1 text-[13px] leading-relaxed text-ink-soft">
               存在这台电脑的浏览器里，只记模型名称，不记 API Key。
             </p>
           </div>
@@ -108,11 +108,11 @@ export function SessionsSheet({
         </div>
 
         {loading ? (
-          <p className="rounded-xl bg-app px-3 py-8 text-center text-[10px] leading-relaxed text-ink-faint">
+          <p className="rounded-xl bg-app px-3 py-8 text-center text-[13px] leading-relaxed text-ink-faint">
             正在读取本机历史…
           </p>
         ) : sessions.length === 0 ? (
-          <p className="rounded-xl bg-app px-3 py-8 text-center text-[10px] leading-relaxed text-ink-faint">
+          <p className="rounded-xl bg-app px-3 py-8 text-center text-[13px] leading-relaxed text-ink-faint">
             还没有历史会话。发出第一条任务后，这里会出现第一个会话。
           </p>
         ) : (
@@ -137,7 +137,7 @@ export function SessionsSheet({
                         value={draft}
                         onChange={(event) => setDraft(event.target.value)}
                         aria-label="会话名称"
-                        className="h-8 min-w-0 flex-1 rounded-lg text-[11.5px]"
+                        className="h-8 min-w-0 flex-1 rounded-lg text-[13px]"
                       />
                       <Button type="submit" size="sm" className="h-8">
                         <Check size={11} />
@@ -169,16 +169,16 @@ export function SessionsSheet({
                             {isCurrent && (
                               <span className="size-1.5 flex-shrink-0 rounded-full bg-brand" />
                             )}
-                            <span className="truncate text-[11.5px] font-semibold">
+                            <span className="truncate text-[13px] font-semibold">
                               {entry.title}
                             </span>
                             {badge && (
-                              <span className="flex-shrink-0 rounded-full border border-line bg-surface px-1.5 py-px text-[8px] text-ink-soft">
+                              <span className="flex-shrink-0 rounded-full border border-line bg-surface px-1.5 py-px text-[12px] text-ink-soft">
                                 {badge}
                               </span>
                             )}
                           </span>
-                          <span className="mt-0.5 block text-[9px] text-ink-faint">
+                          <span className="mt-0.5 block text-[12px] text-ink-faint">
                             {formatRelativeTime(entry.updatedAt, now)} · {entry.messageCount} 条
                             {isCurrent ? ' · 当前会话' : ''}
                           </span>
@@ -207,12 +207,12 @@ export function SessionsSheet({
 
                       {confirmId === entry.id && (
                         <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.05] px-2.5 py-1.5">
-                          <span className="text-[10px] text-danger">删除后无法恢复</span>
+                          <span className="text-[13px] text-danger">删除后无法恢复</span>
                           <div className="flex items-center gap-1.5">
                             <Button
                               variant="destructive"
                               size="sm"
-                              className="h-7 rounded-md px-2 text-[10px]"
+                              className="h-7 rounded-md px-2 text-[13px]"
                               onClick={() => {
                                 setConfirmId(null);
                                 onDelete(entry.id);
@@ -223,7 +223,7 @@ export function SessionsSheet({
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="h-7 px-2 text-[10px]"
+                              className="h-7 px-2 text-[13px]"
                               onClick={() => setConfirmId(null)}
                             >
                               取消
@@ -239,7 +239,7 @@ export function SessionsSheet({
           </ul>
         )}
 
-        <p className="mt-3 px-0.5 text-[9px] leading-relaxed text-ink-faint">
+        <p className="mt-3 px-0.5 text-[12px] leading-relaxed text-ink-faint">
           标题默认取第一条任务的前 20 个字；改名后一直用你写的名字。
         </p>
       </div>

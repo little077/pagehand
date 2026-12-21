@@ -36,5 +36,20 @@ describe('产品能力文案', () => {
 
     expect(html).toContain('已连接');
     expect(html).not.toContain('只读模式');
+    expect(html).not.toContain('运行记录');
+
+    const debugHtml = renderToStaticMarkup(
+      createElement(Header, {
+        connection: 'ready',
+        hasThread: false,
+        showTrace: true,
+        onNewThread: () => {},
+        onOpenTrace: () => {},
+        onOpenSessions: () => {},
+        onOpenFiles: () => {},
+        onOpenSettings: () => {},
+      }),
+    );
+    expect(debugHtml).toContain('运行记录');
   });
 });

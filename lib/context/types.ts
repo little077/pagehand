@@ -98,6 +98,7 @@ export interface ContextBlock {
 }
 
 export interface ContextPlan {
+  toolTokens: number;
   action: ContextAction;
   blocks: ContextBlock[];
   /** 上一次 checkpoint 已经覆盖到的 body 消息条数。 */

@@ -86,7 +86,7 @@ export function Home({ configured, onPick, onOpenSettings }: HomeProps) {
 
       <div className="ph-home-hero relative">
         <div className="ph-hero-copy absolute left-[22px] right-[26px] top-[92px] z-[2]">
-          <div className="text-[9.5px] font-medium tracking-[0.18em] text-white/70">
+          <div className="text-[12px] font-medium tracking-[0.18em] text-white/70">
             {dateLabel(now)}
           </div>
           <h1 className="mt-3 text-[24px] font-light leading-[1.46] tracking-[0.01em] text-white [text-shadow:0_1px_3px_rgb(24_16_8_/_28%),0_8px_26px_rgb(24_16_8_/_30%)]">
@@ -111,18 +111,18 @@ export function Home({ configured, onPick, onOpenSettings }: HomeProps) {
               <KeyRound size={14} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1 text-[12px] font-semibold text-ink">
+              <span className="flex items-center gap-1 text-[14px] font-semibold text-ink">
                 先接上你的模型
                 <ArrowUpRight size={12} className="text-brand" />
               </span>
-              <span className="mt-0.5 block text-[9.5px] font-normal leading-relaxed text-ink-soft">
+              <span className="mt-0.5 block text-[12px] font-normal leading-relaxed text-ink-soft">
                 填入任一 OpenAI 兼容服务的 API Key，密钥只保存在本机。
               </span>
             </span>
           </Button>
         )}
 
-        <div className="px-2 text-[9px] font-semibold tracking-[0.2em] text-ink-faint">常用</div>
+        <div className="px-2 text-[12px] font-semibold tracking-[0.2em] text-ink-faint">常用</div>
 
         <div className="mt-1">
           {SUGGESTIONS.map((suggestion) => (
@@ -137,7 +137,7 @@ export function Home({ configured, onPick, onOpenSettings }: HomeProps) {
                 <span className="block text-[12.5px] font-medium tracking-[0.01em] text-ink">
                   {suggestion.title}
                 </span>
-                <span className="mt-0.5 block text-[10.5px] font-normal text-ink-faint">
+                <span className="mt-0.5 block text-[13px] font-normal text-ink-faint">
                   {suggestion.hint}
                 </span>
               </span>
@@ -148,7 +148,7 @@ export function Home({ configured, onPick, onOpenSettings }: HomeProps) {
           ))}
         </div>
 
-        <div className="mt-3 flex items-center gap-1.5 px-2 text-[9.5px] text-ink-faint">
+        <div className="mt-3 flex items-center gap-1.5 px-2 text-[12px] text-ink-faint">
           <ShieldCheck size={11} className="flex-shrink-0" />
           普通读取和页面操作免确认；高风险动作会先确认
         </div>

@@ -103,10 +103,10 @@ function FileRow({
       <div className="flex items-start gap-2">
         <FileIcon mime={file.mime} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[11.5px] font-semibold text-ink" title={file.path}>
+          <p className="truncate text-[13px] font-semibold text-ink" title={file.path}>
             {file.path}
           </p>
-          <p className="mt-0.5 block text-[9px] text-ink-faint">
+          <p className="mt-0.5 block text-[12px] text-ink-faint">
             {formatSize(file.bytes)} · {formatRelativeTime(file.updatedAt, now)}
           </p>
         </div>
@@ -150,16 +150,16 @@ function FileRow({
       {active && preview && (
         <div className="mt-2 border-t border-line/70 pt-2">
           {preview.error ? (
-            <p className="text-[10px] text-danger">{preview.error}</p>
+            <p className="text-[13px] text-danger">{preview.error}</p>
           ) : preview.loading ? (
-            <p className="text-[10px] text-ink-faint">正在读取…</p>
+            <p className="text-[13px] text-ink-faint">正在读取…</p>
           ) : (
-            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-surface p-2 text-[9.5px] leading-relaxed text-ink-soft">
+            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-surface p-2 text-[12px] leading-relaxed text-ink-soft">
               {preview.text}
             </pre>
           )}
           {preview.truncated && !preview.error && !preview.loading && (
-            <p className="mt-1 text-[9px] leading-relaxed text-ink-faint">
+            <p className="mt-1 text-[12px] leading-relaxed text-ink-faint">
               预览只显示开头 2000 字；完整内容点上方「在文件页打开」看全文，或下载 / 导出。
             </p>
           )}
@@ -168,13 +168,13 @@ function FileRow({
 
       {active && preview && formats.length > 0 && !preview.error && !preview.loading && (
         <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-line/70 pt-2">
-          <span className="mr-auto text-[9px] text-ink-faint">导出用整份文件</span>
+          <span className="mr-auto text-[12px] text-ink-faint">导出用整份文件</span>
           {formats.map((format) => (
             <Button
               key={format}
               variant="outline"
               size="sm"
-              className="h-6 rounded-md px-2 text-[9.5px]"
+              className="h-6 rounded-md px-2 text-[12px]"
               aria-label={EXPORT_ACTIONS[format].hint}
               onClick={() => onExport(sessionId, file.path, format)}
             >
@@ -186,12 +186,12 @@ function FileRow({
 
       {confirming && (
         <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.05] px-2.5 py-1.5">
-          <span className="text-[10px] text-danger">删除后无法恢复</span>
+          <span className="text-[13px] text-danger">删除后无法恢复</span>
           <div className="flex items-center gap-1.5">
             <Button
               variant="destructive"
               size="sm"
-              className="h-7 rounded-md px-2 text-[10px]"
+              className="h-7 rounded-md px-2 text-[13px]"
               onClick={() => {
                 onAskDelete(null);
                 onDelete(sessionId, file.path);
@@ -202,7 +202,7 @@ function FileRow({
             <Button
               variant="ghost"
               size="sm"
-              className="h-7 px-2 text-[10px]"
+              className="h-7 px-2 text-[13px]"
               onClick={() => onAskDelete(null)}
             >
               取消
@@ -291,10 +291,10 @@ export function FilesSheet({
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h2 className="font-serif text-[18px] font-semibold tracking-tight text-ink">文件</h2>
-            <p className="mt-1 text-[10px] leading-relaxed text-ink-soft">
+            <p className="mt-1 text-[13px] leading-relaxed text-ink-soft">
               这一轮抓取和写下的产物，存在这台电脑的浏览器里；按会话分开，不会混在一起。
             </p>
-            <p className="mt-1 text-[9.5px] leading-relaxed text-ink-faint">
+            <p className="mt-1 text-[12px] leading-relaxed text-ink-faint">
               「成果」是交付给你的东西；抓回来的原文放在「工作文件」里，默认收起。
             </p>
           </div>
@@ -304,22 +304,22 @@ export function FilesSheet({
         </div>
 
         {loading ? (
-          <p className="rounded-xl bg-app px-3 py-8 text-center text-[10px] leading-relaxed text-ink-faint">
+          <p className="rounded-xl bg-app px-3 py-8 text-center text-[13px] leading-relaxed text-ink-faint">
             正在读取本机文件…
           </p>
         ) : files.length === 0 ? (
-          <p className="rounded-xl bg-app px-3 py-8 text-center text-[10px] leading-relaxed text-ink-faint">
+          <p className="rounded-xl bg-app px-3 py-8 text-center text-[13px] leading-relaxed text-ink-faint">
             {currentId
               ? '当前会话还没有文件。让它抓取链接或整理内容后，产物会出现在这里。'
               : '新会话还没有落盘；发出第一条任务后再看。'}
           </p>
         ) : (
           <>
-            <p className="mb-1.5 px-0.5 text-[9.5px] font-semibold text-ink-soft">
+            <p className="mb-1.5 px-0.5 text-[12px] font-semibold text-ink-soft">
               成果 · {deliverables.length} 个
             </p>
             {deliverables.length === 0 ? (
-              <p className="rounded-xl bg-app px-3 py-4 text-center text-[10px] leading-relaxed text-ink-faint">
+              <p className="rounded-xl bg-app px-3 py-4 text-center text-[13px] leading-relaxed text-ink-faint">
                 还没有成果。抓回来的原文在下面的「工作文件」里，整理成结论后才会写到这里。
               </p>
             ) : (
@@ -348,7 +348,7 @@ export function FilesSheet({
                 <Button
                   variant="ghost"
                   onClick={() => setWorkOpen(!workOpen)}
-                  className="h-8 w-full justify-start gap-1.5 px-1 text-[10.5px] text-ink-soft"
+                  className="h-8 w-full justify-start gap-1.5 px-1 text-[13px] text-ink-soft"
                   aria-expanded={workOpen}
                 >
                   {workOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
@@ -381,12 +381,12 @@ export function FilesSheet({
 
                     {clearConfirming ? (
                       <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.05] px-2.5 py-1.5">
-                        <span className="text-[10px] text-danger">只删工作文件，成果不受影响</span>
+                        <span className="text-[13px] text-danger">只删工作文件，成果不受影响</span>
                         <div className="flex items-center gap-1.5">
                           <Button
                             variant="destructive"
                             size="sm"
-                            className="h-7 rounded-md px-2 text-[10px]"
+                            className="h-7 rounded-md px-2 text-[13px]"
                             onClick={() => {
                               setClearConfirming(false);
                               onClearWork(currentId ?? '');
@@ -397,7 +397,7 @@ export function FilesSheet({
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="h-7 px-2 text-[10px]"
+                            className="h-7 px-2 text-[13px]"
                             onClick={() => setClearConfirming(false)}
                           >
                             取消
@@ -408,7 +408,7 @@ export function FilesSheet({
                       <Button
                         variant="outline"
                         size="sm"
-                        className="mt-2 h-7 w-full rounded-md text-[10px]"
+                        className="mt-2 h-7 w-full rounded-md text-[13px]"
                         onClick={() => setClearConfirming(true)}
                       >
                         清理工作文件
@@ -425,7 +425,7 @@ export function FilesSheet({
           <Button
             variant="ghost"
             onClick={toggleOthers}
-            className="h-8 w-full justify-start gap-1.5 px-1 text-[10.5px] text-ink-soft"
+            className="h-8 w-full justify-start gap-1.5 px-1 text-[13px] text-ink-soft"
             aria-expanded={othersOpen}
           >
             {othersOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
@@ -435,7 +435,7 @@ export function FilesSheet({
 
           {othersOpen &&
             (othersLoading ? (
-              <p className="px-1 py-3 text-[10px] text-ink-faint">正在读取其他会话…</p>
+              <p className="px-1 py-3 text-[13px] text-ink-faint">正在读取其他会话…</p>
             ) : others && others.length > 0 ? (
               <ul className="mt-1 space-y-1.5">
                 {others.map((group) => {
@@ -444,13 +444,13 @@ export function FilesSheet({
                     <li key={group.sessionId} className="rounded-lg border border-line bg-app">
                       <Button
                         variant="ghost"
-                        className="h-8 w-full justify-start gap-1.5 px-2 text-[10.5px] font-semibold text-ink-soft"
+                        className="h-8 w-full justify-start gap-1.5 px-2 text-[13px] font-semibold text-ink-soft"
                         aria-expanded={expanded}
                         onClick={() => setExpandedSession(expanded ? null : group.sessionId)}
                       >
                         {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                         <span className="min-w-0 flex-1 truncate text-left">{group.title}</span>
-                        <span className="flex-shrink-0 text-[9px] font-normal text-ink-faint">
+                        <span className="flex-shrink-0 text-[12px] font-normal text-ink-faint">
                           {group.files.length}
                         </span>
                       </Button>
@@ -479,20 +479,20 @@ export function FilesSheet({
                 })}
               </ul>
             ) : (
-              <p className="px-1 py-3 text-[10px] text-ink-faint">没有其他会话留下文件。</p>
+              <p className="px-1 py-3 text-[13px] text-ink-faint">没有其他会话留下文件。</p>
             ))}
         </div>
 
         <Button
           variant="ghost"
-          className="mt-2 h-8 w-full justify-start gap-1.5 px-1 text-[10.5px] text-ink-soft"
+          className="mt-2 h-8 w-full justify-start gap-1.5 px-1 text-[13px] text-ink-soft"
           onClick={onOpenAll}
         >
           <ExternalLink size={13} />
           在所有文件中查看
         </Button>
 
-        <p className="mt-2 px-0.5 text-[9px] leading-relaxed text-ink-faint">
+        <p className="mt-2 px-0.5 text-[12px] leading-relaxed text-ink-faint">
           文件只在本机保存；删除会话时会一起删除。单个文件上限 1 MB 文本 / 25 MB 二进制。
         </p>
       </div>

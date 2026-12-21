@@ -1,5 +1,6 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { contextTokens } from './estimate';
+import { estimateTokens } from './tokens';
 import {
   type CompactionPolicy,
   type ContextAction,
@@ -63,7 +64,8 @@ export function splitMessages(messages: readonly AgentMessage[]): SplitMessages 
       start,
       end: index,
       messages: blockMessages,
-      tokens: contextTokens(blockMessages),
+      // 单块只占自身的空间，不能把这次请求的整个窗口都算作可压缩内容。
+      tokens: estimateTokens(blockMessages),
     });
   }
 
@@ -139,8 +141,8 @@ export function buildPlan(input: BuildPlanInput): ContextPlan {
   const { body, blocks } = splitMessages(input.messages);
   // 注意：占比要用“这次真正发给模型的消息”算。压缩后 transcript 仍是全量，
   // 拿全量算会让每一轮都显示 90%，从而误判成还需要压缩。
-  const beforeTokens =
-    contextTokens(input.contextMessages ?? input.messages, latest) + (input.toolTokens ?? 0);
+  const toolTokens = Math.max(0, input.toolTokens ?? 0);
+  const beforeTokens = contextTokens(input.contextMessages ?? input.messages, latest, toolTokens);
   const ratio = input.window > 0 ? beforeTokens / input.window : 0;
 
   const keptFrom = blocks[firstKeptIndex(blocks, keepRecentBudget(policy, input.window))];
@@ -153,6 +155,7 @@ export function buildPlan(input: BuildPlanInput): ContextPlan {
 
   const noNewRange = candidate <= covered || removableTokens === 0;
   const base = {
+    toolTokens,
     blocks,
     previousCoveredCount: covered,
     coveredCount: candidate,

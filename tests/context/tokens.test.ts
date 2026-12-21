@@ -49,6 +49,27 @@ describe('token 估算', () => {
 });
 
 describe('上下文总量估算', () => {
+  it('压缩后新回复用量为零，不从保留区找压缩前的旧用量', () => {
+    const messages = [
+      {
+        role: 'assistant',
+        content: [{ type: 'text', text: '已读' }],
+        usage: { totalTokens: 50_000 },
+        timestamp: 1,
+      },
+      {
+        role: 'assistant',
+        content: [{ type: 'text', text: '新回答' }],
+        usage: { totalTokens: 0 },
+        timestamp: 3,
+      },
+    ] as AgentMessage[];
+    expect(estimateContextTokens(messages, 2)).toEqual({
+      tokens: estimateTokens(messages),
+      usageTokens: 0,
+    });
+  });
+
   it('没有 usage 时逐条累加，并标记为纯估算', () => {
     const messages = [user('帮我看一下这个页面')];
     const estimate = estimateContextTokens(messages);

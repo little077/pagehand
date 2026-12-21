@@ -59,8 +59,8 @@ function CardBody({ icon, label, handle }: { icon: ReactNode; label: string; han
     <>
       <span className={ICON_CLASS}>{icon}</span>
       <span className="min-w-0 flex-1 text-left">
-        <span className="block truncate text-[10.5px] font-medium text-ink">{label}</span>
-        <span className="block truncate text-[8.5px] text-ink-soft">{handle}</span>
+        <span className="block truncate text-[13px] font-medium text-ink">{label}</span>
+        <span className="block truncate text-[12px] text-ink-soft">{handle}</span>
       </span>
     </>
   );
@@ -88,19 +88,19 @@ export function AboutSettingsPanel({ version }: { version: string }) {
   return (
     <>
       <div className="mb-3.5">
-        <div className="mb-1.5 flex items-center gap-1.5 text-[9px] font-semibold text-brand-strong">
+        <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-brand-strong">
           <span className="size-1.5 rounded-full bg-success" />
           Version {version}
         </div>
         <h1 className="font-serif text-[19px] font-semibold leading-tight tracking-tight text-ink">
           关于 Pagehand
         </h1>
-        <p className="mt-1.5 text-[10px] leading-relaxed text-ink-soft">
+        <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">
           一个住在浏览器侧边栏里的通用 Agent。
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-ink-soft">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-soft">
         <ExternalLink href={ABOUT_LINKS.site} className={LINK_CLASS}>
           个人站点
         </ExternalLink>
@@ -117,11 +117,11 @@ export function AboutSettingsPanel({ version }: { version: string }) {
           问题反馈
         </ExternalLink>
       </div>
-      <p className="mt-1.5 text-[9px] text-ink-faint">闭源或商业使用需联系作者授权。</p>
+      <p className="mt-1.5 text-[12px] text-ink-faint">闭源或商业使用需联系作者授权。</p>
 
       <div className="mt-5 space-y-2.5">
         <div className="flex items-center gap-3">
-          <p className="text-[10.5px] font-medium text-ink">关注作者</p>
+          <p className="text-[13px] font-medium text-ink">关注作者</p>
           <div className="h-px flex-1 bg-line" />
         </div>
         <div className="grid grid-cols-2 gap-2">
@@ -162,7 +162,7 @@ export function AboutSettingsPanel({ version }: { version: string }) {
             height={208}
             className="size-52 rounded-[12px] border border-line object-contain"
           />
-          <p className="text-center text-[10px] leading-relaxed text-ink-soft">
+          <p className="text-center text-[13px] leading-relaxed text-ink-soft">
             打开微信「扫一扫」，关注公众号。
           </p>
         </div>

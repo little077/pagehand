@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { formatTokenCount, shouldStopForIterationLimit } from '@/lib/agent/run-stop';
+import {
+  formatTokenCount,
+  iterationWrapUpStart,
+  shouldStopForIterationLimit,
+} from '@/lib/agent/run-stop';
 
 describe('formatTokenCount', () => {
   it('四位数以下直接给整数', () => {
@@ -51,5 +55,19 @@ describe('每轮迭代上限', () => {
     expect(shouldStopForIterationLimit({ ...base, enabled: false })).toBe(false);
     expect(shouldStopForIterationLimit({ ...base, maxIterations: Number.NaN })).toBe(false);
     expect(shouldStopForIterationLimit({ ...base, maxIterations: 0 })).toBe(true);
+  });
+});
+
+describe('请求上限收尾起点', () => {
+  it('根据已设置的请求上限动态预留收尾空间', () => {
+    expect(iterationWrapUpStart(5)).toBe(3);
+    expect(iterationWrapUpStart(20)).toBe(17);
+    expect(iterationWrapUpStart(150)).toBe(127);
+    expect(iterationWrapUpStart(1_000)).toBe(850);
+  });
+
+  it('非法上限不计算收尾起点', () => {
+    expect(iterationWrapUpStart(Number.NaN)).toBeNull();
+    expect(iterationWrapUpStart(Number.POSITIVE_INFINITY)).toBeNull();
   });
 });
