@@ -169,7 +169,7 @@ export function InteractionCard({ item, queue, onRespond, onCollapse }: Interact
       onKeyDown={onKeyDown}
       role="dialog"
       aria-label={isPermission ? '操作授权' : '等你回答'}
-      className="ph-rise rounded-2xl border border-brand/30 bg-surface p-3 shadow-[0_10px_28px_rgb(27_31_38_/_10%)] outline-none focus-visible:border-brand/55"
+      className="ph-rise rounded-2xl border border-brand/30 bg-surface p-3 shadow-[0_10px_28px_rgb(var(--ph-shadow-ink-rgb)_/_10%)] outline-none focus-visible:border-brand/55"
     >
       <div className="flex items-center gap-1.5">
         <Icon size={13} strokeWidth={1.9} className="flex-shrink-0 text-brand" />

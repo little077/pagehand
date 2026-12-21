@@ -79,7 +79,7 @@ export function Home({ configured, onPick, onOpenSettings }: HomeProps) {
     <div className="relative">
       <div
         aria-hidden="true"
-        className="ph-hero ph-home-hero fixed inset-x-0 top-0 z-0 overflow-hidden bg-ink"
+        className="ph-hero ph-home-hero fixed inset-x-0 top-0 z-0 overflow-hidden bg-[var(--ph-hero-base)]"
       >
         <img src="/hero.jpg" alt="" className="h-full w-full object-cover" />
       </div>

@@ -79,6 +79,6 @@ describe('关于面板', () => {
     expect(component).not.toContain('window.open');
     // 点邮箱复制到剪贴板，并用现有 Toast 提示结果
     expect(component).toContain('copyToClipboard');
-    expect(component).toContain('邮箱已复制');
+    expect(component).toContain("t('aboutEmailCopied'");
   });
 });

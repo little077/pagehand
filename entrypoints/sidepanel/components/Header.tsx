@@ -181,7 +181,7 @@ export function Header({
 
   return (
     <header className="ph-task-in relative z-30 flex h-14 flex-shrink-0 items-center gap-2.5 border-b border-line bg-app/95 px-3 backdrop-blur">
-      <span className="flex size-7 flex-shrink-0 items-center justify-center rounded-lg bg-brand text-white shadow-[0_3px_9px_rgb(228_87_46_/_24%)]">
+      <span className="flex size-7 flex-shrink-0 items-center justify-center rounded-lg bg-brand text-white shadow-[0_3px_9px_rgb(var(--ph-brand-rgb)_/_24%)]">
         <BrandMark />
       </span>
 

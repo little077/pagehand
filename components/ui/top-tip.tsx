@@ -25,7 +25,7 @@ export function TopTip({ label, desc, side = 'bottom', align = 'right' }: TopTip
     <span
       role="tooltip"
       className={cn(
-        'pointer-events-none absolute z-30 flex flex-col gap-px whitespace-nowrap rounded-[10px] border border-line bg-surface px-2.5 pb-[7px] pt-1.5 text-left opacity-0 blur-[3px] shadow-[0_14px_30px_rgb(58_42_24_/_20%),0_2px_5px_rgb(58_42_24_/_6%),0_1px_0_#fff_inset] transition-[opacity,transform,filter] duration-150',
+        'pointer-events-none absolute z-30 flex flex-col gap-px whitespace-nowrap rounded-[10px] border border-line bg-surface px-2.5 pb-[7px] pt-1.5 text-left opacity-0 blur-[3px] shadow-[0_14px_30px_rgb(var(--ph-shadow-rgb)_/_20%),0_2px_5px_rgb(var(--ph-shadow-rgb)_/_6%),0_1px_0_var(--ph-highlight)_inset] transition-[opacity,transform,filter] duration-150',
         'scale-[0.97] group-hover:opacity-100 group-hover:blur-none group-hover:scale-100 group-focus-visible:opacity-100 group-focus-visible:blur-none group-focus-visible:scale-100',
         'group-hover:delay-100 group-focus-visible:delay-100',
         left ? 'left-[-4px]' : 'right-[-4px]',

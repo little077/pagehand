@@ -1,5 +1,5 @@
 import { Check, Plus, Trash } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -16,14 +16,19 @@ import {
 } from '@/lib/search/engines';
 import type { CustomSearchEngineConfig } from '@/lib/search/types';
 import { cn } from '@/lib/utils';
+import { type MessageKey, t, useI18n } from '../lib/i18n';
+
+const ENGINE_HINT_KEYS: Record<string, MessageKey> = {
+  bing: 'searchEngineHintBing',
+  baidu: 'searchEngineHintBaidu',
+  google: 'searchEngineHintGoogle',
+  ddg: 'searchEngineHintDdg',
+};
 
 interface SearchSettingsPanelProps {
   settings: SearchSettings;
   onUpdate: (patch: Partial<SearchSettings>) => void;
 }
-
-/** 预览用的样例词：让用户当场看到查询词被塞进了 URL 的哪个位置。 */
-const PREVIEW_QUERY = '示例关键词';
 
 function hostOf(url: string): string {
   try {
@@ -34,6 +39,7 @@ function hostOf(url: string): string {
 }
 
 export function SearchSettingsPanel({ settings, onUpdate }: SearchSettingsPanelProps) {
+  useI18n();
   const [name, setName] = useState('');
   const [template, setTemplate] = useState('');
 
@@ -44,16 +50,16 @@ export function SearchSettingsPanel({ settings, onUpdate }: SearchSettingsPanelP
   const canAdd = name.trim().length > 0 && hasPlaceholder && isUrlValid;
   const reachedLimit = customs.length >= MAX_CUSTOM_ENGINES;
 
-  const previewUrl = useMemo(() => {
-    if (!hasPlaceholder || !isUrlValid) return '';
-    return resolveTemplateUrl(trimmedTemplate, PREVIEW_QUERY) ?? '';
-  }, [trimmedTemplate, hasPlaceholder, isUrlValid]);
+  const previewUrl =
+    !hasPlaceholder || !isUrlValid
+      ? ''
+      : (resolveTemplateUrl(trimmedTemplate, t('searchPreviewQuery')) ?? '');
 
   const defaultOptions = [
     ...BUILTIN_ENGINE_OPTIONS.map((option) => ({
       value: option.value,
-      label: option.label,
-      hint: option.hint,
+      label: option.value === 'baidu' ? t('searchEngineLabelBaidu') : option.label,
+      hint: t(ENGINE_HINT_KEYS[option.value] ?? 'searchEngineHintBing'),
     })),
     ...customs.map((engine) => ({
       value: engine.id,
@@ -88,9 +94,9 @@ export function SearchSettingsPanel({ settings, onUpdate }: SearchSettingsPanelP
   return (
     <div className="space-y-2.5">
       <div>
-        <div className="text-[13px] font-medium text-ink">默认搜索引擎</div>
+        <div className="text-[13px] font-medium text-ink">{t('searchDefaultEngine')}</div>
         <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
-          搜索词会发给你选择的引擎；主引擎被拦截时自动降级到其它内置引擎。换引擎只影响之后的搜索。
+          {t('searchDefaultEngineDesc')}
         </p>
       </div>
       <div className="grid w-full grid-cols-2 gap-1.5">
@@ -135,7 +141,7 @@ export function SearchSettingsPanel({ settings, onUpdate }: SearchSettingsPanelP
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`删除 ${engine.name}`}
+                aria-label={t('searchDeleteEngineAria', [engine.name])}
                 onClick={() => removeCustom(engine.id)}
               >
                 <Trash size={12} />
@@ -146,38 +152,42 @@ export function SearchSettingsPanel({ settings, onUpdate }: SearchSettingsPanelP
       )}
 
       <div className="mt-1 space-y-1.5 rounded-lg border border-line bg-surface p-2.5">
-        <div className="text-[13px] font-medium text-ink">添加自定义引擎</div>
+        <div className="text-[13px] font-medium text-ink">{t('searchAddEngine')}</div>
         <p className="text-[12px] leading-relaxed text-ink-soft">
-          把结果页地址里的查询词位置写成 <code className="text-brand-strong">{'{query}'}</code>
-          ，例如 <code className="text-brand-strong">https://example.com/search?q={'{query}'}</code>
-          。也认 <code className="text-brand-strong">%s</code>、
-          <code className="text-brand-strong">{'{searchTerms}'}</code>。
+          {t('searchEngineHelpA')} <code className="text-brand-strong">{'{query}'}</code>
+          {t('searchEngineHelpB')}{' '}
+          <code className="text-brand-strong">https://example.com/search?q={'{query}'}</code>
+          {t('searchEngineHelpC')} <code className="text-brand-strong">%s</code>
+          {t('searchEngineHelpD')}
+          <code className="text-brand-strong">{'{searchTerms}'}</code>
+          {t('searchEngineHelpE')}
         </p>
         <Input
-          aria-label="引擎名称"
-          placeholder="名称，如「站内文档」"
+          aria-label={t('searchEngineNameAria')}
+          placeholder={t('searchEngineNamePlaceholder')}
           value={name}
           maxLength={30}
           onChange={(event) => setName(event.target.value)}
         />
         <Input
-          aria-label="结果页地址模板"
-          placeholder="结果页地址，含 {query}"
+          aria-label={t('searchEngineTemplateAria')}
+          placeholder={t('searchEngineTemplatePlaceholder')}
           value={template}
           onChange={(event) => setTemplate(event.target.value)}
           aria-invalid={trimmedTemplate.length > 0 && !(hasPlaceholder && isUrlValid)}
         />
         {previewUrl && (
           <p className="break-all text-[12px] leading-relaxed text-ink-faint">
-            实际访问：<span className="text-ink-soft">{previewUrl}</span>
+            {t('searchPreviewPrefix')} <span className="text-ink-soft">{previewUrl}</span>
           </p>
         )}
         {trimmedTemplate.length > 0 && !isUrlValid && (
-          <p className="text-[12px] text-danger">地址无效：需要是 http(s) 开头的完整链接。</p>
+          <p className="text-[12px] text-danger">{t('searchErrorInvalidUrl')}</p>
         )}
         {trimmedTemplate.length > 0 && isUrlValid && !hasPlaceholder && (
           <p className="text-[12px] text-danger">
-            地址里要包含 <code>{'{query}'}</code>，用来说明查询词填在哪里。
+            {t('searchErrorNoPlaceholder')} <code>{'{query}'}</code>
+            {t('searchErrorNoPlaceholderB')}
           </p>
         )}
         <Button
@@ -188,24 +198,24 @@ export function SearchSettingsPanel({ settings, onUpdate }: SearchSettingsPanelP
           disabled={!canAdd || reachedLimit}
         >
           <Plus size={12} />
-          添加引擎
+          {t('searchAddEngineButton')}
         </Button>
         {reachedLimit && (
-          <p className="text-[12px] text-ink-faint">自定义引擎已达上限 {MAX_CUSTOM_ENGINES} 个。</p>
+          <p className="text-[12px] text-ink-faint">
+            {t('searchEngineLimitReached', [String(MAX_CUSTOM_ENGINES)])}
+          </p>
         )}
       </div>
 
       <div className="flex items-center justify-between gap-3 border-t border-line pt-2.5">
         <div className="min-w-0">
-          <div className="text-[13px] font-medium text-ink">搜索后关闭标签页</div>
+          <div className="text-[13px] font-medium text-ink">{t('searchCloseTabTitle')}</div>
           <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
-            {settings.closeTab
-              ? '每次搜索现开现关（同时最多 3 个）'
-              : '保留最多 3 个后台标签页复用（可并行搜索）'}
+            {settings.closeTab ? t('searchCloseTabOn') : t('searchCloseTabOff')}
           </p>
         </div>
         <Switch
-          label="搜索完成后关闭后台标签页"
+          label={t('searchCloseTabSwitchLabel')}
           checked={settings.closeTab}
           onCheckedChange={(checked) => onUpdate({ closeTab: checked })}
         />

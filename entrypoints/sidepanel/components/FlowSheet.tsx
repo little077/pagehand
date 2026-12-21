@@ -340,7 +340,7 @@ export function FlowSheet({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: 点击遮罩关闭只是鼠标增强，键盘路径是 Escape 和关闭按钮
     <div
-      className="fixed inset-0 z-40 flex flex-col justify-end bg-ink/25 backdrop-blur-[2px]"
+      className="fixed inset-0 z-40 flex flex-col justify-end bg-scrim backdrop-blur-[2px]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -350,7 +350,7 @@ export function FlowSheet({
         role="dialog"
         aria-modal="true"
         aria-label="流程记录"
-        className="max-h-[86%] overflow-y-auto rounded-t-[22px] border-t border-line bg-surface px-4 pb-[18px] pt-[9px] shadow-[0_-12px_40px_rgb(27_31_38_/_14%)]"
+        className="max-h-[86%] overflow-y-auto rounded-t-[22px] border-t border-line bg-surface px-4 pb-[18px] pt-[9px] shadow-[0_-12px_40px_rgb(var(--ph-shadow-ink-rgb)_/_14%)]"
       >
         <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-line-strong/70" />
 

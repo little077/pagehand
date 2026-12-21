@@ -9,14 +9,14 @@ import { cn } from '@/lib/utils';
  * 所以必须和底色（brand 橙）拉得开；任何接近橙红的色都留不得，否则等于没标。
  */
 const SEGMENT_COLORS: Record<ContextSegmentKind, string> = {
-  system: '#6f6a61',
-  user: '#1b1f26',
-  assistant: '#3f7a63',
-  thinking: '#a29889',
-  tools: '#4a5b8c',
-  tool: '#2f7d9a',
-  summary: '#7a5f8a',
-  image: '#5b8fa8',
+  system: 'var(--ph-seg-system)',
+  user: 'var(--ph-seg-user)',
+  assistant: 'var(--ph-seg-assistant)',
+  thinking: 'var(--ph-seg-thinking)',
+  tools: 'var(--ph-seg-tools)',
+  tool: 'var(--ph-seg-tool)',
+  summary: 'var(--ph-seg-summary)',
+  image: 'var(--ph-seg-image)',
 };
 
 const STATE_TEXT: Record<ContextSnapshot['state'], string> = {
@@ -137,7 +137,7 @@ export function ContextMeter({
           aria-label="上下文窗口"
           onMouseEnter={enter}
           onMouseLeave={leave}
-          className="absolute bottom-[28px] right-0 z-20 w-[286px] rounded-2xl border border-line bg-surface p-3.5 shadow-[0_22px_46px_rgb(58_42_24_/_16%),0_1px_0_#fff_inset]"
+          className="absolute bottom-[28px] right-0 z-20 w-[286px] rounded-2xl border border-line bg-surface p-3.5 shadow-[0_22px_46px_rgb(var(--ph-shadow-rgb)_/_16%),0_1px_0_var(--ph-highlight)_inset]"
         >
           <div className="flex items-baseline justify-between gap-2">
             <b className="font-serif text-[15px] font-semibold text-ink">上下文窗口</b>

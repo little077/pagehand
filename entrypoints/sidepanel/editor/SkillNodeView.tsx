@@ -74,7 +74,7 @@ export function SkillNodeView({ node, deleteNode, selected }: ReactNodeViewProps
               bottom: window.innerHeight - anchor.top + 8,
               width: TIP_WIDTH,
             }}
-            className="pointer-events-none z-50 rounded-[10px] border border-line bg-surface px-2.5 pb-2 pt-1.5 text-left shadow-[0_14px_30px_rgb(58_42_24_/_20%),0_1px_0_#fff_inset]"
+            className="pointer-events-none z-50 rounded-[10px] border border-line bg-surface px-2.5 pb-2 pt-1.5 text-left shadow-[0_14px_30px_rgb(var(--ph-shadow-rgb)_/_20%),0_1px_0_var(--ph-highlight)_inset]"
           >
             <p className="font-serif text-[13px] font-semibold leading-snug text-ink">{title}</p>
             <p className="mt-1 line-clamp-5 whitespace-pre-wrap break-words text-[12px] leading-relaxed text-ink-soft">

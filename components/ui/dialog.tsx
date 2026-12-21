@@ -37,7 +37,7 @@ export function ConfirmDialog({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: 点遮罩取消只是鼠标增强，键盘路径是 Escape 和取消按钮
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-ink/40 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 grid place-items-center bg-scrim-strong p-4 backdrop-blur-[2px]"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onCancel();
@@ -48,7 +48,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby="ph-confirm-title"
         aria-describedby="ph-confirm-desc"
-        className="ph-rise w-full max-w-[420px] rounded-[17px] border border-line bg-surface p-4 shadow-[0_24px_60px_rgb(27_31_38_/_24%)]"
+        className="ph-rise w-full max-w-[420px] rounded-[17px] border border-line bg-surface p-4 shadow-[0_24px_60px_rgb(var(--ph-shadow-ink-rgb)_/_24%)]"
       >
         <h2
           id="ph-confirm-title"
@@ -103,7 +103,7 @@ export function Dialog({ open, title, onClose, children }: DialogProps) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: 点遮罩关闭只是鼠标增强，键盘路径是 Escape 和关闭按钮
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-ink/40 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 grid place-items-center bg-scrim-strong p-4 backdrop-blur-[2px]"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -113,7 +113,7 @@ export function Dialog({ open, title, onClose, children }: DialogProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="ph-dialog-title"
-        className="ph-rise w-full max-w-[300px] rounded-[17px] border border-line bg-surface p-4 shadow-[0_24px_60px_rgb(27_31_38_/_24%)]"
+        className="ph-rise w-full max-w-[300px] rounded-[17px] border border-line bg-surface p-4 shadow-[0_24px_60px_rgb(var(--ph-shadow-ink-rgb)_/_24%)]"
       >
         <h2
           id="ph-dialog-title"

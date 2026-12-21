@@ -1,7 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { type Browser, browser } from 'wxt/browser';
 import type { GrantKey } from '@/lib/agent/grants';
-import type { UiSettings } from '@/lib/config/ui-settings';
+import { applyAppearanceToDocument } from '@/lib/config/appearance';
+import { DEFAULT_UI_SETTINGS, type UiSettings } from '@/lib/config/ui-settings';
 import type { ContextSnapshot } from '@/lib/context/types';
 import { debugModeEnabled } from '@/lib/debug/mode';
 import {
@@ -59,6 +67,7 @@ import { Toast } from './components/Toast';
 import { TraceSheet } from './components/TraceSheet';
 import { BROWSER_PERMISSIONS } from './lib/browser-permissions';
 import type { ExportInput } from './lib/export';
+import { applyLanguage, getResolvedLanguage, subscribeLanguage } from './lib/i18n';
 import { openAllVfsPage, openVfsPage } from './lib/open-vfs';
 import { useStickToBottom } from './useStickToBottom';
 
@@ -180,6 +189,21 @@ export default function App() {
   const flipTimerRef = useRef<number | null>(null);
   /** 等着后台回全文的一次导出；同一时间只允许一个。 */
   const pendingExportRef = useRef<{ key: string; format: ExportInput['format'] } | null>(null);
+
+  // 外观设置写到根节点：主题、全局字体、对话字号；跟随系统时监听系统明暗变化。
+  useEffect(() => {
+    const appearance = uiSettings ?? DEFAULT_UI_SETTINGS;
+    applyAppearanceToDocument(appearance);
+    applyLanguage(appearance.language);
+    if (appearance.theme !== 'system') return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => applyAppearanceToDocument(appearance);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, [uiSettings]);
+
+  // 语言切换要重渲染整棵界面：在根上订阅，t() 读到的就是新语言的目录。
+  useSyncExternalStore(subscribeLanguage, getResolvedLanguage);
 
   const { forceFollow, scrollToBottom, showButton } = useStickToBottom({
     viewportRef,

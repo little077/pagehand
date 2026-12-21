@@ -24,7 +24,8 @@
    `bg-surface-soft`、`text-ink`、`text-ink-soft`、`text-ink-faint`、`border-line`、
    `border-line-strong`、`brand`、`success`、`warning`、`danger`。禁止新增十六进制 / RGB
    颜色或 Tailwind 默认色板（`slate-*`、`blue-*` 等）。一次性阴影可以用任意值，但要与现有
-   视觉一致。
+   视觉一致。深色主题只在 `entrypoints/sidepanel/styles.css` 的 `:root[data-theme='dark']`
+   里覆盖 `--color-*` / `--ph-*` 变量，业务组件仍只用 token 类名。
 4. **尺寸基准是侧边栏 380px。** 控件默认高度 `h-10`、圆角 `rounded-xl`、正文
    `text-[14px]`，设置项与控件 `text-[13px]`，辅助说明至少 `text-[12px]`，纵向间距 `space-y-3.5`。不要为了
    桌面宽度做布局，侧栏才是主场景。
@@ -53,6 +54,7 @@
 | `Label` | `@/components/ui/label` | Radix Label，配合 `htmlFor` |
 | `Select` | `@/components/ui/select` | 受控下拉，含 Trigger / Content / Item / Value / Group / Label / Separator |
 | `InputGroup` | `@/components/ui/input-group` | 输入框内嵌按钮/前后缀，含 `InputGroupInput`、`InputGroupAddon`、`InputGroupButton` |
+| `Slider` | `@/components/ui/slider` | 原生 range 薄封装：`value` / `min` / `max` / `step` / `onValueChange` |
 
 需要新组件时先查 shadcn 官方 registry 是否已有，再决定是否自建。
 

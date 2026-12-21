@@ -200,7 +200,7 @@ export function FileList({
 
       {menu ? (
         <div
-          className="fixed z-50 min-w-[120px] overflow-hidden rounded-[8px] border border-line bg-surface py-1 shadow-[0_14px_30px_rgb(58_42_24_/_18%)]"
+          className="fixed z-50 min-w-[120px] overflow-hidden rounded-[8px] border border-line bg-surface py-1 shadow-[0_14px_30px_rgb(var(--ph-shadow-rgb)_/_18%)]"
           style={{ left: menu.x, top: menu.y }}
           role="menu"
         >

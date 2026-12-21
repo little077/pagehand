@@ -18,11 +18,62 @@
   --color-success: #4a7666;
   --color-warning: #8a6634;
   --color-danger: #b0554e;
+  --color-inverse: #1b1f26;
+  --color-inverse-ink: #ffffff;
+  --color-brand-pressed: #c94822;
+  --color-scrim: rgb(27 31 38 / 25%);
+  --color-scrim-strong: rgb(27 31 38 / 40%);
+  --color-code-bg: #241f1a;
+  --color-code-ink: #f3ece0;
 
   --font-sans:
     "Aptos", "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-serif:
     "Iowan Old Style", "Palatino Linotype", "Noto Serif SC", "Songti SC", "SimSun", serif;
+}
+
+/* 深色主题：暖炭底。浅色 token 保持原纸色；切换由外观设置的 data-theme 驱动。 */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: #14110e;
+  --color-app: #1b1815;
+  --color-surface: #23201c;
+  --color-surface-soft: #2b2723;
+  --color-ink: #f2ebdf;
+  --color-ink-soft: #b8afa1;
+  --color-ink-faint: #8c8476;
+  --color-line: rgb(242 235 223 / 10%);
+  --color-line-strong: rgb(242 235 223 / 18%);
+  --color-brand: #e4572e;
+  --color-brand-strong: #ff9d78;
+  --color-brand-pressed: #c94822;
+  --color-bubble: #2a2420;
+  --color-success: #79b39c;
+  --color-warning: #cfa361;
+  --color-danger: #e08a82;
+  --color-inverse: #f2ebdf;
+  --color-inverse-ink: #1b1815;
+  --color-scrim: rgb(0 0 0 / 55%);
+  --color-scrim-strong: rgb(0 0 0 / 60%);
+  --color-code-bg: #12100d;
+  --color-code-ink: #f2ebdf;
+  --ph-ink-rgb: 242 235 223;
+  --ph-paper-rgb: 27 24 21;
+  --ph-brand-rgb: 228 87 46;
+  --ph-success-rgb: 121 179 156;
+  --ph-danger-rgb: 224 138 130;
+  --ph-shadow-rgb: 0 0 0;
+  --ph-shadow-ink-rgb: 0 0 0;
+  --ph-highlight: rgb(255 255 255 / 7%);
+  --ph-image-backdrop: #12100d;
+  --ph-seg-system: #9a9184;
+  --ph-seg-user: #e0d8ca;
+  --ph-seg-assistant: #5fae8e;
+  --ph-seg-thinking: #c2a878;
+  --ph-seg-tools: #7d8fd0;
+  --ph-seg-tool: #58a8c4;
+  --ph-seg-summary: #a98bb8;
+  --ph-seg-image: #8db6cc;
 }
 
 html,
@@ -36,17 +87,17 @@ body {
   font-size: 14px;
   background: var(--color-canvas);
   color: var(--color-ink);
-  font-family: var(--font-sans);
+  font-family: var(--ph-ui-font, var(--font-sans));
   -webkit-font-smoothing: antialiased;
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgb(27 31 38 / 18%) transparent;
+  scrollbar-color: rgb(var(--ph-ink-rgb) / 18%) transparent;
 }
 
 ::selection {
-  background: rgb(228 87 46 / 20%);
+  background: rgb(var(--ph-brand-rgb) / 20%);
 }
 
 textarea {
@@ -57,6 +108,25 @@ textarea {
   --ph-home-hero-h: clamp(208px, 26vh, 322px);
   /* 首页输入框占位：上方 14px + 卡片 196px + 下方 24px。 */
   --ph-home-composer-space: 234px;
+  --ph-chat-scale: 1;
+  --ph-ink-rgb: 27 31 38;
+  --ph-paper-rgb: 251 247 239;
+  --ph-brand-rgb: 228 87 46;
+  --ph-success-rgb: 74 118 102;
+  --ph-danger-rgb: 176 85 78;
+  --ph-shadow-rgb: 58 42 24;
+  --ph-shadow-ink-rgb: 27 31 38;
+  --ph-highlight: #fff;
+  --ph-image-backdrop: #1b1f26;
+  --ph-hero-base: #1b1f26;
+  --ph-seg-system: #6f6a61;
+  --ph-seg-user: #1b1f26;
+  --ph-seg-assistant: #3f7a63;
+  --ph-seg-thinking: #a29889;
+  --ph-seg-tools: #4a5b8c;
+  --ph-seg-tool: #2f7d9a;
+  --ph-seg-summary: #7a5f8a;
+  --ph-seg-image: #5b8fa8;
 }
 
 /* 首页 hero 高度：照片与占位共用，滚动时照片固定、内容在其上滑过。 */
@@ -158,9 +228,15 @@ textarea {
   }
 }
 
+/* 对话字号（--ph-chat-scale）只缩放对话气泡、正文与输入框；设置页等其余界面不跟。 */
+.ph-chat-bubble {
+  font-size: calc(12.5px * var(--ph-chat-scale, 1));
+  line-height: 1.7;
+}
+
 .ph-markdown {
   overflow-wrap: anywhere;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--ph-chat-scale, 1));
   line-height: 1.75;
   color: var(--color-ink);
 }
@@ -189,16 +265,16 @@ textarea {
 }
 
 .ph-markdown h1 {
-  font-size: 17px;
+  font-size: calc(17px * var(--ph-chat-scale, 1));
 }
 
 .ph-markdown h2 {
-  font-size: 16.5px;
+  font-size: calc(16.5px * var(--ph-chat-scale, 1));
 }
 
 .ph-markdown h3,
 .ph-markdown h4 {
-  font-size: 14.5px;
+  font-size: calc(14.5px * var(--ph-chat-scale, 1));
 }
 
 .ph-markdown ul,
@@ -226,23 +302,23 @@ textarea {
   margin: 0 0 0.75em;
   overflow-x: auto;
   border-radius: 10px;
-  background: #241f1a;
+  background: var(--color-code-bg);
   padding: 10px 12px;
-  color: #f3ece0;
+  color: var(--color-code-ink);
 }
 
 .ph-markdown pre code {
   background: transparent;
   padding: 0;
   color: inherit;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ph-chat-scale, 1));
 }
 
 .ph-markdown blockquote {
   margin: 0 0 0.75em;
   border: 0;
   border-radius: 10px;
-  background: rgb(228 87 46 / 5%);
+  background: rgb(var(--ph-brand-rgb) / 5%);
   padding: 10px 12px;
   color: var(--color-ink-soft);
 }
@@ -260,7 +336,7 @@ textarea {
 /* 正文里的文件路径：保持代码块的观感，但可点。 */
 .ph-file-link {
   border-radius: 4px;
-  background: rgb(228 87 46 / 8%);
+  background: rgb(var(--ph-brand-rgb) / 8%);
   padding: 0.1em 0.35em;
   color: var(--color-brand-strong);
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -271,7 +347,7 @@ textarea {
 }
 
 .ph-file-link:hover {
-  background: rgb(228 87 46 / 15%);
+  background: rgb(var(--ph-brand-rgb) / 15%);
   text-decoration-style: solid;
 }
 
@@ -279,7 +355,7 @@ textarea {
   margin: 0 0 0.75em;
   width: 100%;
   border-collapse: collapse;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ph-chat-scale, 1));
 }
 
 .ph-markdown th,
@@ -345,7 +421,7 @@ textarea {
   max-height: none;
   overflow-y: auto;
   padding: 1px 2px;
-  font-size: 13px;
+  font-size: calc(13px * var(--ph-chat-scale, 1));
   line-height: 1.65;
   color: var(--color-ink);
   outline: none;
@@ -412,8 +488,8 @@ textarea {
   z-index: 70;
   overflow: hidden;
   border-radius: 14px;
-  background: var(--color-ink);
-  box-shadow: 0 18px 45px rgb(0 0 0 / 28%);
+  background: var(--ph-image-backdrop);
+  box-shadow: 0 18px 45px rgb(var(--ph-shadow-ink-rgb) / 28%);
 }
 
 .ph-image-preview-layer {

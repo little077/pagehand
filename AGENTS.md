@@ -68,7 +68,7 @@ Pagehand（页工）是一个 **BYOK、本地优先** 的浏览器侧边栏**通
 - pre-commit 由 husky + lint-staged 对暂存文件自动跑 `biome check --write`；不要用 `--no-verify` 绕过。
 - 纯函数优先（快照格式化、配置归一化、工具摘要），配套 Vitest 测试。
 - 涉及 Chrome API 的逻辑与 UI 解耦，便于用 `wxt/testing/fake-browser` 测试。
-- UI 文案用简体中文，标识符用英文；不写无信息量的注释。
+- UI 文案统一放 `public/_locales`（`zh_CN` 为准，`en` 同步键），代码里用 `t()` 取，不硬编码中文；标识符用英文；不写无信息量的注释。
 - 一个提交只做一件可 review 的事：加管道 → 接线 → 删旧 → 私有化。
 
 ## 8. UI 开发规范

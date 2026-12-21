@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { copyToClipboard } from '../lib/clipboard';
+import { t, useI18n } from '../lib/i18n';
 import { openExternalUrl } from '../lib/open-external';
 import { Toast } from './Toast';
 
@@ -69,6 +70,7 @@ function CardBody({ icon, label, handle }: { icon: ReactNode; label: string; han
 const LINK_CLASS = 'underline underline-offset-2 hover:text-ink';
 
 export function AboutSettingsPanel({ version }: { version: string }) {
+  useI18n();
   const [qrOpen, setQrOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -81,7 +83,9 @@ export function AboutSettingsPanel({ version }: { version: string }) {
   async function copyEmail() {
     const ok = await copyToClipboard(ABOUT_LINKS.email);
     setToast(
-      ok ? `邮箱已复制：${ABOUT_LINKS.email}` : `复制失败，请手动复制：${ABOUT_LINKS.email}`,
+      ok
+        ? t('aboutEmailCopied', [ABOUT_LINKS.email])
+        : t('aboutEmailCopyFailed', [ABOUT_LINKS.email]),
     );
   }
 
@@ -93,16 +97,14 @@ export function AboutSettingsPanel({ version }: { version: string }) {
           Version {version}
         </div>
         <h1 className="font-serif text-[19px] font-semibold leading-tight tracking-tight text-ink">
-          关于 Pagehand
+          {t('aboutTitle')}
         </h1>
-        <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">
-          一个住在浏览器侧边栏里的通用 Agent。
-        </p>
+        <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">{t('aboutDesc')}</p>
       </div>
 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-soft">
         <ExternalLink href={ABOUT_LINKS.site} className={LINK_CLASS}>
-          个人站点
+          {t('aboutSite')}
         </ExternalLink>
         <span>·</span>
         <ExternalLink href={ABOUT_LINKS.repo} className={LINK_CLASS}>
@@ -114,56 +116,68 @@ export function AboutSettingsPanel({ version }: { version: string }) {
         </ExternalLink>
         <span>·</span>
         <ExternalLink href={ABOUT_LINKS.issues} className={LINK_CLASS}>
-          问题反馈
+          {t('aboutIssues')}
         </ExternalLink>
       </div>
-      <p className="mt-1.5 text-[12px] text-ink-faint">闭源或商业使用需联系作者授权。</p>
+      <p className="mt-1.5 text-[12px] text-ink-faint">{t('aboutLicenseNote')}</p>
 
       <div className="mt-5 space-y-2.5">
         <div className="flex items-center gap-3">
-          <p className="text-[13px] font-medium text-ink">关注作者</p>
+          <p className="text-[13px] font-medium text-ink">{t('aboutFollowAuthor')}</p>
           <div className="h-px flex-1 bg-line" />
         </div>
         <div className="grid grid-cols-2 gap-2">
           <Button
             type="button"
             variant="ghost"
-            aria-label="微信公众号：点击查看二维码"
+            aria-label={t('aboutWechatAria')}
             className={cn(CARD_CLASS, 'h-auto w-full justify-start whitespace-normal font-normal')}
             onClick={() => setQrOpen(true)}
           >
-            <CardBody icon={<QrCode size={16} />} label="微信公众号" handle="扫码关注" />
+            <CardBody
+              icon={<QrCode size={16} />}
+              label={t('aboutWechatLabel')}
+              handle={t('aboutWechatHandle')}
+            />
           </Button>
 
           <ExternalLink href={ABOUT_LINKS.bilibili} className={CARD_CLASS}>
-            <CardBody icon={<Tv size={16} />} label="哔哩哔哩" handle="自习居士又来啦" />
+            <CardBody
+              icon={<Tv size={16} />}
+              label={t('aboutBilibiliLabel')}
+              handle={t('aboutBilibiliHandle')}
+            />
           </ExternalLink>
 
           <Button
             type="button"
             variant="ghost"
-            aria-label={`复制邮箱：${ABOUT_LINKS.email}`}
+            aria-label={t('aboutCopyEmailAria', [ABOUT_LINKS.email])}
             className={cn(CARD_CLASS, 'h-auto w-full justify-start whitespace-normal font-normal')}
             onClick={() => {
               void copyEmail();
             }}
           >
-            <CardBody icon={<Mail size={16} />} label="邮箱" handle={ABOUT_LINKS.email} />
+            <CardBody
+              icon={<Mail size={16} />}
+              label={t('aboutEmailLabel')}
+              handle={ABOUT_LINKS.email}
+            />
           </Button>
         </div>
       </div>
 
-      <Dialog open={qrOpen} title="微信公众号" onClose={() => setQrOpen(false)}>
+      <Dialog open={qrOpen} title={t('aboutWechatLabel')} onClose={() => setQrOpen(false)}>
         <div className="flex flex-col items-center gap-2.5">
           <img
             src={WECHAT_QR_SRC}
-            alt="Pagehand 微信公众号二维码"
+            alt={t('aboutWechatAlt')}
             width={208}
             height={208}
             className="size-52 rounded-[12px] border border-line object-contain"
           />
           <p className="text-center text-[13px] leading-relaxed text-ink-soft">
-            打开微信「扫一扫」，关注公众号。
+            {t('aboutWechatScan')}
           </p>
         </div>
       </Dialog>

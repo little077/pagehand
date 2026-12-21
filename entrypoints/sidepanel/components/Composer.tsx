@@ -715,10 +715,10 @@ export function Composer({
     >
       <div
         className={cn(
-          'flex h-[176px] flex-col rounded-[18px] border bg-surface shadow-[0_18px_42px_rgb(58_42_24_/_16%),0_1px_0_#fff_inset] transition-[border-color,box-shadow] duration-150',
+          'flex h-[176px] flex-col rounded-[18px] border bg-surface shadow-[0_18px_42px_rgb(var(--ph-shadow-rgb)_/_16%),0_1px_0_var(--ph-highlight)_inset] transition-[border-color,box-shadow] duration-150',
           capturing
-            ? 'border-success/45 shadow-[0_18px_42px_rgb(58_42_24_/_14%),0_0_0_3px_rgb(74_118_102_/_10%)]'
-            : 'border-line/80 hover:border-line-strong focus-within:border-brand-strong/75 focus-within:shadow-[0_22px_48px_rgb(58_42_24_/_17%),0_0_0_2px_rgb(228_87_46_/_10%),0_1px_0_#fff_inset]',
+            ? 'border-success/45 shadow-[0_18px_42px_rgb(var(--ph-shadow-rgb)_/_14%),0_0_0_3px_rgb(var(--ph-success-rgb)_/_10%)]'
+            : 'border-line/80 hover:border-line-strong focus-within:border-brand-strong/75 focus-within:shadow-[0_22px_48px_rgb(var(--ph-shadow-rgb)_/_17%),0_0_0_2px_rgb(var(--ph-brand-rgb)_/_10%),0_1px_0_var(--ph-highlight)_inset]',
         )}
       >
         <div className="flex flex-none items-center gap-1.5 border-b border-line px-3.5 pb-[7px] pt-2.5">
@@ -881,7 +881,7 @@ export function Composer({
               onClick={stopping ? undefined : onStop}
               disabled={stopping}
               className={cn(
-                'flex size-[30px] flex-shrink-0 items-center justify-center rounded-full bg-ink text-white shadow-[0_4px_12px_rgb(27_31_38_/_24%)] transition hover:bg-ink/85',
+                'flex size-[30px] flex-shrink-0 items-center justify-center rounded-full bg-inverse text-inverse-ink shadow-[0_4px_12px_rgb(var(--ph-shadow-ink-rgb)_/_24%)] transition hover:bg-inverse/85',
                 stopping && 'opacity-70',
               )}
               aria-label={stopping ? '正在停止' : '停止'}
@@ -898,7 +898,7 @@ export function Composer({
               type="button"
               onClick={() => submitRef.current()}
               disabled={!canSend}
-              className="flex size-[30px] flex-shrink-0 items-center justify-center rounded-full bg-brand text-white shadow-[0_4px_12px_rgb(228_87_46_/_32%)] transition enabled:hover:-translate-y-px enabled:hover:bg-brand-strong enabled:hover:shadow-[0_6px_16px_rgb(228_87_46_/_40%)] disabled:cursor-not-allowed disabled:bg-line-strong disabled:text-ink-faint disabled:shadow-none"
+              className="flex size-[30px] flex-shrink-0 items-center justify-center rounded-full bg-brand text-white shadow-[0_4px_12px_rgb(var(--ph-brand-rgb)_/_32%)] transition enabled:hover:-translate-y-px enabled:hover:bg-brand-pressed enabled:hover:shadow-[0_6px_16px_rgb(var(--ph-brand-rgb)_/_40%)] disabled:cursor-not-allowed disabled:bg-line-strong disabled:text-ink-faint disabled:shadow-none"
               aria-label="发送"
               title="发送"
             >
@@ -913,7 +913,7 @@ export function Composer({
           <div
             role="listbox"
             aria-label="引用技能"
-            className="fixed z-50 overflow-hidden rounded-xl border border-line bg-surface shadow-[0_16px_40px_rgb(27_31_38_/_18%)]"
+            className="fixed z-50 overflow-hidden rounded-xl border border-line bg-surface shadow-[0_16px_40px_rgb(var(--ph-shadow-ink-rgb)_/_18%)]"
             style={{
               width: SLASH_MENU_WIDTH,
               left: Math.max(8, Math.min(slash.left, window.innerWidth - SLASH_MENU_WIDTH - 8)),

@@ -544,7 +544,7 @@ export function VfsPage() {
       </div>
 
       {notice ? (
-        <p className="fixed bottom-4 left-1/2 z-40 -translate-x-1/2 rounded-lg border border-line bg-surface px-3 py-2 text-[10.5px] text-ink shadow-[0_10px_24px_rgb(58_42_24_/_16%)]">
+        <p className="fixed bottom-4 left-1/2 z-40 -translate-x-1/2 rounded-lg border border-line bg-surface px-3 py-2 text-[10.5px] text-ink shadow-[0_10px_24px_rgb(var(--ph-shadow-rgb)_/_16%)]">
           {notice}
         </p>
       ) : null}

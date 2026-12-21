@@ -57,10 +57,15 @@ describe('ui settings', () => {
 
     const next = {
       startupView: 'history' as const,
+      language: 'en' as const,
       memoryEnabled: false,
       memoryAutoExtract: true,
       iterationLimitEnabled: false,
       maxIterations: 80,
+      theme: 'dark' as const,
+      fontPreset: 'serif' as const,
+      customFontName: 'KaiTi',
+      chatFontScale: 120,
     };
     const saved = await saveUiSettings(next);
     expect(saved).toEqual(next);
@@ -68,5 +73,21 @@ describe('ui settings', () => {
     expect(await fakeBrowser.storage.local.get(UI_SETTINGS_STORAGE_KEY)).toHaveProperty(
       UI_SETTINGS_STORAGE_KEY,
     );
+  });
+
+  it('外观字段：非法值回退默认，字号收敛到 80–150 且对齐 5 的倍数', () => {
+    expect(normalizeUiSettings({}).theme).toBe('system');
+    expect(normalizeUiSettings({ theme: 'blue' }).theme).toBe('system');
+    expect(normalizeUiSettings({ theme: 'dark' }).theme).toBe('dark');
+    expect(normalizeUiSettings({ fontPreset: 'comic' }).fontPreset).toBe('default');
+    expect(normalizeUiSettings({ fontPreset: 'mono' }).fontPreset).toBe('mono');
+    expect(normalizeUiSettings({ customFontName: '  KaiTi  ' }).customFontName).toBe('KaiTi');
+    expect(normalizeUiSettings({ customFontName: 42 }).customFontName).toBe('');
+    expect(normalizeUiSettings({ chatFontScale: 10 }).chatFontScale).toBe(80);
+    expect(normalizeUiSettings({ chatFontScale: 300 }).chatFontScale).toBe(150);
+    expect(normalizeUiSettings({ chatFontScale: 112 }).chatFontScale).toBe(110);
+    expect(normalizeUiSettings({ chatFontScale: 113 }).chatFontScale).toBe(115);
+    expect(normalizeUiSettings({ chatFontScale: '120' }).chatFontScale).toBe(100);
+    expect(normalizeUiSettings({ chatFontScale: Number.NaN }).chatFontScale).toBe(100);
   });
 });

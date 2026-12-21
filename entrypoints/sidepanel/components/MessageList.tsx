@@ -87,7 +87,7 @@ function UserBubble({
       ) : null}
       {item.text ? (
         <div className="group/msg flex max-w-[86%] flex-col items-end">
-          <div className="rounded-[16px] rounded-br-[4px] bg-bubble px-3.5 py-2.5 text-[12.5px] leading-[1.7] text-ink">
+          <div className="ph-chat-bubble rounded-[16px] rounded-br-[4px] bg-bubble px-3.5 py-2.5 text-ink">
             <p className="m-0 whitespace-pre-wrap">{item.text}</p>
           </div>
           <MessageActions

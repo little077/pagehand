@@ -42,6 +42,29 @@ import {
 } from '@/lib/config/presets';
 import type { ProviderConfig } from '@/lib/ipc/protocol';
 import { cn } from '@/lib/utils';
+import { type MessageKey, t, useI18n } from '../lib/i18n';
+
+const PRESET_LABEL_KEYS: Record<string, MessageKey> = {
+  zhipu: 'modelProviderZhipuLabel',
+  dashscope: 'modelProviderDashscopeLabel',
+  custom: 'modelProviderCustom',
+};
+
+const PRESET_KEY_HINT_KEYS: Record<string, MessageKey> = {
+  zhipu: 'modelZhipuKeyHint',
+  custom: 'modelCustomKeyHint',
+};
+
+function presetLabel(id: string, fallback: string): string {
+  const key = PRESET_LABEL_KEYS[id];
+  return key ? t(key) : fallback;
+}
+
+function presetKeyHint(id: string): string {
+  const key = PRESET_KEY_HINT_KEYS[id];
+  if (key) return t(key);
+  return findPreset(id)?.keyHint ?? 'sk-...';
+}
 
 interface ModelSettingsPanelProps {
   config: ProviderConfig | null;
@@ -72,6 +95,7 @@ function Field({
 }
 
 export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettingsPanelProps) {
+  useI18n();
   const [presetId, setPresetId] = useState('deepseek');
   const [baseUrl, setBaseUrl] = useState('');
   const [modelId, setModelId] = useState('');
@@ -116,11 +140,11 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
 
   async function handleFetchModels() {
     if (!/^https?:\/\//i.test(baseUrl.trim())) {
-      setError('Base URL 需要以 http:// 或 https:// 开头。');
+      setError(t('modelErrorBaseUrl'));
       return;
     }
     if (!isLikelyApiKey(apiKey)) {
-      setError('API Key 看起来太短，请检查是否粘贴完整。');
+      setError(t('modelErrorApiKey'));
       return;
     }
 
@@ -141,15 +165,15 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!/^https?:\/\//i.test(baseUrl.trim())) {
-      setError('Base URL 需要以 http:// 或 https:// 开头。');
+      setError(t('modelErrorBaseUrl'));
       return;
     }
     if (!modelId.trim()) {
-      setError('请选择模型，没有可选项时先获取模型列表。');
+      setError(t('modelErrorModelId'));
       return;
     }
     if (!isLikelyApiKey(apiKey)) {
-      setError('API Key 看起来太短，请检查是否粘贴完整。');
+      setError(t('modelErrorApiKey'));
       return;
     }
     const digits = Number(contextWindow.replace(/[,_\s]/g, ''));
@@ -161,9 +185,10 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
         contextWindowValue > MAX_CONTEXT_WINDOW)
     ) {
       setError(
-        `上下文窗口要在 ${MIN_CONTEXT_WINDOW.toLocaleString('en-US')}–${MAX_CONTEXT_WINDOW.toLocaleString(
-          'en-US',
-        )} 之间的数字；不确定就留空，由 Pagehand 按模型名判断。`,
+        t('modelErrorContextWindow', [
+          MIN_CONTEXT_WINDOW.toLocaleString('en-US'),
+          MAX_CONTEXT_WINDOW.toLocaleString('en-US'),
+        ]),
       );
       return;
     }
@@ -176,9 +201,10 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
         maxOutputValue > MAX_MAX_OUTPUT)
     ) {
       setError(
-        `最大输出要在 ${MIN_MAX_OUTPUT.toLocaleString('en-US')}–${MAX_MAX_OUTPUT.toLocaleString(
-          'en-US',
-        )} 之间的数字；不确定就留空，由 Pagehand 按模型名判断。`,
+        t('modelErrorMaxOutput', [
+          MIN_MAX_OUTPUT.toLocaleString('en-US'),
+          MAX_MAX_OUTPUT.toLocaleString('en-US'),
+        ]),
       );
       return;
     }
@@ -209,17 +235,17 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
     <section className="overflow-hidden rounded-[13px] border border-line bg-surface">
       <div className="flex items-start justify-between gap-3 border-b border-line px-3 py-2.5">
         <div>
-          <h2 className="text-[13px] font-semibold text-ink">模型连接</h2>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
-            Bring your own key。密钥只保存在这台电脑的浏览器里。
-          </p>
+          <h2 className="text-[13px] font-semibold text-ink">{t('modelPanelTitle')}</h2>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">{t('modelPanelDesc')}</p>
         </div>
         <KeyRound size={15} className="mt-0.5 flex-shrink-0 text-ink-faint" />
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-3 px-3 py-3">
         <div>
-          <span className="mb-1.5 block text-[13px] font-semibold text-ink">服务商</span>
+          <span className="mb-1.5 block text-[13px] font-semibold text-ink">
+            {t('modelProviderLabel')}
+          </span>
           <div className="grid grid-cols-2 gap-1.5">
             {PROVIDER_PRESETS.map((preset) => {
               const active = preset.id === presetId;
@@ -234,9 +260,11 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
                     active && 'border-brand/45 bg-brand/[0.07] text-ink',
                   )}
                 >
-                  <span className="block w-full text-[13px] font-semibold">{preset.label}</span>
+                  <span className="block w-full text-[13px] font-semibold">
+                    {presetLabel(preset.id, preset.label)}
+                  </span>
                   <span className="mt-0.5 block w-full truncate text-[12px] font-normal text-ink-faint">
-                    {preset.id === 'custom' ? '任意兼容端点' : preset.modelId}
+                    {preset.id === 'custom' ? t('modelCustomEndpoint') : preset.modelId}
                   </span>
                 </Button>
               );
@@ -244,7 +272,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
           </div>
         </div>
 
-        <Field label="Base URL" hint="OpenAI 兼容端点" htmlFor="ph-base-url">
+        <Field label="Base URL" hint={t('modelBaseUrlHint')} htmlFor="ph-base-url">
           <Input
             id="ph-base-url"
             value={baseUrl}
@@ -259,7 +287,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
           />
         </Field>
 
-        <Field label="API Key" hint="只写本机" htmlFor="ph-api-key">
+        <Field label="API Key" hint={t('modelApiKeyHint')} htmlFor="ph-api-key">
           <InputGroup>
             <InputGroupInput
               id="ph-api-key"
@@ -270,7 +298,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
                 setModelsError(null);
               }}
               type={showKey ? 'text' : 'password'}
-              placeholder={findPreset(presetId)?.keyHint ?? 'sk-...'}
+              placeholder={presetKeyHint(presetId)}
               spellCheck={false}
               autoComplete="off"
             />
@@ -279,7 +307,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
                 size="icon-sm"
                 className="px-0"
                 onClick={() => setShowKey((value) => !value)}
-                aria-label={showKey ? '隐藏密钥' : '显示密钥'}
+                aria-label={showKey ? t('modelHideKey') : t('modelShowKey')}
               >
                 {showKey ? <EyeOff size={14} /> : <Eye size={14} />}
               </InputGroupButton>
@@ -287,10 +315,10 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
               <InputGroupButton
                 onClick={handleFetchModels}
                 disabled={fetchingModels}
-                aria-label="获取模型列表"
+                aria-label={t('modelFetchModelsAria')}
               >
                 <RefreshCw size={12} className={fetchingModels ? 'animate-spin' : undefined} />
-                {fetchingModels ? '获取中' : '获取模型'}
+                {fetchingModels ? t('modelFetching') : t('modelFetchModels')}
               </InputGroupButton>
             </InputGroupAddon>
           </InputGroup>
@@ -302,13 +330,17 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
         </Field>
 
         <Field
-          label="模型"
-          hint={models.length > 0 ? `已获取 ${models.length} 个` : '先获取模型列表'}
+          label={t('modelModelLabel')}
+          hint={
+            models.length > 0
+              ? t('modelFetchedCount', [String(models.length)])
+              : t('modelFetchFirst')
+          }
           htmlFor="ph-model-id"
         >
           <Select value={modelId} onValueChange={setModelId} disabled={modelOptions.length === 0}>
-            <SelectTrigger id="ph-model-id" aria-label="选择模型">
-              <SelectValue placeholder="暂无模型可选" />
+            <SelectTrigger id="ph-model-id" aria-label={t('modelSelectModelAria')}>
+              <SelectValue placeholder={t('modelNoModels')} />
             </SelectTrigger>
             <SelectContent>
               {modelOptions.map((id) => (
@@ -322,8 +354,10 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
 
         <div>
           <div className="mb-1 flex items-baseline justify-between gap-2">
-            <Label>能力</Label>
-            <span className="text-[12px] font-normal text-ink-faint">模型属性</span>
+            <Label>{t('modelCapabilityLabel')}</Label>
+            <span className="text-[12px] font-normal text-ink-faint">
+              {t('modelCapabilityHint')}
+            </span>
           </div>
           <div className="grid grid-cols-2 gap-1 rounded-xl bg-app p-1">
             <Button
@@ -337,7 +371,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
               )}
             >
               <Type size={12} />
-              纯文本
+              {t('modelTextOnly')}
             </Button>
             <Button
               type="button"
@@ -350,20 +384,20 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
               )}
             >
               <ImageIcon size={12} />
-              支持图片
+              {t('modelSupportsImages')}
             </Button>
           </div>
           <p className="mt-1.5 text-[12px] leading-relaxed text-ink-faint">
-            不确定就选纯文本；切换模型后请重新确认一次能力。
+            {t('modelCapabilityNote')}
           </p>
         </div>
 
         <Field
-          label="上下文窗口"
+          label={t('modelContextWindowLabel')}
           hint={
             contextWindow.trim()
-              ? '按填写值'
-              : `自动：${effectiveWindow.toLocaleString('en-US')}（保守值）`
+              ? t('modelCustomValue')
+              : t('modelAutoValue', [effectiveWindow.toLocaleString('en-US')])
           }
           htmlFor="ph-context-window"
         >
@@ -377,18 +411,16 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
             autoComplete="off"
           />
           <p className="mt-1.5 text-[12px] leading-relaxed text-ink-faint">
-            模型单次请求最多能装多少 token，不是本轮的累计用量；128K 一般指
-            131,072。它只决定什么时候压缩上下文，也不会让模型变强。留空按模型名给保守值（deepseek-v4
-            / deepseek-flash 按 1,000,000，老款 deepseek 按 64,000），实际不同就填实际值。
+            {t('modelContextWindowHelp')}
           </p>
         </Field>
 
         <Field
-          label="最大输出"
+          label={t('modelMaxOutputLabel')}
           hint={
             maxOutputTokens.trim()
-              ? '按填写值'
-              : `自动：${effectiveMaxOutput.toLocaleString('en-US')}（保守值）`
+              ? t('modelCustomValue')
+              : t('modelAutoValue', [effectiveMaxOutput.toLocaleString('en-US')])
           }
           htmlFor="ph-max-output"
         >
@@ -402,16 +434,13 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
             autoComplete="off"
           />
           <p className="mt-1.5 text-[12px] leading-relaxed text-ink-faint">
-            模型单次回复最多能生成多少
-            token，思考过程与正文共用这一份额度。太小会让回答说到一半就断、工具参数写不完；太大只是上限，不代表一定用满。留空按模型名给保守值（deepseek-v4
-            / deepseek-flash 按 384,000，老款 deepseek 按
-            65,536）。端点自己的上限更低时，填端点的值。
+            {t('modelMaxOutputHelp')}
           </p>
         </Field>
 
         <div className="flex items-start gap-2 rounded-xl bg-app px-3 py-2.5 text-[13px] leading-relaxed text-ink-soft">
           <ShieldCheck size={14} className="mt-0.5 flex-shrink-0 text-success" />
-          <span>Pagehand 不设服务器、不上报遥测。模型请求由扩展后台直接发往你填写的端点。</span>
+          <span>{t('modelPrivacyNote')}</span>
         </div>
 
         {error && (
@@ -422,7 +451,7 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
 
         <Button type="submit" className="w-full">
           <KeyRound size={14} />
-          {config ? '保存并开始新会话' : '保存配置'}
+          {config ? t('modelSaveAndNewSession') : t('modelSaveConfig')}
         </Button>
       </form>
     </section>

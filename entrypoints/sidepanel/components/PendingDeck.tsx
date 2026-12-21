@@ -34,7 +34,7 @@ export function PendingDeck({ items, onRespond }: PendingDeckProps) {
         <Button
           variant="ghost"
           onClick={() => setCollapsedId(null)}
-          className="flex h-auto w-full items-center gap-1.5 rounded-[11px] border border-brand/30 bg-surface px-2.5 py-1.5 text-left text-[13px] font-medium text-brand shadow-[0_4px_14px_rgb(27_31_38_/_8%)] hover:border-brand/50 hover:bg-surface"
+          className="flex h-auto w-full items-center gap-1.5 rounded-[11px] border border-brand/30 bg-surface px-2.5 py-1.5 text-left text-[13px] font-medium text-brand shadow-[0_4px_14px_rgb(var(--ph-shadow-ink-rgb)_/_8%)] hover:border-brand/50 hover:bg-surface"
         >
           <MessageCircleQuestion size={11} className="flex-shrink-0" />
           <span className="min-w-0 flex-1 truncate">{summary}</span>
