@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### 新增 / Added
 
+- 设置页支持国际化：全部设置界面文案收进 `public/_locales`（`zh_CN` 与 `en` 双目录），「外观 → 界面语言」可切换跟随浏览器 / 简体中文 / English，切换后立即生效并保存在本机；扩展名称与描述也随浏览器语言显示中英文。
+- Settings page is now internationalized: all settings UI copy lives in `public/_locales` (both `zh_CN` and `en`); Appearance → Interface language lets you switch between Follow browser / 简体中文 / English, applied immediately and saved locally. The extension name and description also follow the browser language.
 - 聊天中按时间交替展示模型正文和可折叠的工具组。工具调用期间在对应工具组下方显示进度条（步数、请求数、token、耗时与上下文窗口占用），工具调用结束后进度条消失并显示「已完成」，后续正文接在下方。
 - 支持展开模型服务明确提供的公开推理摘要。诊断包分别记录每段可见正文、执行进度和最终回答，中止时也保留过程说明。
 - 设置页新增「外观」分区：主题可选跟随系统 / 浅色 / 深色（浅色保持纸色，新增暖炭底深色主题）；字体可选默认 / 衬线 / 等宽 / 自定义本机字体（全局生效，设置页与对话一起换字族，首次使用本机字体时在独立标签页授权）；对话字号 80%–150%（步进 5）只缩放对话正文、气泡与输入框；带实时预览与恢复默认外观。主题与字体同时应用到文件页。
