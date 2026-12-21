@@ -269,6 +269,7 @@ export function describeRun(run: RunView, elapsedMs = run.elapsedMs): string {
     }
     return '思考中…';
   }
+  if (run.stopReason === 'permission_denied') return '你已拒绝授权，本轮已停止';
   if (run.stopReason === 'aborted') {
     return run.stepCount > 0 ? `你已停止 · 已完成 ${run.stepCount} 步` : '你已停止';
   }

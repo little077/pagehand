@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { InteractionBridge } from '@/lib/agent/interactions';
 import { authorizeToolTarget, clearToolTargets } from '@/lib/agent/tool-targets';
+import { bindInteractionBridge } from '@/lib/tools/bridge';
 import { interactTool } from '@/lib/tools/interact';
 
 const mocks = vi.hoisted(() => ({
@@ -70,6 +72,54 @@ beforeEach(() => {
 });
 
 describe('interact 授权竞态', () => {
+  it.each([true, false])('展开后核对可见选项，结果 %s 不重复点击', async (ok) => {
+    authorizeToolTarget('verify', 'interact', { tabId: 9, url: `${origin}/`, origin });
+    mocks.executeScript
+      .mockResolvedValueOnce([{ result: page({ phase: 'probe' }) }])
+      .mockResolvedValueOnce([{ result: page() }])
+      .mockResolvedValueOnce([{ result: page({ ok, message: '验证超时' }) }]);
+    const result = await interactTool.execute(
+      'verify',
+      { action: 'click', ref: 'e1', expect: { selector: '#option', state: 'visible' } },
+      undefined,
+    );
+    expect(result.isError).toBe(!ok);
+    expect(mocks.executeScript).toHaveBeenCalledTimes(3);
+    expect(mocks.executeScript.mock.calls[2]?.[0].args[0]).toMatchObject({
+      action: 'wait_for',
+      selector: '#option',
+      state: 'visible',
+    });
+    expect(result.details).toMatchObject(ok ? { verified: true } : { code: 'state_unchanged' });
+  });
+  it('拒绝高风险确认时只探测、不执行，并要求停止', async () => {
+    const bridge = new InteractionBridge({
+      open(request) {
+        queueMicrotask(() => bridge.respond(request.toolCallId, { status: 'denied' }));
+        return 'card';
+      },
+      settle() {},
+    });
+    bindInteractionBridge(bridge);
+    authorizeToolTarget('risk', 'interact', { tabId: 9, url: `${origin}/`, origin });
+    mocks.executeScript.mockResolvedValueOnce([
+      {
+        frameId: 0,
+        result: page({
+          phase: 'probe',
+          target: { ref: 'e1', tag: 'button', role: 'button', label: '提交' },
+        }),
+      },
+    ]);
+    const result = await interactTool.execute('risk', { action: 'click', ref: 'e1' }, undefined);
+    expect(result).toMatchObject({
+      isError: true,
+      terminate: true,
+      details: { code: 'blocked_policy' },
+    });
+    expect(mocks.executeScript).toHaveBeenCalledTimes(1);
+  });
+
   it('最后检查后跨站，权限错误不会被导航结果覆盖', async () => {
     authorizeToolTarget('call-race', 'interact', {
       tabId: 9,

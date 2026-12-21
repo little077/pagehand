@@ -1,3 +1,4 @@
+export const OFFSCREEN_PING = 'pagehand:offscreen-ping';
 export const OFFSCREEN_CONVERT_MESSAGE = 'pagehand:html-to-markdown';
 export const OFFSCREEN_CROP_MESSAGE = 'pagehand:crop-image';
 export const OFFSCREEN_PDF_INFO_MESSAGE = 'pagehand:pdf-info';
@@ -19,6 +20,7 @@ export interface OffscreenCropRequest {
   type: typeof OFFSCREEN_CROP_MESSAGE;
   dataUrl: string;
   crop?: { x: number; y: number; width: number; height: number };
+  rows?: { x: number; y: number; width: number; height: number }[];
   maxDimension?: number;
   quality?: number;
 }
@@ -173,10 +175,27 @@ export function isCropRequest(value: unknown): value is OffscreenCropRequest {
     type?: unknown;
     dataUrl?: unknown;
     crop?: Record<string, unknown> | null;
+    rows?: unknown;
     maxDimension?: unknown;
   };
   if (message.type !== OFFSCREEN_CROP_MESSAGE || typeof message.dataUrl !== 'string') {
     return false;
+  }
+  if (message.rows !== undefined) {
+    if (
+      message.crop ||
+      !Array.isArray(message.rows) ||
+      !message.rows.length ||
+      message.rows.length > 12 ||
+      !message.rows.every(
+        (r) =>
+          r &&
+          ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(r[k]) && r[k] >= 0) &&
+          r.width > 0 &&
+          r.height > 0,
+      )
+    )
+      return false;
   }
   if (message.crop !== undefined) {
     const crop = message.crop;

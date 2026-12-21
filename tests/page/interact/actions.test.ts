@@ -1,8 +1,78 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { runInteraction } from '@/lib/page/interact';
 import { mount, resetPage, stubTopElement } from './support';
 
 beforeEach(resetPage);
+
+describe('交互的最小滚动', () => {
+  it('已部分可见可以命中时不移动，显式坐标也不改变', async () => {
+    mount('<button data-y="-14">按钮</button>');
+    const button = document.querySelector('button') as HTMLButtonElement;
+    button.scrollIntoView = vi.fn();
+    stubTopElement(button);
+    const points: number[] = [];
+    button.addEventListener('mouseover', (event) => points.push(event.clientY));
+    await runInteraction({ phase: 'act', action: 'hover', selector: 'button' });
+    await runInteraction({ phase: 'act', action: 'hover', x: 3, y: 7 });
+    expect(points).toEqual([5, 7]);
+    expect(button.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('被内层容器裁掉时使用 nearest，重新定位后再执行', async () => {
+    mount('<div style="overflow:auto"><button data-y="80">按钮</button></div>');
+    const button = document.querySelector('button') as HTMLButtonElement;
+    button.scrollIntoView = vi.fn(() => {
+      button.dataset.y = '0';
+    });
+    stubTopElement(button);
+    const result = await runInteraction({ phase: 'act', action: 'hover', selector: 'button' });
+    expect(result.ok).toBe(true);
+    expect(button.scrollIntoView).toHaveBeenCalledWith(
+      expect.objectContaining({ block: 'nearest', inline: 'nearest' }),
+    );
+  });
+
+  it('固定导航遮住整个按钮时只滚动到导航下方', async () => {
+    mount('<nav style="position:fixed" data-height="50"></nav><button data-y="10">操作</button>');
+    const button = document.querySelector('button') as HTMLButtonElement;
+    const nav = document.querySelector('nav');
+    document.elementFromPoint = (_x, y) => (y < 50 ? nav : button);
+    const move = vi.fn((options: ScrollToOptions) => {
+      button.dataset.y = String(10 - (options.top ?? 0));
+    });
+    Object.defineProperty(window, 'scrollBy', { configurable: true, value: move });
+    expect((await runInteraction({ phase: 'act', action: 'hover', selector: 'button' })).ok).toBe(
+      true,
+    );
+    expect(move).toHaveBeenCalledWith(expect.objectContaining({ top: -41 }));
+  });
+
+  it('内层吸顶导航遮挡时只调整对应列表', async () => {
+    mount(
+      '<section style="overflow-y:auto" data-y="100" data-height="300"><nav style="position:sticky" data-y="100" data-height="50"></nav><button data-y="110">操作</button></section>',
+    );
+    const list = document.querySelector('section') as HTMLElement;
+    const button = document.querySelector('button') as HTMLButtonElement;
+    Object.defineProperties(list, { clientHeight: { value: 300 }, scrollHeight: { value: 1200 } });
+    document.elementFromPoint = (_x, y) => (y < 150 ? document.querySelector('nav') : button);
+    const move = vi.fn((options: ScrollToOptions) => {
+      button.dataset.y = String(110 - (options.top ?? 0));
+    });
+    Object.defineProperty(list, 'scrollBy', { value: move });
+    expect((await runInteraction({ phase: 'act', action: 'hover', selector: 'button' })).ok).toBe(
+      true,
+    );
+    expect(move).toHaveBeenCalledWith(expect.objectContaining({ top: -41 }));
+  });
+
+  it('最小滚动期间目标已被替换则停止', async () => {
+    mount('<button data-y="9999">按钮</button>');
+    const button = document.querySelector('button') as HTMLButtonElement;
+    button.scrollIntoView = () => button.replaceWith(document.createElement('button'));
+    const result = await runInteraction({ phase: 'act', action: 'click', selector: 'button' });
+    expect(result.code).toBe('ref_stale');
+  });
+});
 
 describe('interact 授权目标复核', () => {
   it('注入前发现网站已变化就停止操作', async () => {

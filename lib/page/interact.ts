@@ -89,6 +89,12 @@ export interface InteractPageParams {
   frameId?: number;
   expectedOrigin?: string;
   expectedTargetRef?: string;
+  /** 原生输入只在后台派发，页面侧仅负责核对和定位。 */
+  measurePointer?: boolean;
+  verifyResult?: boolean;
+  expectedSelector?: string;
+  /** 仅由批量点击内部设置，防止复用列表行时误点其他岗位。 */
+  expectedJob?: { id: string; url: string };
 }
 
 export interface InteractPageResult {
@@ -236,6 +242,14 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
       'permission_target_mismatch',
       '授权后的页面已经切换到其他网站，操作已取消。请针对当前网站重新确认。',
     );
+  }
+
+  if (phase === 'probe' && params.expectedSelector) {
+    try {
+      document.querySelector(params.expectedSelector);
+    } catch {
+      return fail('selector_invalid', '预期结果的 selector 无效，尚未执行操作。');
+    }
   }
 
   function escapeId(value: string): string {
@@ -771,27 +785,94 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
     }
   }
 
-  async function scrollIntoView(el: Element): Promise<void> {
-    const beforeX = window.scrollX;
-    const beforeY = window.scrollY;
-    try {
-      el.scrollIntoView({
-        block: 'center',
-        inline: 'center',
-        behavior: 'instant' as ScrollBehavior,
-      });
-    } catch {
-      try {
-        el.scrollIntoView();
-      } catch {
-        // 不可滚动时忽略，后面 hit-test 会给出真实原因。
+  // 元素可能只露出一角，或被内层列表裁剪。先在实际可见区域内寻找命中点。
+  function visiblePoint(el: Element) {
+    const rect = el.getBoundingClientRect();
+    let left = Math.max(rect.left, 0);
+    let right = Math.min(rect.right, window.innerWidth);
+    let top = Math.max(rect.top, 0);
+    let bottom = Math.min(rect.bottom, window.innerHeight);
+    for (
+      let parent = el.parentElement;
+      parent && parent !== document.documentElement;
+      parent = parent.parentElement
+    ) {
+      const style = styleOf(parent);
+      if (!style) continue;
+      const clipX = /auto|scroll|hidden|clip|overlay/.test(style.overflowX || style.overflow);
+      const clipY = /auto|scroll|hidden|clip|overlay/.test(style.overflowY || style.overflow);
+      if (!clipX && !clipY) continue;
+      const box = parent.getBoundingClientRect();
+      if (clipX) {
+        left = Math.max(left, box.left + parent.clientLeft);
+        right = Math.min(right, box.left + parent.clientLeft + (parent.clientWidth || box.width));
+      }
+      if (clipY) {
+        top = Math.max(top, box.top + parent.clientTop);
+        bottom = Math.min(bottom, box.top + parent.clientTop + (parent.clientHeight || box.height));
       }
     }
-    await nextFrame();
-    await nextFrame();
-    if (Math.abs(window.scrollX - beforeX) > 2 || Math.abs(window.scrollY - beforeY) > 2) {
-      warnings.push('已滚动页面到目标位置。');
+    if (right <= left || bottom <= top) return null;
+    const point = { x: (left + right) / 2, y: (top + bottom) / 2 };
+    if (!receivesEvents(el, point)) return point;
+    for (const x of [0.5, 0.1, 0.9]) {
+      for (const y of [0.1, 0.9]) {
+        const candidate = { x: left + (right - left) * x, y: top + (bottom - top) * y };
+        const hit = hitTest(candidate);
+        if (hit && el.contains(hit)) return candidate;
+      }
     }
+    return point;
+  }
+
+  function edgeAdjustment(el: Element, blocker: Element | null) {
+    if (dialogRootOf(blocker)) return null;
+    for (let current = blocker; current; current = current.parentElement) {
+      const position = styleOf(current)?.position;
+      if (position !== 'fixed' && position !== 'sticky') continue;
+      const bar = current.getBoundingClientRect();
+      const container =
+        position === 'sticky' ? nearestScrollableAncestor(current.parentElement) : null;
+      if (container && !container.contains(el)) return null;
+      const top = container ? container.getBoundingClientRect().top + container.clientTop : 0;
+      const height = container?.clientHeight ?? window.innerHeight;
+      if (bar.height > height / 3) return null;
+      const rect = el.getBoundingClientRect();
+      if (bar.top <= top + 1) return { container, delta: Math.min(0, rect.top - bar.bottom - 1) };
+      if (bar.bottom >= top + height - 1)
+        return { container, delta: Math.max(0, rect.bottom - bar.top + 1) };
+    }
+    return null;
+  }
+
+  async function preparePoint(el: Element, coordinates?: { x: number; y: number } | null) {
+    const before = el.getBoundingClientRect();
+    if (!coordinates && !visiblePoint(el)) {
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+      await nextFrame();
+    }
+    if (!coordinates) {
+      const point = visiblePoint(el);
+      const adjust = point ? edgeAdjustment(el, receivesEvents(el, point)) : null;
+      if (adjust?.delta) {
+        scrollBy(0, adjust.delta, adjust.container);
+        await nextFrame();
+      }
+    }
+    if (!(await waitStable(el)))
+      throw new PageFailure('not_stable', '目标位置一直在变化，请稍后再试。');
+    if (!el.isConnected) throw new PageFailure('ref_stale', '目标已被替换，请重新 inspect。');
+    requireInViewport(el);
+    const point = coordinates ?? visiblePoint(el);
+    if (!point) throw new PageFailure('not_visible', '目标仍被容器裁剪，请重新检查位置。');
+    const after = el.getBoundingClientRect();
+    if (Math.abs(after.top - before.top) > 2 || Math.abs(after.left - before.left) > 2)
+      warnings.push('已滚动页面到目标位置。');
+    await ensureReceivesEvents(el, point);
+    if (!el.isConnected) throw new PageFailure('ref_stale', '目标已被替换，请重新 inspect。');
+    requireVisible(el);
+    requireEnabled(el);
+    return point;
   }
 
   function requireInViewport(el: Element): void {
@@ -1563,6 +1644,7 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
     try {
       while (performance.now() - started < maxWait) {
         await sleep(80);
+        if (activeStore.cancelled) return;
         if (scrollMetrics(container).height > beforeHeight + 1) return;
         if (performance.now() - started >= 600 && performance.now() - lastMutation >= 600) return;
       }
@@ -1679,6 +1761,15 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
                 '不能等待密码、验证码或银行卡字段的文字；这类字段请用户自己确认。',
               );
             }
+            if (params.verifyResult) {
+              if (!targetEl || !analyzeVisibility(targetEl).visible || !visiblePoint(targetEl))
+                return false;
+              return (
+                targetEl instanceof HTMLElement &&
+                // biome-ignore lint/performance/useDomNodeTextContent: 验证已显示的结果时排除隐藏菜单。
+                normalize(targetEl.innerText).includes(normalize(params.value ?? ''))
+              );
+            }
             const haystack = targetEl
               ? targetEl instanceof HTMLInputElement || targetEl instanceof HTMLTextAreaElement
                 ? targetEl.value
@@ -1709,7 +1800,11 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
             }
             return (targetEl as HTMLInputElement).value === wantedValue;
           }
-          const visible = targetEl ? analyzeVisibility(targetEl).visible : false;
+          let visible = targetEl ? analyzeVisibility(targetEl).visible : false;
+          if (params.verifyResult && visible && targetEl) {
+            const point = visiblePoint(targetEl);
+            visible = !!point && (waitState === 'hidden' || targetEl.contains(hitTest(point)));
+          }
           return waitState === 'hidden' ? !visible : visible;
         })();
         if (condition) {
@@ -1748,6 +1843,43 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
       }
     }
     const target = resolved.summary;
+    const verifyJob = () => {
+      const job = params.expectedJob;
+      if (!job) return;
+      if (
+        document.visibilityState !== 'visible' ||
+        location.href !== job.url ||
+        !(el instanceof HTMLAnchorElement) ||
+        !el.matches('li.job-card-box a.job-name') ||
+        el.origin !== location.origin ||
+        el.pathname !== `/job_detail/${job.id}.html` ||
+        [
+          ...document.querySelectorAll(
+            'iframe[src*="captcha"],[class*="captcha"],.login-dialog,.verify-dialog',
+          ),
+        ].some((node) => node.getClientRects().length) ||
+        // biome-ignore lint/performance/useDomNodeTextContent: 不使用隐藏登录弹窗里的文案。
+        /请完成安全验证|访问过于频繁|请先登录后查看/.test(document.body.innerText)
+      ) {
+        throw new PageFailure(
+          'permission_target_mismatch',
+          '岗位、页面或登录验证状态已变化，停止操作并保存进度。',
+        );
+      }
+    };
+    verifyJob();
+    if (
+      phase === 'probe' &&
+      params.expectedJob &&
+      el instanceof HTMLAnchorElement &&
+      [
+        ...document.querySelectorAll<HTMLAnchorElement>(
+          'div.job-detail-container a[href*="/job_detail/"]',
+        ),
+      ].some((a) => a.pathname === el.pathname && a.origin === location.origin)
+    ) {
+      return result({ message: '目标详情已经打开。', target, details: { already: true } });
+    }
     if (phase === 'act' && params.expectedTargetRef && refFor(el) !== params.expectedTargetRef) {
       throw new PageFailure(
         'permission_target_mismatch',
@@ -1766,20 +1898,40 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
       requireEnabled(el);
       if (action === 'click') rejectNativePickerClick(el);
       if (phase === 'act') {
-        await scrollIntoView(el);
-        if (!(await waitStable(el))) {
-          throw new PageFailure('not_stable', '目标位置一直在变化（可能还在动画中），请稍后再试。');
+        const point = await preparePoint(el, resolved.byCoords ? resolved.point : null);
+        if (params.measurePointer) {
+          const hit = hitTest(point);
+          const control = hit?.closest(
+            'a,button,input,select,textarea,iframe,[role="button"],[role="link"],[contenteditable]',
+          );
+          if (
+            !hit ||
+            !el.contains(hit) ||
+            document.visibilityState !== 'visible' ||
+            (control && control !== el && el.contains(control))
+          ) {
+            throw new PageFailure('covered', '落点不在目标上或命中了内部控件，取消原生输入。');
+          }
+          if (
+            secretFieldReason(el) ||
+            secretFieldReason(hit) ||
+            hit.closest('iframe,object,embed,label,input[type="file"]')
+          ) {
+            throw new PageFailure('unsupported_input', '该控件不允许原生输入。');
+          }
+          return result({
+            target: summaryFor(el),
+            details: { point },
+            message: '已核对输入坐标。',
+          });
         }
-        requireInViewport(el);
-        const point = resolved.byCoords ? resolved.point : centerOf(el);
-        await ensureReceivesEvents(el, point);
-        if (!point) throw new PageFailure('no_target', '没有可用的点击坐标。');
         beginObservation();
         if (action === 'hover') {
           hoverAt(el, point);
           warnings.push('合成悬停不会触发 CSS :hover；如果菜单没展开，请改用 click。');
         } else {
           focusElement(el);
+          verifyJob();
           clickAt(el, point);
         }
       }
@@ -1788,12 +1940,7 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
       requireEditable(el);
       requireEnabled(el);
       if (phase === 'act') {
-        await scrollIntoView(el);
-        if (!(await waitStable(el))) {
-          throw new PageFailure('not_stable', '目标位置一直在变化，请稍后再试。');
-        }
-        requireInViewport(el);
-        await ensureReceivesEvents(el, centerOf(el));
+        await preparePoint(el);
         const beforeValue =
           el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
             ? (el.value ?? '')
@@ -1852,9 +1999,7 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
         );
       }
       if (phase === 'act') {
-        await scrollIntoView(el);
-        requireInViewport(el);
-        await ensureReceivesEvents(el, centerOf(el));
+        await preparePoint(el);
         beginObservation();
         chooseOption(el);
       }
@@ -1877,13 +2022,7 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
         });
       }
       if (phase === 'act') {
-        await scrollIntoView(el);
-        if (!(await waitStable(el))) {
-          throw new PageFailure('not_stable', '目标位置一直在变化，请稍后再试。');
-        }
-        requireInViewport(el);
-        const point = centerOf(el);
-        await ensureReceivesEvents(el, point);
+        const point = await preparePoint(el);
         beginObservation();
         focusElement(el);
         clickAt(el, point);
@@ -1918,6 +2057,7 @@ export async function runInteraction(params: InteractPageParams): Promise<Intera
         if (params.to) {
           const scrollTarget = container;
           const before = scrollMetrics(scrollTarget);
+          activeStore.cancelled = false;
           setScrollPosition(scrollTarget, params.to);
           const waitMs =
             params.to === 'bottom' ? Math.min(2500, Math.max(200, params.settleMs ?? 600)) : 0;

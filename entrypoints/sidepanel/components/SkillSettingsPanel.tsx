@@ -21,7 +21,7 @@ export interface SkillDraftInput {
   title: string;
   description: string;
   body: string;
-  /** 可选：绑定强制流程 id；内置模板用它，手写/编辑时不传。 */
+  /** 手动编辑时省略以保留绑定，覆盖安装普通模板时用空字符串解除旧绑定。 */
   flow?: string;
   overwrite?: boolean;
 }
@@ -260,7 +260,7 @@ export function SkillSettingsPanel({
   }
 
   const now = Date.now();
-  const installed = new Set(skills.map((skill) => skill.name));
+  const installed = new Map(skills.map((skill) => [skill.name, skill]));
 
   return (
     <Panel
@@ -273,6 +273,7 @@ export function SkillSettingsPanel({
           {SKILL_TEMPLATES.map((template) => {
             const problem = templateProblem(template);
             const isInstalled = installed.has(template.name);
+            const current = installed.get(template.name)?.templateCurrent;
             return (
               <div
                 key={template.name}
@@ -283,25 +284,32 @@ export function SkillSettingsPanel({
                   <div className="min-w-0 flex-1">
                     <p className="text-[11px] font-semibold text-ink">
                       内置模板 · {template.title}
-                      <span className="ml-1.5 rounded-full border border-brand/25 bg-surface px-1.5 py-px text-[8px] font-normal text-brand-strong">
-                        绑定流程
-                      </span>
+                      {template.flow && (
+                        <span className="ml-1.5 rounded-full border border-brand/25 bg-surface px-1.5 py-px text-[8px] font-normal text-brand-strong">
+                          绑定流程
+                        </span>
+                      )}
                       {isInstalled && (
-                        <span className="ml-1 text-[8px] font-normal text-ink-faint">已安装</span>
+                        <span className="ml-1 text-[8px] font-normal text-ink-faint">
+                          {current ? '已是最新版' : current === false ? '与内置版不同' : '已安装'}
+                        </span>
                       )}
                     </p>
                     <p className="mt-0.5 text-[9.5px] leading-relaxed text-ink-soft">
-                      澄清 → 方案 → 规划 → 执行 →
-                      交付，每个节点都要你在确认卡片上通过才继续。上传卡片收 PDF / Word / 文字 /
-                      图片简历，先读简历再问意向；每次筛岗或投递都会留流程记录。
+                      {template.hint}
                     </p>
+                    {current === false && (
+                      <p className="mt-1 text-[10px] text-ink-soft">
+                        已安装旧版或自定义版本。覆盖更新会替换本地修改。
+                      </p>
+                    )}
                     {problem && <p className="mt-1 text-[9.5px] text-danger">{problem}</p>}
                   </div>
                   <Button
                     type="button"
                     size="sm"
                     className="h-7 flex-none px-2 text-[10px]"
-                    disabled={Boolean(problem)}
+                    disabled={loading || Boolean(problem) || current === true}
                     aria-label={`${isInstalled ? '覆盖更新' : '安装'}内置技能模板 ${template.title}`}
                     onClick={() => {
                       if (problem) return;
@@ -310,7 +318,7 @@ export function SkillSettingsPanel({
                         title: template.title,
                         description: template.description,
                         body: template.body,
-                        flow: template.flow,
+                        flow: template.flow ?? '',
                         ...(isInstalled ? { overwrite: true } : {}),
                       });
                     }}

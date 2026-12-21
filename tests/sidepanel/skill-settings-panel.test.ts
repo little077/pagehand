@@ -1,12 +1,19 @@
-import { createElement } from 'react';
+import 'fake-indexeddb/auto';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  type SkillDraftInput,
   SkillEditor,
   type SkillForm,
   SkillSettingsPanel,
 } from '@/entrypoints/sidepanel/components/SkillSettingsPanel';
 import type { SkillView } from '@/lib/ipc/protocol';
+import { readSkill, writeSkill } from '@/lib/skills/store';
+import { skillTool } from '@/lib/tools/skill';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const skill = (overrides: Partial<SkillView> = {}): SkillView => ({
   name: 'comment-inventory',
@@ -123,4 +130,62 @@ describe('技能编辑器', () => {
     expect(html).toContain('value="comment-inventory"');
     expect(html).toContain('disabled');
   });
+});
+
+it('安装岗位采集后能一次读完，并能覆盖已有流程绑定', async () => {
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const save = vi.fn<(input: SkillDraftInput) => void>();
+  const props = { ...baseProps, onSave: save };
+  const button = (label: string) =>
+    container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+
+  try {
+    await act(() => root.render(createElement(SkillSettingsPanel, { ...props, loading: true })));
+    expect(button('安装内置技能模板 招聘岗位采集')?.disabled).toBe(true);
+    await act(() => root.render(createElement(SkillSettingsPanel, props)));
+    act(() => button('安装内置技能模板 招聘岗位采集')?.click());
+    expect(save).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ name: 'job-collect', flow: '' }),
+    );
+    expect(container.textContent).not.toContain('求职投递');
+    expect(container.textContent).not.toContain('抖音 Codex 评论回复');
+    const draft = save.mock.calls[0]?.[0];
+    expect(draft?.name).toBe('job-collect');
+    if (!draft) throw new Error('未收到模板安装请求');
+    expect(draft.overwrite).toBeUndefined();
+    await writeSkill({ ...draft, origin: 'user', session: '' });
+    const saved = await readSkill(draft.name);
+    expect(saved?.flow).toBeUndefined();
+    const result = await skillTool.execute(
+      'read-collect',
+      { action: 'read', name: draft.name },
+      undefined,
+    );
+    expect(result.details.hasMore).toBe(false);
+    expect(result.content[0]).toMatchObject({
+      type: 'text',
+      text: expect.stringContaining(draft.body),
+    });
+
+    // 同名自定义技能原来可能绑定了流程，明确覆盖模板才解除，普通编辑不改变绑定。
+    if (!saved) throw new Error('技能写入后未找到');
+    await writeSkill({ ...saved, flow: 'delivery' });
+    await act(() =>
+      root.render(
+        createElement(SkillSettingsPanel, {
+          ...props,
+          skills: [{ ...saved, flow: 'delivery' }],
+        }),
+      ),
+    );
+    act(() => button('覆盖更新内置技能模板 招聘岗位采集')?.click());
+    const update = save.mock.calls[1]?.[0];
+    expect(update?.overwrite).toBe(true);
+    await writeSkill({ ...saved, ...update });
+    expect((await readSkill(draft.name))?.flow).toBeUndefined();
+  } finally {
+    act(() => root.unmount());
+  }
 });

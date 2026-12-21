@@ -1,6 +1,7 @@
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import { Type } from 'typebox';
 import { artifactStore } from '@/lib/context/artifact-store';
+import { currentReadScope } from './runtime';
 
 const parameters = Type.Object({
   id: Type.String({
@@ -48,15 +49,22 @@ export const readArtifactTool: AgentTool<typeof parameters, ReadArtifactDetails>
   parameters,
   replay: 'safe',
   async execute(_toolCallId, params) {
+    const unavailable = {
+      isError: true as const,
+      content: [
+        { type: 'text' as const, text: '当前会话找不到这段原文，请在原会话中读取或重新采集。' },
+      ],
+      details: { error: 'artifact not found', code: 'not_found' as const },
+    };
+    const sessionId = currentReadScope();
     const artifact = await artifactStore.get(params.id);
-    if (!artifact) {
-      return {
-        isError: true,
-        content: [
-          { type: 'text', text: '找不到这段原文，可能已经被清理；请重新读取页面或工具结果。' },
-        ],
-        details: { error: 'artifact not found', code: 'not_found' },
-      };
+    if (
+      !artifact ||
+      sessionId === 'global' ||
+      artifact.sessionId !== sessionId ||
+      sessionId !== currentReadScope()
+    ) {
+      return unavailable;
     }
 
     const mode = params.mode ?? 'head';
@@ -69,7 +77,8 @@ export const readArtifactTool: AgentTool<typeof parameters, ReadArtifactDetails>
           details: { error: 'missing query', code: 'invalid_query' },
         };
       }
-      const matches = (await artifactStore.search(params.id, query, params.limit ?? 20)) ?? [];
+      const matches = await artifactStore.search(params.id, query, params.limit ?? 20);
+      if (!matches || sessionId !== currentReadScope()) return unavailable;
       return {
         content: [
           {
@@ -94,16 +103,12 @@ export const readArtifactTool: AgentTool<typeof parameters, ReadArtifactDetails>
     const offset = mode === 'head' ? 0 : Math.max(0, params.offset ?? 0);
     const limit = Math.min(Math.max(1, params.limit ?? 4_000), 4_000);
     const result = await artifactStore.readRange(params.id, offset, limit);
-    if (!result) {
-      return {
-        isError: true,
-        content: [{ type: 'text', text: '读取原文失败，可能已经被清理。' }],
-        details: { error: 'artifact not found', code: 'not_found' },
-      };
-    }
+    if (!result || sessionId !== currentReadScope()) return unavailable;
 
     const header = `原文 ${artifact.chars} 字，当前从第 ${result.offset} 字开始${
-      result.hasMore ? `，后面还有内容` : '，已到结尾'
+      result.hasMore
+        ? `，后面还有内容，续读用 mode="range", offset=${result.offset + result.text.length}`
+        : '，已到结尾'
     }。`;
     return {
       content: [{ type: 'text', text: `${header}\n\n${result.text}` }],

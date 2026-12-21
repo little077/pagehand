@@ -1,11 +1,55 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { collectInteractiveElements } from '@/lib/page/inspect';
 import { runInteraction } from '@/lib/page/interact';
-import { mount, resetPage } from './support';
+import { formatInspectForModel } from '@/lib/tools/inspect-format';
+import { mount, resetPage, stubTopElement } from './support';
 
 beforeEach(resetPage);
 
 describe('interact 执行前检查', () => {
+  it('折叠菜单未实际显示时不能通过操作后验证', async () => {
+    mount('<div style="overflow:hidden" data-height="0"><button id="choice">选项</button></div>');
+    stubTopElement(document.querySelector('button'));
+    const result = await runInteraction({
+      phase: 'act',
+      action: 'wait_for',
+      selector: '#choice',
+      state: 'visible',
+      verifyResult: true,
+      timeout: 1000,
+    });
+    expect(result.code).toBe('timeout');
+  });
+  it('菜单选项未挂载时返回空结果，提示先展开', () => {
+    mount('<button id="trigger">类型</button>');
+    const empty = collectInteractiveElements({ selector: '#trigger', options: true });
+    expect(empty.scope_error).toBeNull();
+    expect(formatInspectForModel(empty)).toContain('先展开');
+  });
+  it('原生输入禁止通过隐式关联的 label 打开文件选择器', async () => {
+    mount('<label id="label"><span>选择</span><input hidden type="file"></label>');
+    stubTopElement(document.querySelector('span'));
+    const result = await runInteraction({
+      phase: 'act',
+      action: 'click',
+      selector: '#label',
+      measurePointer: true,
+    });
+    expect(result.code).toBe('unsupported_input');
+  });
+  it('精简查找触发器旁的隐藏列表选项，复查选中状态时刷新指纹', () => {
+    mount(
+      '<div id="trigger">类型</div><ul style="visibility:hidden"><li>不限</li><li>演示</li></ul><ul><li>其他</li></ul>',
+    );
+    const read = () => collectInteractiveElements({ selector: '#trigger', options: true });
+    const before = read();
+    expect(before.elements.map((x) => x.label)).toEqual(['不限', '演示']);
+    expect(before.elements.every((x) => !x.visible)).toBe(true);
+    document.querySelector('li')?.setAttribute('aria-selected', 'true');
+    const after = read();
+    expect(after.elements[0]?.state?.selected).toBe(true);
+    expect(after.fingerprint).not.toEqual(before.fingerprint);
+  });
   it('不可见、禁用、密码框、文件框和歧义选择器都明确拒绝', async () => {
     mount(`
       <div style="display:none"><button id="hidden">提交</button></div>

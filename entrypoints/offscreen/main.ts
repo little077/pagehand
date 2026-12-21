@@ -6,11 +6,11 @@ import {
   isPdfInfoRequest,
   isPdfReadRequest,
   isPdfSearchRequest,
+  OFFSCREEN_PING,
   type OffscreenConvertRequest,
   type OffscreenConvertResponse,
-  type OffscreenCropRequest,
-  type OffscreenCropResponse,
 } from '@/lib/page/offscreen-protocol';
+import { processScreenshot } from '@/lib/page/screenshot';
 import { handlePdfInfo, handlePdfRead, handlePdfSearch, pdfErrorMessage } from './pdf';
 
 function convert(request: OffscreenConvertRequest): OffscreenConvertResponse {
@@ -21,41 +21,11 @@ function convert(request: OffscreenConvertRequest): OffscreenConvertResponse {
   return { ok: true, markdown: htmlToMarkdown(request.html, request.url) };
 }
 
-async function cropImage(request: OffscreenCropRequest): Promise<OffscreenCropResponse> {
-  const response = await fetch(request.dataUrl);
-  const blob = await response.blob();
-  const bitmap = await createImageBitmap(blob);
-  try {
-    const source = request.crop ?? {
-      x: 0,
-      y: 0,
-      width: bitmap.width,
-      height: bitmap.height,
-    };
-    const maxDimension = request.maxDimension ?? 0;
-    const scale =
-      maxDimension > 0 ? Math.min(1, maxDimension / Math.max(source.width, source.height)) : 1;
-    const width = Math.max(1, Math.round(source.width * scale));
-    const height = Math.max(1, Math.round(source.height * scale));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext('2d');
-    if (!context) return { ok: false, error: 'Canvas 不可用' };
-    context.drawImage(bitmap, source.x, source.y, source.width, source.height, 0, 0, width, height);
-    return {
-      ok: true,
-      dataUrl: canvas.toDataURL('image/jpeg', request.quality ?? 0.8),
-      width,
-      height,
-    };
-  } finally {
-    bitmap.close();
-  }
-}
-
 browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === OFFSCREEN_PING) {
+    sendResponse({ ready: true });
+    return undefined;
+  }
   if (isConvertRequest(message)) {
     try {
       sendResponse(convert(message));
@@ -66,8 +36,8 @@ browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (isCropRequest(message)) {
-    cropImage(message)
-      .then(sendResponse)
+    processScreenshot(message, document.createElement('canvas'))
+      .then((image) => sendResponse({ ok: true, ...image }))
       .catch((error: unknown) => {
         sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) });
       });

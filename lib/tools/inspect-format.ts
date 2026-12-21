@@ -121,7 +121,16 @@ function scopeText(snapshot: InspectSnapshot): string {
 }
 
 function emptyHint(snapshot: InspectSnapshot): string {
+  if (
+    snapshot.scope.options &&
+    !snapshot.scope_error &&
+    !snapshot.scope_miss &&
+    !snapshot.scope_total
+  )
+    return '未发现关联选项。先展开控件，再检查父级或已展开的菜单。';
   if (snapshot.scope_error) {
+    if (snapshot.scope.options && snapshot.scope_error !== '选择器语法无效')
+      return snapshot.scope_error;
     return `选择器语法无效（${snapshot.scope_error}）。请检查括号和引号后重试，或省略 selector 检查整页。`;
   }
   if (snapshot.scope_miss) {

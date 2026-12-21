@@ -49,6 +49,27 @@ function step(
 }
 
 describe('debug trace 纯函数', () => {
+  it('按工具估算多段文本和图片，保留已验证结果', () => {
+    const { run, trace } = makeTrace();
+    const verified = step(run, 'interact', { action: 'click' }, '已验证', { verified: true });
+    expect(verified.verified).toBe(true);
+    expect(run.flags.unverifiedActions).toBe(0);
+    const shot = beginStep(run, { tool: 'screenshot', toolCallId: 's', args: { selector: 'div' } });
+    finishStep(run, shot, {
+      result: {
+        content: [
+          { type: 'text', text: 'ok' },
+          { type: 'image', mimeType: 'image/jpeg', data: 'aaaa' },
+        ],
+      },
+      summary: 'shot',
+      isError: false,
+    });
+    expect(shot.tokenEstimate?.images).toBeGreaterThan(0);
+    expect(shot.tokenEstimate?.args).toBeGreaterThan(0);
+    expect(shot.tokenEstimate?.text).toBeGreaterThan(0);
+    expect(traceSummaryMarkdown(trace)).toContain('工具 Token 估算');
+  });
   it('按工具和动作区分观测通道', () => {
     expect(channelFor('screenshot', {})).toBe('pixels');
     expect(channelFor('inspect', {})).toBe('structure');

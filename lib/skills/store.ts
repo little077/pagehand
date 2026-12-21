@@ -22,7 +22,6 @@ import {
   SKILL_MAX_COUNT,
   type SkillDocument,
   SkillError,
-  type SkillMeta,
 } from './types';
 
 type SkillLibraryListener = () => void;
@@ -72,9 +71,9 @@ function isSkillFile(path: string): boolean {
  * 列出全部技能（不含正文）。解析失败的技能不进列表——它们同样不会进索引，
  * 静默跳过比把半份内容当技能更安全；排查靠 `parse_failed` 的写入校验和技能页。
  */
-export async function listSkills(): Promise<SkillMeta[]> {
+export async function listSkills(): Promise<SkillDocument[]> {
   const files = await listFiles(LIBRARY_SCOPE, { path: SKILLS_DIR, limit: 200 });
-  const skills: SkillMeta[] = [];
+  const skills: SkillDocument[] = [];
   for (const file of files) {
     if (file.kind !== 'text' || !isSkillFile(file.path)) continue;
     const name = file.path.split('/')[1] ?? '';

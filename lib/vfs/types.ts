@@ -21,6 +21,8 @@ export interface VfsEntry {
   bytes: number;
   kind: VfsFileKind;
   contentId: string;
+  /** 工具生成的文档可在同一条记录上保留续写状态，普通写入会清除它。 */
+  toolState?: unknown;
   source: VfsSource;
   createdAt: number;
   updatedAt: number;

@@ -1,3 +1,4 @@
+import { estimateTextTokens, IMAGE_TOKENS } from '@/lib/context/tokens';
 import type { ContextTraceEvent } from '@/lib/context/types';
 import type {
   DebugTrace,
@@ -270,6 +271,7 @@ export function beginStep(
     summary: '正在执行…',
     resultPreview: '',
     resultChars: 0,
+    tokenEstimate: { args: estimateTextTokens(safeJson(input.args)), text: 0, images: 0 },
     images: [],
     channel: channelFor(input.tool, input.args),
     flags: [],
@@ -299,6 +301,15 @@ export function finishStep(
   step.page = pageFromDetails(details);
   step.target = targetFromDetails(details);
   step.images = imageMetaOf(extractImages(input.result));
+  const content = objectValue(input.result)?.content;
+  if (step.tokenEstimate) {
+    step.tokenEstimate.text = Array.isArray(content)
+      ? content.reduce((sum, b) => sum + (b?.type === 'text' ? estimateTextTokens(b.text) : 0), 0)
+      : 0;
+    step.tokenEstimate.images = step.images.length * IMAGE_TOKENS;
+  }
+  if (objectValue(details)?.verified === true) step.verified = true;
+  if (objectValue(details)?.reused === true) step.reused = true;
   step.read_empty = isEmptyRead(step.tool, details, text, input.summary);
   annotateRun(run);
 }
@@ -409,7 +420,7 @@ export function annotateRun(run: DebugTraceRun): void {
 function countUnverifiedActions(steps: DebugTraceStep[]): number {
   let count = 0;
   steps.forEach((step, index) => {
-    if (step.channel !== 'action') return;
+    if (step.channel !== 'action' || step.verified) return;
     const next = steps.slice(index + 1, index + 3);
     const verified = next.some(
       (candidate) =>
@@ -607,6 +618,36 @@ export function traceSummaryMarkdown(trace: DebugTrace): string {
     lines.push(`| 疑似登录/验证码阻塞 | ${run.flags.blocked} |`);
     lines.push(`| 禁止目标标签 | ${run.flags.forbiddenLabels.join('、') || '—'} |`);
     lines.push('');
+    const estimates = new Map<
+      string,
+      { calls: number; args: number; text: number; images: number; reused: number }
+    >();
+    for (const step of run.steps) {
+      const tokens = step.tokenEstimate;
+      if (!tokens || step.status === 'running') continue;
+      const row = estimates.get(step.tool) ?? { calls: 0, args: 0, text: 0, images: 0, reused: 0 };
+      row.calls++;
+      row.args += tokens.args;
+      row.text += tokens.text;
+      row.images += tokens.images;
+      row.reused += Number(!!step.reused);
+      estimates.set(step.tool, row);
+    }
+    if (estimates.size) {
+      lines.push(
+        '### 工具 Token 估算',
+        '',
+        `按本地估算器统计单次参数与实际返回内容，每张图片固定估算 ${IMAGE_TOKENS}，不含历史重发。计费以供应商为准。`,
+        '',
+        '| 工具 | 次数 | 参数 | 返回文本 | 图片 | 复用图片次数 |',
+        '| --- | --- | --- | --- | --- | --- |',
+      );
+      for (const [name, row] of estimates)
+        lines.push(
+          `| ${markdownCell(name)} | ${row.calls} | ${row.args} | ${row.text} | ${row.images} | ${row.reused} |`,
+        );
+      lines.push('');
+    }
     lines.push('### 工具链');
     lines.push('');
     lines.push('| # | 工具 | 通道 | 状态 | 耗时 | 摘要 | 参数 | 结果预览 |');

@@ -20,6 +20,21 @@ import {
 } from './screenshot-format';
 
 const parameters = Type.Object({
+  selectors: Type.Optional(
+    Type.Array(Type.String({ minLength: 1, maxLength: 500 }), {
+      minItems: 1,
+      maxItems: 12,
+      uniqueItems: true,
+      description:
+        '按需拼图。逐项指定唯一选择器，按输入序号对应图片行，缺失、歧义或被遮挡项跳过。与 selector/all 互斥。',
+    }),
+  ),
+  all: Type.Optional(
+    Type.Boolean({
+      description:
+        '配合 selector，把当前屏完整可见的匹配元素按 DOM 顺序拼为一张小图，最多12项，返回匹配序号。',
+    }),
+  ),
   selector: Type.Optional(
     Type.String({
       description:
@@ -64,12 +79,13 @@ export const screenshotTool: AgentTool<typeof parameters, ScreenshotDetails> = {
   label: '截图',
   description:
     '截取当前标签页的可见画面，用来回答“画面上是什么”这类问题：Canvas/WebGL 图表、图片里的文字、验证码、视频帧、布局错位、遮挡或渲染问题。' +
-    '默认截当前可见区域；传 selector 只截某个元素。截图只包含当前视口，不滚动、不拼接整页；元素不在视口内会报错。' +
+    '先查文字，排除无关项，关键字段确实不可读才截图。优先 selector + all=true 合并局部，禁止按屏例行截图。默认截当前可见区域；传 selector 只截某个元素。截图只包含当前视口，不滚动、不拼接整页；元素不在视口内会报错。' +
     '图片最长边会缩放到 1280，结果里会写清图片与 CSS 的坐标换算。' +
     '不要用它找按钮或读正文：找元素用 inspect，读文字用 read_page。' +
     '只有用户在设置里开启了“该模型支持图片输入”才能用；不支持时工具会明确报错，不要反复重试。',
   parameters,
   replay: 'safe',
+  executionMode: 'sequential',
   async execute(_toolCallId, params, signal) {
     if (signal?.aborted) {
       return errorResult('截图已取消。', 'unknown');
@@ -92,7 +108,20 @@ export const screenshotTool: AgentTool<typeof parameters, ScreenshotDetails> = {
       );
     }
 
-    const selector = normalizeSelector(params.selector);
+    const targets = params.selectors;
+    if (
+      targets &&
+      (!targets.length ||
+        targets.some((s) => !s.trim()) ||
+        params.selector !== undefined ||
+        params.all !== undefined)
+    )
+      return errorResult('selectors 请单独传入 1–12 个非空选择器。', 'selector_miss');
+    const selector = targets ? '指定的局部元素' : normalizeSelector(params.selector);
+    const multi = !!targets || params.all === true;
+    const measureArgs = multi ? [targets ?? selector, true] : [selector];
+    if (!selector && (params.all || params.selector !== undefined))
+      return errorResult('局部截图需非空 selector，请缩小范围。', 'selector_miss');
     let viewport: ScreenshotViewport | null = null;
     let measure: ScreenshotMeasure | null = null;
 
@@ -102,7 +131,7 @@ export const screenshotTool: AgentTool<typeof parameters, ScreenshotDetails> = {
         results = await injectScript({
           target: { tabId: tab.id },
           func: measureScreenshotTarget as unknown as (...args: unknown[]) => unknown,
-          args: [selector],
+          args: measureArgs,
         });
       } catch (error) {
         return errorResult(
@@ -116,6 +145,11 @@ export const screenshotTool: AgentTool<typeof parameters, ScreenshotDetails> = {
       }
       measure = measured;
       viewport = measured.viewport;
+      if (measure.error === 'too_many')
+        return errorResult(
+          '范围过大，请仅选择需要核实的少量字段（最多 12 个可见项）。',
+          'selector_size',
+        );
       if (measure.error === 'invalid_selector') {
         return errorResult(`选择器「${selector}」语法无效，请改正后重试。`, 'selector_miss');
       }
@@ -128,9 +162,9 @@ export const screenshotTool: AgentTool<typeof parameters, ScreenshotDetails> = {
           'selector_miss',
         );
       }
-      if (!measure.in_viewport || !measure.rect) {
+      if (!measure.in_viewport || (multi ? !measure.rows?.length : !measure.rect)) {
         return errorResult(
-          `元素「${selector}」不在当前可见区域。截图只能截当前视口；请先让用户滚动到它可见，或改截整页可见区域。`,
+          `元素「${selector}」没有完整可用的可见区域。请先检查目标位置，不要改截整屏。`,
           'selector_offscreen',
         );
       }
@@ -164,15 +198,38 @@ export const screenshotTool: AgentTool<typeof parameters, ScreenshotDetails> = {
       return errorResult(`截图失败：${errorMessage(error)}`, 'capture_failed');
     }
 
+    const [current] = await browser.tabs.query({ active: true, windowId: tab.windowId });
+    if (signal?.aborted || current?.id !== tab.id || current.url !== tab.url) {
+      return errorResult('截图期间页面已切换或操作已取消，已丢弃截图。', 'capture_failed');
+    }
+
+    if (multi) {
+      try {
+        const [after] = await injectScript({
+          target: { tabId: tab.id },
+          func: measureScreenshotTarget as unknown as (...args: unknown[]) => unknown,
+          args: measureArgs,
+        });
+        if (JSON.stringify(after?.result) !== JSON.stringify(measure))
+          return errorResult('截图期间目标位置变化，已丢弃。请先核对列表。', 'capture_failed');
+      } catch {
+        return errorResult('无法再次确认目标位置，已丢弃截图。', 'capture_failed');
+      }
+    }
+    const size = viewport;
+    const rows = measure?.rows?.map((row) => pixelCrop(row.rect, size, size.dpr));
     const cropRect = selector && measure?.rect ? measure.rect : null;
     const crop = cropRect ? pixelCrop(cropRect, viewport, viewport.dpr) : null;
     let transformed: { dataUrl: string; width: number; height: number };
     try {
-      transformed = await transformScreenshot(dataUrl, crop, 0.7, 1280);
+      transformed = rows
+        ? await transformScreenshot(dataUrl, null, 0.85, 1280, rows)
+        : await transformScreenshot(dataUrl, crop, 0.7, 1280);
     } catch (error) {
       return errorResult(`处理截图失败：${errorMessage(error)}`, 'crop_failed');
     }
 
+    if (signal?.aborted) return errorResult('截图已取消。', 'unknown');
     const finalDataUrl = transformed.dataUrl;
     const imageWidth = transformed.width;
     const imageHeight = transformed.height;
@@ -185,6 +242,7 @@ export const screenshotTool: AgentTool<typeof parameters, ScreenshotDetails> = {
 
     const meta: ScreenshotMeta = {
       source: selector ? 'element' : 'viewport',
+      ...(measure?.rows ? { rows: measure.rows, indexed: !!targets } : {}),
       selector,
       viewport_width: Math.round(viewport.width),
       viewport_height: Math.round(viewport.height),

@@ -49,6 +49,7 @@ beforeEach(() => {
 describe('collect 工具契约', () => {
   it('描述写明只读、先找选择器、不要读整页', () => {
     expect(collectTool.name).toBe('collect');
+    expect(collectTool.executionMode).toBe('sequential');
     expect(collectTool.replay).toBe('safe');
     expect(collectTool.description).toContain('只读');
     expect(collectTool.description).toContain('先用 inspect');
@@ -173,17 +174,35 @@ describe('formatCollectForModel', () => {
     expect(text).not.toContain('likes：');
     expect(text).toContain('扫描在 2 秒预算内提前停止');
   });
+
+  it('因轮次用尽而停止时告知不完整，不误报还有 0 条', () => {
+    const text = formatCollectForModel({
+      ...success,
+      unique: 2,
+      scan_truncated: true,
+      scroll: {
+        rounds: 40,
+        at_bottom: false,
+        end_marker: null,
+        height: 12345,
+        stopped_by: 'rounds',
+      },
+    });
+    expect(text).toContain('未确认到底');
+    expect(text).toContain('结果可能不完整');
+    expect(text).not.toContain('还有 0 条');
+  });
 });
 
 describe('collect 工具滚动', () => {
-  it('带 scroll 时先滚容器再采集', async () => {
+  it('带 scroll 时将滚动与采集交给同一次页面注入', async () => {
     mocks.query.mockResolvedValue([tab()]);
-    mocks.executeScript
-      .mockResolvedValueOnce([
-        {
-          frameId: 0,
-          result: {
-            ok: true,
+    mocks.executeScript.mockResolvedValueOnce([
+      {
+        frameId: 0,
+        result: {
+          ...success,
+          scroll: {
             rounds: 2,
             at_bottom: true,
             end_marker: '暂时没有更多评论',
@@ -191,8 +210,8 @@ describe('collect 工具滚动', () => {
             stopped_by: 'end',
           },
         },
-      ])
-      .mockResolvedValueOnce([{ frameId: 0, result: success }]);
+      },
+    ]);
 
     const result = await collectTool.execute(
       'call-8',
@@ -201,9 +220,45 @@ describe('collect 工具滚动', () => {
     );
 
     expect(result.isError).not.toBe(true);
-    expect(mocks.executeScript).toHaveBeenCalledTimes(2);
+    expect(mocks.executeScript).toHaveBeenCalledTimes(1);
+    expect(mocks.executeScript.mock.calls[0]?.[0].args).toEqual([
+      { selector: '.item', scroll: { container: '#list' } },
+    ]);
+    expect(textOf(result)).toContain('实际观察');
     expect(result.details).toMatchObject({ scroll: { rounds: 2, at_bottom: true } });
     expect(textOf(result)).toContain('滚动：2 轮');
+  });
+
+  it('传递逐屏和数量限制参数，续读不能触发滚动', async () => {
+    mocks.query.mockResolvedValue([tab()]);
+    mocks.executeScript.mockResolvedValue([{ frameId: 0, result: success }]);
+    await collectTool.execute(
+      'next',
+      { selector: '.item', viewport_only: true, scroll: { to: 'next' } },
+      undefined,
+    );
+    expect(mocks.executeScript.mock.calls[0]?.[0].args[0]).toMatchObject({
+      viewportOnly: true,
+      scroll: { to: 'next' },
+    });
+    await collectTool.execute(
+      'cap',
+      { selector: '.item', max_new_items: 7, scroll: { to: 'bottom', max_rounds: 2 } },
+      undefined,
+    );
+    expect(mocks.executeScript.mock.calls[1]?.[0].args[0]).toMatchObject({
+      maxNewItems: 7,
+      scroll: { maxRounds: 2 },
+    });
+    expect(
+      (await collectTool.execute('bad', { snapshot_id: 'id', viewport_only: true }, undefined))
+        .isError,
+    ).toBe(true);
+    expect(
+      (await collectTool.execute('bad', { selector: '.item', max_new_items: 1 }, undefined))
+        .isError,
+    ).toBe(true);
+    expect(mocks.executeScript).toHaveBeenCalledTimes(2);
   });
 
   it('滚动容器不可用时直接报错，不继续采集', async () => {
@@ -224,5 +279,37 @@ describe('collect 工具滚动', () => {
     expect(result.isError).toBe(true);
     expect(result.details).toMatchObject({ code: 'no_scroll' });
     expect(mocks.executeScript).toHaveBeenCalledTimes(1);
+  });
+
+  it('滚动途中用户停止：向页面注入停止令牌并返回已取消', async () => {
+    mocks.query.mockResolvedValue([tab()]);
+    let releaseInject: (value: unknown) => void = () => undefined;
+    const pendingInject = new Promise((resolve) => {
+      releaseInject = resolve;
+    });
+    mocks.executeScript
+      .mockImplementationOnce(() => pendingInject)
+      .mockResolvedValueOnce([{ frameId: 0, result: undefined }]);
+    const controller = new AbortController();
+    const running = collectTool.execute(
+      'call-10',
+      { selector: '.item', scroll: { to: 'bottom', container: '#list' } },
+      controller.signal,
+    );
+    await vi.waitFor(() => expect(mocks.executeScript).toHaveBeenCalledTimes(1));
+    const request = mocks.executeScript.mock.calls[0]?.[0].args?.[0] as
+      | { abortToken?: string }
+      | undefined;
+    expect(typeof request?.abortToken).toBe('string');
+
+    controller.abort();
+    expect(mocks.executeScript).toHaveBeenCalledTimes(2);
+    expect(mocks.executeScript.mock.calls[1]?.[0].args).toEqual([request?.abortToken]);
+
+    releaseInject([{ frameId: 0, result: success }]);
+    const result = await running;
+    expect(result.isError).toBe(true);
+    expect(result.details).toMatchObject({ code: 'aborted' });
+    expect(textOf(result)).toContain('已取消');
   });
 });

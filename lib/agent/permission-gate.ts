@@ -676,6 +676,13 @@ export const TOOL_GATES: ToolGate[] = [
   pdfGate,
   tabGate,
   vfsWriteGate,
+  // 与文件写入串行。仅新建或增量更新同一工具的报告，事务内拒绝覆盖其他文件。
+  {
+    toolName: 'job_report',
+    async resolve() {
+      return EMPTY_RESOLUTION;
+    },
+  },
   vfsDeleteGate,
   skillGate,
   memoryGate,

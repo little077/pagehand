@@ -8,6 +8,7 @@
 
 export type StopReason =
   | 'completed'
+  | 'permission_denied'
   | 'stuck'
   | 'llm_timeout'
   | 'aborted'

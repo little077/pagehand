@@ -35,6 +35,8 @@ export interface PutTextFileInput {
   sessionId: string;
   path: string;
   text: string;
+  /** 条件更新工具文档。previous 为 null 时仅允许新建。 */
+  update?: { previous: string | null; state: unknown };
   mime?: string;
   source?: VfsSource;
 }
@@ -110,7 +112,17 @@ async function getBlob(contentId: string): Promise<VfsBlob | null> {
   return typeof blob.id === 'string' ? blob : null;
 }
 
+export async function readToolDocument(sessionId: string, path: string) {
+  const entry = await getEntry(sessionId, normalizeVfsPath(path));
+  if (!entry) return null;
+  if (entry.kind !== 'text' || entry.source !== 'tool' || !entry.toolState) {
+    throw new Error('同名文件已存在或被手动编辑，已保留原文。请核对路径或另选文件名。');
+  }
+  return { contentId: entry.contentId, state: entry.toolState };
+}
+
 async function commit(input: {
+  update?: PutTextFileInput['update'];
   sessionId: string;
   path: string;
   mime: string;
@@ -124,9 +136,20 @@ async function commit(input: {
   const key = vfsKey(input.sessionId, path);
   const db = await openSessionDb();
 
-  const existing = await idbRequest<unknown>(
-    db.transaction(VFS_STORE, 'readonly').objectStore(VFS_STORE).get(key),
-  );
+  const tx = db.transaction([VFS_STORE, VFS_BLOB_STORE, VFS_TOMBSTONE_STORE], 'readwrite');
+  const files = tx.objectStore(VFS_STORE);
+  const existing = await idbRequest<unknown>(files.get(key));
+  // 在写入的同一事务内复核版本，避免并发续写覆盖其他批次或用户刚编辑的文件。
+  if (input.update) {
+    const expected = input.update.previous;
+    if (
+      expected === null
+        ? existing !== undefined
+        : !isVfsEntry(existing) || !existing.toolState || existing.contentId !== expected
+    ) {
+      throw new Error('文件已变化，未覆盖。请核对当前进度后重新提交本批。');
+    }
+  }
   const now = Date.now();
   const aliases = isVfsEntry(existing) ? existing.previousPaths : undefined;
   const entry: VfsEntry = {
@@ -138,16 +161,22 @@ async function commit(input: {
     kind: input.kind,
     contentId: input.contentId,
     source: input.source,
+    ...(input.update ? { toolState: input.update.state } : {}),
     createdAt: isVfsEntry(existing) ? existing.createdAt : now,
     updatedAt: now,
     ...(aliases?.length ? { previousPaths: aliases } : {}),
   };
 
-  const tx = db.transaction([VFS_STORE, VFS_BLOB_STORE, VFS_TOMBSTONE_STORE], 'readwrite');
   tx.objectStore(VFS_BLOB_STORE).put(input.blob);
   tx.objectStore(VFS_STORE).put(entry);
   // 同一个路径重新写出来了，之前的「已删除」记号就作废。
   tx.objectStore(VFS_TOMBSTONE_STORE).delete(key);
+  if (input.update && isVfsEntry(existing) && existing.contentId !== input.contentId) {
+    const refs = files.index('contentId').count(existing.contentId);
+    refs.onsuccess = () => {
+      if (!refs.result) tx.objectStore(VFS_BLOB_STORE).delete(existing.contentId);
+    };
+  }
   await idbDone(tx);
   return toFileInfo(entry);
 }
@@ -164,6 +193,7 @@ export async function putTextFile(input: PutTextFileInput): Promise<VfsFileInfo>
   return commit({
     sessionId: input.sessionId,
     path: input.path,
+    update: input.update,
     mime: input.mime ?? 'text/plain',
     kind: 'text',
     bytes,
@@ -738,6 +768,7 @@ export async function copySessionFiles(
         sessionId: toSessionId,
         path: entry.path,
         text: read.text,
+        ...(entry.toolState ? { update: { previous: null, state: entry.toolState } } : {}),
         mime: entry.mime,
         source: entry.source,
       });

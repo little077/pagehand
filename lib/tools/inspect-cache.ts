@@ -19,6 +19,7 @@ export function inspectCacheKey(tabId: number, options: InspectCollectOptions): 
     kind: options.kind ?? null,
     inputType: options.inputType ?? null,
     includeHidden: options.includeHidden === true,
+    options: options.options === true,
     limit: options.limit ?? null,
     frameId: options.frameId ?? 0,
   });

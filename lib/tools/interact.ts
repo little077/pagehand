@@ -36,8 +36,45 @@ import {
   normalizeScrollRounds,
   shouldStopScroll,
 } from './interact-scroll';
+import { jobIdPattern } from './job-criteria';
+import { collectJobDetails } from './job-details';
+
+import { nativePointerEnabled, sendPointer } from './native-pointer';
 
 const parameters = Type.Object({
+  native: Type.Optional(
+    Type.Boolean({
+      description:
+        '仅限顶层 ref 或 selector。hover 默认原生，click 仅在明确需要浏览器输入时传 true，不重试已发送的点击。',
+    }),
+  ),
+  expect: Type.Optional(
+    Type.Object(
+      {
+        selector: Type.String({ minLength: 1, maxLength: 500 }),
+        state: Type.Union([
+          Type.Literal('visible'),
+          Type.Literal('hidden'),
+          Type.Literal('text'),
+          Type.Literal('value'),
+        ]),
+        value: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+      },
+      {
+        description:
+          'click/hover 后核对同页唯一元素。展开时查选项 visible，选择后查已选标题 text 或表单 value，后两者须传 value。',
+      },
+    ),
+  ),
+  job_ids: Type.Optional(
+    Type.Array(Type.String({ pattern: jobIdPattern.source }), {
+      minItems: 1,
+      maxItems: 4,
+      uniqueItems: true,
+      description:
+        '仅 BOSS 搜索页，配 action=click 单独使用。按顺序点击 1–4 个列表链接的岗位 ID 并核对右栏详情，一项失败就停止。',
+    }),
+  ),
   action: Type.Union(
     [
       Type.Literal('click'),
@@ -151,6 +188,8 @@ const parameters = Type.Object({
 });
 
 type Params = {
+  native?: boolean;
+  expect?: { selector: string; state: 'visible' | 'hidden' | 'text' | 'value'; value?: string };
   action: InteractAction;
   ref?: string;
   selector?: string;
@@ -236,6 +275,7 @@ function toPageParams(
   phase: 'probe' | 'act',
   expectedOrigin?: string,
   expectedTargetRef?: string,
+  expectedJob?: InteractPageParams['expectedJob'],
 ): InteractPageParams {
   return {
     phase,
@@ -257,6 +297,8 @@ function toPageParams(
     frameId: params.frame_id,
     expectedOrigin,
     expectedTargetRef,
+    expectedSelector: params.expect?.selector,
+    expectedJob,
   };
 }
 
@@ -604,6 +646,7 @@ async function performAction(
   toolCallId: string,
   params: Params,
   signal: AbortSignal | undefined,
+  job?: { id: string; url: string; tabId: number },
 ): Promise<AgentToolResult<InteractDetails>> {
   if (signal?.aborted) return errorResult('操作已取消。', 'aborted');
   if (params.to && params.action !== 'scroll') {
@@ -620,6 +663,8 @@ async function performAction(
   }
 
   const tabId = tab.id;
+  if (job && (job.tabId !== tabId || job.url !== tab.url))
+    return errorResult('批量核对期间搜索页已变化，已停止。', 'permission_target_mismatch');
   let expectedOrigin: string | undefined;
   if (isMutatingAction(params.action)) {
     const target = toolTargetOfTab(tab);
@@ -633,7 +678,40 @@ async function performAction(
   // 只要开始一次操作，下一次 inspect 就应该重新看页面，不能复用旧缓存。
   invalidateInspectCache(tabId);
   const frameId = normalizeFrameId(params.frame_id);
-  return enqueue(tabId, async () => {
+  const expect = params.expect;
+  const pointer = params.action === 'click' || params.action === 'hover';
+  const native =
+    params.native ??
+    (params.action === 'hover' &&
+      frameId === 0 &&
+      !!(params.ref || params.selector) &&
+      nativePointerEnabled());
+  if (
+    native &&
+    (!pointer ||
+      frameId !== 0 ||
+      !(params.ref || params.selector) ||
+      params.x !== undefined ||
+      params.y !== undefined ||
+      !nativePointerEnabled())
+  ) {
+    return errorResult(
+      '原生输入需要调试权限和顶层 ref 或 selector，仅支持 hover/click。请检查控件或请求用户协助。',
+      'unsupported_action',
+    );
+  }
+  if (
+    expect &&
+    (!pointer ||
+      !expect.selector.trim() ||
+      ((expect.state === 'text' || expect.state === 'value') && !expect.value?.trim()))
+  ) {
+    return errorResult(
+      'expect 仅用于 click/hover，需唯一 selector，text/value 需提供非空 value。',
+      'unsupported_action',
+    );
+  }
+  const run = async (): Promise<AgentToolResult<InteractDetails>> => {
     let probe: InteractPageResult | null = null;
     let expectedTargetRef: string | undefined;
     if (params.action !== 'wait_for') {
@@ -641,7 +719,7 @@ async function performAction(
         probe = await injectAction(
           tabId,
           frameId,
-          toPageParams(params, 'probe', expectedOrigin),
+          toPageParams(params, 'probe', expectedOrigin, undefined, job),
           DEFAULT_INJECT_TIMEOUT_MS,
         );
       } catch (error) {
@@ -674,6 +752,12 @@ async function performAction(
         key: params.key,
         option: params.option ?? params.text,
       });
+      if (native && (!probe.target?.ref || decision.required)) {
+        return errorResult(
+          '目标不明确或需要高风险确认，不能使用原生输入。请通过常规操作核对。',
+          'blocked_policy',
+        );
+      }
       if (decision.required && probe.target) {
         const blocked = await confirmHighRisk(
           toolCallId,
@@ -683,7 +767,12 @@ async function performAction(
           decision.detail,
           signal,
         );
-        if (blocked) return errorResult(blocked, signal?.aborted ? 'aborted' : 'blocked_policy');
+        if (blocked) {
+          return {
+            ...errorResult(blocked, signal?.aborted ? 'aborted' : 'blocked_policy'),
+            terminate: true,
+          };
+        }
       }
     }
 
@@ -704,14 +793,23 @@ async function performAction(
     }
 
     if (params.action === 'scroll' && params.to === 'bottom') {
-      const loop = await scrollToBottom(
-        tabId,
-        frameId,
-        params,
-        signal,
-        expectedOrigin,
-        expectedTargetRef,
-      );
+      const onAbort = () => {
+        void cancelWait(tabId, frameId);
+      };
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+      let loop: ScrollLoopResult;
+      try {
+        loop = await scrollToBottom(
+          tabId,
+          frameId,
+          params,
+          signal,
+          expectedOrigin,
+          expectedTargetRef,
+        );
+      } finally {
+        if (signal) signal.removeEventListener('abort', onAbort);
+      }
       if (!loop.page) {
         return errorResult(loop.error?.message ?? '滚动失败。', loop.error?.code ?? 'unknown');
       }
@@ -729,12 +827,24 @@ async function performAction(
     if (signal) signal.addEventListener('abort', onAbort, { once: true });
 
     try {
-      const act = injectAction(
-        tabId,
-        frameId,
-        toPageParams(params, 'act', expectedOrigin, expectedTargetRef),
-        actionTimeout(params),
-      );
+      const input = toPageParams(params, 'act', expectedOrigin, expectedTargetRef, job);
+      const act =
+        native && probe?.target
+          ? sendPointer(
+              tabId,
+              beforeUrl,
+              params.action === 'hover' ? 'hover' : 'click',
+              probe.target,
+              () =>
+                injectAction(
+                  tabId,
+                  frameId,
+                  { ...input, measurePointer: true },
+                  actionTimeout(params),
+                ),
+              signal,
+            )
+          : injectAction(tabId, frameId, input, actionTimeout(params));
       const actResult = act.then(
         (value) => ({ kind: 'page' as const, value }),
         (error: unknown) => ({ kind: 'error' as const, error }),
@@ -780,6 +890,12 @@ async function performAction(
       navigation = 'started';
     }
 
+    if (!page && native) {
+      return errorResult(
+        `原生输入未确认：${errorMessage(failure)}。检查页面和调试权限，不要直接重复点击。`,
+        'inject_failed',
+      );
+    }
     if (!page) {
       if (navigated || newTab) {
         page = syntheticPage(params.action, beforeUrl, current);
@@ -807,8 +923,52 @@ async function performAction(
       };
     }
 
+    if (page.ok && expect) {
+      const unverified = (why: string) =>
+        errorResult(
+          `动作已发出，未验证预期结果：${why}。先检查已选状态，勿直接重复点击。`,
+          'state_unchanged',
+        );
+      if (
+        closed ||
+        newTab ||
+        !current?.url ||
+        originOfUrl(current.url) !== expectedOrigin ||
+        !(await isStillActive(tabId))
+      )
+        return unverified('已切换页面或站点');
+      signal?.addEventListener('abort', onAbort, { once: true });
+      try {
+        const check = await injectAction(
+          tabId,
+          frameId,
+          {
+            phase: 'act',
+            action: 'wait_for',
+            expectedOrigin,
+            selector: expect.selector,
+            state: expect.state,
+            value: expect.value,
+            verifyResult: true,
+            timeout: 2000,
+          },
+          4000,
+        );
+        if (signal?.aborted || !(await isStillActive(tabId)))
+          return unverified('操作已停止或页面切换');
+        if (!check.ok) return unverified(check.message);
+        page.details.verified = true;
+      } catch (error) {
+        return unverified(errorMessage(error));
+      } finally {
+        signal?.removeEventListener('abort', onAbort);
+        invalidateInspectCache(tabId);
+      }
+    }
     return finish({ page, frame_id: frameId, navigation, new_tab: newTab });
-  });
+  };
+  // 批量详情已持有本标签页队列，避免再次排队造成自锁。
+  return job ? run() : enqueue(tabId, run);
 }
 
 export const interactTool: AgentTool<typeof parameters, InteractDetails> = {
@@ -823,11 +983,48 @@ export const interactTool: AgentTool<typeof parameters, InteractDetails> = {
     '只操作当前活动标签页，不操作后台标签页、浏览器内部页、跨域 iframe 或 shadow DOM 内部。' +
     '执行前会检查可见、稳定、遮挡、禁用、inert 和可编辑；执行后会观察 URL、DOM 和状态变化，并如实返回。' +
     '密码、短信验证码、银行卡、文件上传、验证码区域一律拒绝；支付、删除、发布、发送、提交表单等高风险管理动作每次都会弹确认。' +
-    '这是合成输入：不会触发 CSS :hover、原生 select 弹层、浏览器默认的 Tab/回车提交；需要这些行为时改用点击或让用户操作。' +
+    (nativePointerEnabled()
+      ? '顶层 hover 默认使用原生鼠标。选择菜单项优先普通点击。'
+      : '当前无法使用原生输入，合成悬停不能触发 CSS :hover，失败请用户协助。') +
     '动作可能改变页面状态；没有变化时先 inspect 确认，不要连续重复点击同一个目标。',
   parameters,
   replay: 'never',
+  executionMode: 'sequential',
   async execute(toolCallId, params, signal) {
+    const ids = params.job_ids;
+    if (ids !== undefined) {
+      if (
+        params.action !== 'click' ||
+        Object.keys(params).some((k) => k !== 'action' && k !== 'job_ids') ||
+        !Array.isArray(ids) ||
+        ids.length < 1 ||
+        ids.length > 4 ||
+        new Set(ids).size !== ids.length ||
+        ids.some((id) => typeof id !== 'string' || !jobIdPattern.test(id))
+      ) {
+        return errorResult(
+          '批量读取只能传 action="click" 和 1–4 个不同的 job_ids。',
+          'unsupported_action',
+        );
+      }
+      const [tab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
+      const tabId = tab?.id;
+      const url = tab?.url;
+      if (!tabId || !url) return errorResult('请打开 BOSS 搜索页。', 'no_tab');
+      return enqueue(tabId, () =>
+        collectJobDetails(ids, tabId, url, signal, (id) =>
+          performAction(
+            toolCallId,
+            {
+              action: 'click',
+              selector: `li.job-card-box a.job-name[href*="/job_detail/${id}.html"]`,
+            },
+            signal,
+            { id, url, tabId },
+          ),
+        ),
+      );
+    }
     return performAction(toolCallId, params as Params, signal);
   },
 };

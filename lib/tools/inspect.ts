@@ -66,6 +66,12 @@ const parameters = Type.Object({
       maxLength: 40,
     }),
   ),
+  options: Type.Optional(
+    Type.Boolean({
+      description:
+        '配合单个 ref 或 selector，精简列出内部、紧邻及 aria 关联的菜单选项（含隐藏项及定位路径）。先展开再点。',
+    }),
+  ),
   include_hidden: Type.Optional(
     Type.Boolean({
       description:
@@ -169,6 +175,7 @@ export const inspectTool: AgentTool<typeof parameters, InspectDetails> = {
       kind: (params.kind as InspectKind | undefined) ?? null,
       inputType: params.input_type ?? null,
       includeHidden: params.include_hidden === true,
+      options: params.options === true,
       limit: params.limit,
       frameId,
     };

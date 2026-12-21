@@ -36,7 +36,8 @@ import {
   setSkillEnabled,
   writeSkill,
 } from '@/lib/skills/store';
-import type { SkillMeta } from '@/lib/skills/types';
+import { SKILL_TEMPLATES } from '@/lib/skills/templates';
+import type { SkillDocument } from '@/lib/skills/types';
 import { SkillError } from '@/lib/skills/types';
 import { basename } from '@/lib/vfs/paths';
 import {
@@ -104,8 +105,16 @@ async function clearWorkFiles(sessionId: string): Promise<void> {
   }
 }
 
-function skillView(skill: SkillMeta): SkillView {
+function skillView(skill: SkillDocument): SkillView {
+  const template = SKILL_TEMPLATES.find((t) => t.name === skill.name);
+  const templateCurrent =
+    template &&
+    template.title === skill.title &&
+    template.description === skill.description &&
+    template.flow === skill.flow &&
+    template.body.replace(/\r\n/g, '\n').trim() === skill.body.replace(/\r\n/g, '\n').trim();
   return {
+    templateCurrent,
     name: skill.name,
     title: skill.title,
     description: skill.description,
@@ -541,7 +550,7 @@ export default defineBackground(() => {
             title: message.title,
             description: message.description,
             body: message.body,
-            ...(message.flow ? { flow: message.flow } : {}),
+            flow: message.flow,
             origin: 'user',
             session: '',
           });

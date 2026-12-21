@@ -67,6 +67,7 @@ export interface InspectRoleCount {
 }
 
 export interface InspectScope {
+  options?: boolean;
   selector: string | null;
   ref?: string | null;
   all?: boolean;
@@ -99,6 +100,7 @@ export interface InspectCollectOptions extends PageTarget {
   kind?: InspectKind | null;
   inputType?: string | null;
   includeHidden?: boolean;
+  options?: boolean;
   limit?: number;
   frameId?: number;
 }
@@ -351,7 +353,13 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
     if (title?.trim()) return { value: cut(normalize(title), LABEL_MAX), source: 'title' };
 
     const role = roleFor(el);
-    if (role === 'button' || role === 'link' || role === 'menuitem' || role === 'tab') {
+    if (
+      options.options ||
+      role === 'button' ||
+      role === 'link' ||
+      role === 'menuitem' ||
+      role === 'tab'
+    ) {
       const text = normalize((el.textContent ?? '').trim());
       if (text) return { value: cut(text, LABEL_MAX), source: 'text' };
     }
@@ -442,6 +450,12 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
       if (el.readOnly) state.readonly = true;
     }
     if (el instanceof HTMLSelectElement && el.disabled) state.disabled = true;
+    if (
+      el.getAttribute('aria-selected') === 'true' ||
+      (el instanceof HTMLOptionElement && el.selected)
+    )
+      state.selected = true;
+    if (el.getAttribute('aria-checked') === 'true') state.checked = true;
     if (el.hasAttribute('disabled') && state.disabled === undefined) state.disabled = true;
     if (el.getAttribute('aria-expanded') === 'true') state.expanded = true;
     if (el.getAttribute('aria-pressed') === 'true') state.pressed = true;
@@ -545,6 +559,7 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
     selector: options.selector ?? null,
     ref: options.ref ?? null,
     all: options.all === true,
+    ...(options.options ? { options: true } : {}),
     text: options.text ?? null,
     frame_id: options.frameId ?? 0,
   };
@@ -599,6 +614,55 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
     roots = [document.body];
   }
 
+  // 只从触发器关联的浮层、内部或紧邻的列表查选项，避免回传整段 HTML。
+  if (options.options) {
+    const trigger = roots[0];
+    if (
+      !trigger ||
+      roots.length !== 1 ||
+      !(options.ref || options.selector) ||
+      trigger === document.body ||
+      trigger === document.documentElement
+    )
+      return empty(true, '查看选项需指定一个控件 ref 或 selector。');
+    const related = new Set<Element>([trigger]);
+    for (const id of [trigger.getAttribute('aria-controls'), trigger.getAttribute('aria-owns')]
+      .join(' ')
+      .trim()
+      .split(/\s+/)
+      .slice(0, 4)) {
+      const menu = id && document.getElementById(id);
+      if (menu) related.add(menu);
+    }
+    if (trigger.nextElementSibling) related.add(trigger.nextElementSibling);
+    const choices = new Set<Element>();
+    for (const root of related) {
+      for (const item of root.querySelectorAll(
+        'li,option,[role="option"],[role^="menuitem"],[role="checkbox"],[role="radio"],button,label',
+      )) {
+        if (
+          item.querySelector('input[type=password]') ||
+          item.querySelector('li') ||
+          item.matches('input[type=password]')
+        )
+          continue;
+        if (
+          !normalize(item.textContent ?? item.getAttribute('aria-label') ?? '') &&
+          !item.hasAttribute('aria-label')
+        )
+          continue;
+        choices.add(item);
+        if (choices.size >= 60) {
+          allTruncated = true;
+          break;
+        }
+      }
+      if (allTruncated) break;
+    }
+    roots = [...choices];
+    if (!roots.length) return empty(false, null);
+  }
+
   const interactiveSelector = [
     'a[href]',
     'button',
@@ -623,8 +687,8 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
     '[tabindex]:not([tabindex="-1"])',
   ].join(',');
 
-  const scopeNodes: Element[] = [];
-  for (const current of roots) {
+  const scopeNodes: Element[] = options.options ? [...roots] : [];
+  for (const current of options.options ? [] : roots) {
     if (current.matches(interactiveSelector)) scopeNodes.push(current);
     for (const node of Array.from(current.querySelectorAll(interactiveSelector))) {
       if (!scopeNodes.includes(node)) scopeNodes.push(node);
@@ -637,7 +701,9 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
   const relations = new Map<Element, 'target' | 'ancestor'>();
   const explicitTarget = Boolean(options.ref || options.selector);
   const targetNodes: Element[] = [];
-  if (explicitTarget) {
+  if (options.options) {
+    for (const item of roots) relations.set(item, 'target');
+  } else if (explicitTarget) {
     for (const current of roots) {
       if (current === document.body || current === document.documentElement) continue;
       const rootInteractive = current.matches(interactiveSelector) || isClickableContainer(current);
@@ -678,7 +744,7 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
     }
     return false;
   };
-  if (scopeNodes.length < MAX_CANDIDATES) {
+  if (!options.options && scopeNodes.length < MAX_CANDIDATES) {
     let scanned = 0;
     for (const current of roots) {
       const nodes = current.querySelectorAll('*');
@@ -753,7 +819,7 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
     return {
       ref,
       selector,
-      selector_hint: selectorHint,
+      selector_hint: options.options && selector.length <= 500 ? selector : selectorHint,
       data_e2e: e2e?.value ?? null,
       data_e2e_attr: e2e?.attr ?? null,
       relation: relations.get(el) ?? null,
@@ -803,7 +869,7 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
     return true;
   });
 
-  const includeHidden = options.includeHidden === true;
+  const includeHidden = options.options || options.includeHidden === true;
   const shown = includeHidden ? matched : matched.filter((element) => element.visible);
   const requestedLimit = Number.isFinite(options.limit) ? Math.floor(options.limit ?? 0) : 0;
   const limit = Math.min(MAX_LIMIT, Math.max(1, requestedLimit || DEFAULT_LIMIT));
@@ -829,7 +895,7 @@ export function collectInteractiveElements(options: InspectCollectOptions): Insp
 
   let hash = 5381;
   for (const element of elements) {
-    const part = `${element.ref}|${element.selector}|${element.role}|${element.label}|${element.placeholder}|${element.visible}|${element.hidden_reason}|${element.covered}`;
+    const part = `${element.ref}|${element.selector}|${element.role}|${element.label}|${element.placeholder}|${element.visible}|${element.hidden_reason}|${element.covered}|${JSON.stringify(element.state)}|${element.value}`;
     for (let index = 0; index < part.length; index += 1) {
       hash = ((hash * 33) ^ part.charCodeAt(index)) >>> 0;
     }

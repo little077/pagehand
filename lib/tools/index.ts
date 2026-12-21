@@ -11,6 +11,7 @@ import { fetchUrlTool } from './fetch-url';
 import { flowTool } from './flow';
 import { inspectTool } from './inspect';
 import { interactTool } from './interact';
+import { jobReportTool } from './job-report';
 import { listFilesTool } from './list-files';
 import { listTabsTool } from './list-tabs';
 import { memoryTool } from './memory';
@@ -50,6 +51,7 @@ export const PAGEHAND_TOOLS: AgentTool[] = [
   searchFilesTool,
   createDirTool,
   writeFileTool,
+  jobReportTool,
   editFileTool,
   moveFileTool,
   deleteFileTool,

@@ -88,7 +88,7 @@ import { InteractionBridge, type InteractionRequest, type InteractionStatus } fr
 import { RuntimeKeepAlive } from './keepalive';
 import { judgeLlmCall, LLM_IDLE_TIMEOUT_MS } from './llm-watchdog';
 import { toPiModel } from './model';
-import { evaluateToolGate } from './permission-gate';
+import { evaluateToolGate, TOOL_GATES } from './permission-gate';
 import { buildSystemPrompt } from './prompt';
 import { RepeatGuard } from './repeat-guard';
 import { type RunStopInfo, type StopReason, shouldStopForIterationLimit } from './run-stop';
@@ -697,7 +697,7 @@ export class AgentSession {
         })),
       );
       // 模型用一句「我先看看」收尾时催一次；只催一次，且只在没动手时。
-      const nudge = this.maybeNudgeTurn();
+      const nudge = this.runStopReason ? null : this.maybeNudgeTurn();
       if (nudge) await agent.prompt(nudge);
     } catch (error) {
       const message = errorMessage(error);
@@ -1162,6 +1162,7 @@ export class AgentSession {
   private notifyVfsIfChanged(toolName: string): void {
     if (
       toolName !== 'write_file' &&
+      toolName !== 'job_report' &&
       toolName !== 'delete_file' &&
       toolName !== 'fetch_url' &&
       toolName !== 'ask_file'
@@ -1312,6 +1313,10 @@ export class AgentSession {
     const tools = availableTools(config.supportsImages === true, {
       memoryEnabled: this.memoryEnabled,
     });
+    // pi 会并行执行同一批工具。涉及授权时按顺序执行，让拒绝决定先于后续操作生效。
+    for (const tool of tools) {
+      if (TOOL_GATES.some((gate) => gate.toolName === tool.name)) tool.executionMode = 'sequential';
+    }
     this.toolEstimate = estimateToolTokens(tools);
     this.agentMemoryEnabled = this.memoryEnabled;
     const agent = new Agent({
@@ -1327,7 +1332,12 @@ export class AgentSession {
       streamFn: (model, context, options) =>
         openAICompatibleStreams.streamSimple(model, context, options),
       getApiKey: () => this.config?.apiKey,
+      // 同批混有成功结果时，单个工具的 terminate 不会结束 pi 循环。
+      finishTurn: () => (this.runStopReason || this.runAborted ? { action: 'end' } : undefined),
       beforeToolCall: async ({ toolCall, args }, signal) => {
+        if (this.runStopReason === 'permission_denied') {
+          return { block: true, terminate: true, reason: '用户已拒绝授权，本轮后续操作均未执行。' };
+        }
         if (this.runStopReason === 'iteration_limit') {
           return {
             block: true,
@@ -1337,6 +1347,12 @@ export class AgentSession {
         }
         if (!ALLOWED_TOOL_NAMES.has(toolCall.name)) {
           return { block: true, reason: `工具 ${toolCall.name} 当前未开放。` };
+        }
+        if (this.repeatGuard?.blocked(toolCall.name, args)) {
+          return {
+            block: true,
+            reason: '同一交互已两次未确认效果，本次未执行。请改查已选状态、换目标或请求用户协助。',
+          };
         }
         return evaluateToolGate(
           {
@@ -1353,10 +1369,21 @@ export class AgentSession {
         releaseToolTarget(context.toolCall.id);
         this.notifyVfsIfChanged(context.toolCall.name);
         this.syncTasksIfChanged(context.toolCall.name);
+        this.repeatGuard?.recordAction(
+          context.toolCall.name,
+          context.args,
+          context.result.details,
+          context.isError,
+        );
         const repeated = this.applyRepeatGuard(context.toolCall.name, context.args, context.result);
         if (!repeated) return undefined;
         return {
           content: repeated,
+          ...(context.toolCall.name === 'screenshot' &&
+          context.result.content.some((b) => b.type === 'image') &&
+          !repeated.some((b) => b.type === 'image')
+            ? { details: { ...(context.result.details as object), reused: true } }
+            : {}),
           ...(context.result.structuredContent !== undefined
             ? { structuredContent: context.result.structuredContent }
             : {}),
@@ -1380,6 +1407,7 @@ export class AgentSession {
       addCheckpoint: (checkpoint) => {
         if (!this.checkpoints.some((item) => item.id === checkpoint.id)) {
           this.checkpoints.push(checkpoint);
+          this.repeatGuard?.forgetImages();
         }
       },
       getModel: () => (this.config ? toPiModel(this.config) : null),
@@ -1525,7 +1553,7 @@ export class AgentSession {
       }
       case 'tool_execution_start': {
         // 达到迭代上限后中止的那批工具调用只留作 transcript 配对，不建 UI 步骤。
-        if (this.runStopReason === 'iteration_limit') return;
+        if (this.runStopReason || this.runAborted) return;
         const id = `t-${++this.seq}`;
         const startedAt = Date.now();
         this.items.push({
@@ -1559,8 +1587,8 @@ export class AgentSession {
         return;
       }
       case 'tool_execution_end': {
-        if (this.runStopReason === 'iteration_limit') return;
         const item = this.findTool(event.toolCallId);
+        if ((this.runStopReason || this.runAborted) && item?.status !== 'running') return;
         const summary = this.describeToolResult(event.toolName, event.result, event.isError);
         if (item) {
           const durationMs = event.durationMs ?? Date.now() - item.startedAt;
@@ -1690,6 +1718,10 @@ export class AgentSession {
       this.runPausedAt = null;
     }
     item.status = status;
+    // 普通门禁与 interact 内部的高风险确认都通过这里结算。跳过问答或上传不算拒绝授权。
+    if (item.mode === 'permission' && status === 'denied') {
+      this.runStopReason ??= 'permission_denied';
+    }
     if (values) item.answers = values;
     if (this.currentDebugRun) {
       const step = this.currentDebugRun.steps.findLast(
@@ -1810,6 +1842,8 @@ export class AgentSession {
       if (summary) return summary;
     }
     if (name === 'screenshot' && details) {
+      if (details.reused) return '已复用相同截图';
+      if (Array.isArray(details.rows)) return `已合并 ${details.rows.length} 个局部截图`;
       const width = typeof details.image_width === 'number' ? details.image_width : 0;
       const height = typeof details.image_height === 'number' ? details.image_height : 0;
       const source = details.source === 'element' ? 'element' : 'viewport';
@@ -1862,6 +1896,8 @@ export class AgentSession {
         return `已${labels[action] ?? '操作'}${label} · 页面可能仍在加载`;
       if (navigation === 'closed') return `已${labels[action] ?? '操作'}${label} · 页面已关闭`;
       if (newTab) return `已${labels[action] ?? '操作'}${label} · 打开了新标签页`;
+      if (details.verified) return `已${labels[action] ?? '操作'}${label} · 已验证`;
+      if (details.native) return '已发送原生输入 · 效果待验证';
       if (!changed) return `已${labels[action] ?? '操作'}${label} · 页面无可见变化`;
       return `已${labels[action] ?? '操作'}${label}`;
     }

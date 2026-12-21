@@ -59,6 +59,11 @@ function digest(input: {
     `原始长度：${input.chars} 字`,
     `原文句柄：${uri}`,
     `需要更多：调用 read_artifact({ id: "${input.artifactId}", mode: "range", offset: 0, limit: 4000 })`,
+    ...(input.tool === 'collect'
+      ? [
+          '预览可能省略本批部分行。需要逐条处理时，先用上面的 read_artifact 读完本批，再用 collect 读下一批。',
+        ]
+      : []),
     '【预览】',
     previewLines(input.tool, input.text),
     '【预览结束】',
@@ -74,7 +79,10 @@ async function offload(
   if (!sessionId || sessionId === 'global') return result;
 
   const text = textOf(result);
-  const threshold = thresholdFor(tool);
+  const threshold: Threshold =
+    tool === 'interact' && (result.details as { jobsRead?: number } | null)?.jobsRead
+      ? { chars: 18000 }
+      : thresholdFor(tool);
   const tooManyLines =
     threshold.lines !== undefined && text.split(/\r?\n/).length > threshold.lines;
   if (text.length < threshold.chars && !tooManyLines) return result;

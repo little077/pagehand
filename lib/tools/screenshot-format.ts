@@ -11,6 +11,8 @@ export type ScreenshotErrorCode =
 
 export interface ScreenshotMeta {
   source: 'viewport' | 'element';
+  indexed?: boolean;
+  rows?: import('@/lib/page/screenshot').ScreenshotMeasure['rows'];
   selector: string | null;
   viewport_width: number;
   viewport_height: number;
@@ -26,8 +28,17 @@ export interface ScreenshotMeta {
 export type ScreenshotDetails = ScreenshotMeta | { error: string; code: ScreenshotErrorCode };
 
 export function formatScreenshotForModel(meta: ScreenshotMeta): string {
-  const scale = meta.viewport_width > 0 ? meta.image_width / meta.viewport_width : 0;
-  const resized = Math.round(meta.viewport_width * meta.dpr) !== meta.image_width;
+  if (meta.rows)
+    return [
+      `局部拼图：${meta.image_width}×${meta.image_height}px。各行依次为${meta.indexed ? ' selectors 输入序号' : ' selector 的 DOM 匹配序号'}（从 1 起）和原视口位置，跳过缺失、歧义、遮挡或不完整项，勿用拼图坐标点击。`,
+      ...meta.rows.map(
+        ({ index, rect }, i) =>
+          `第${i + 1}行 → #${index}（x=${Math.round(rect.x)}, y=${Math.round(rect.y)}）`,
+      ),
+    ].join('\n');
+  const sourceWidth = meta.crop?.width ?? meta.viewport_width;
+  const scale = sourceWidth > 0 ? meta.image_width / sourceWidth : 0;
+  const resized = Math.round(sourceWidth * meta.dpr) !== meta.image_width;
   const lines = [
     `截图范围：${meta.source === 'element' ? `元素「${meta.selector ?? ''}」` : '当前可见区域'}`,
     `视口：${meta.viewport_width}×${meta.viewport_height} CSS px · DPR ${meta.dpr}`,
@@ -48,6 +59,8 @@ export function formatScreenshotForModel(meta: ScreenshotMeta): string {
 }
 
 export function summarizeScreenshot(meta: ScreenshotMeta): string {
+  if (meta.rows)
+    return `已合并 ${meta.rows.length} 个局部 · ${meta.image_width}×${meta.image_height}`;
   if (meta.source === 'element' && meta.selector) {
     return `已截图元素「${meta.selector}」 · ${meta.image_width}×${meta.image_height}`;
   }

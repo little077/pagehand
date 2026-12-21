@@ -9,7 +9,15 @@ export default defineConfig({
     description:
       '侧边栏 Agent：读你已登录的网页、点按钮、填表单、批量抓取列表，整理成文或导出文件。自带模型 Key，页面数据只发给你自己的模型。',
     version: '0.1.1',
-    permissions: ['sidePanel', 'storage', 'activeTab', 'scripting', 'offscreen', 'clipboardWrite'],
+    permissions: [
+      'sidePanel',
+      'storage',
+      'activeTab',
+      'scripting',
+      'offscreen',
+      'clipboardWrite',
+      'debugger',
+    ],
     // 书签 / 历史 / 下载等属于「用到才申请」：安装时不弹这些提示，由设置 →「浏览器权限」按需开启。
     // 名单与 lib/tools/chrome-api-whitelist.ts 的 OPTIONAL_PERMISSION_IDS 保持一致。
     optional_permissions: ['bookmarks', 'history', 'downloads', 'sessions', 'topSites'],

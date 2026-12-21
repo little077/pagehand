@@ -213,6 +213,9 @@ export interface DebugTraceStep {
   summary: string;
   resultPreview: string;
   resultChars: number;
+  tokenEstimate?: { args: number; text: number; images: number };
+  verified?: boolean;
+  reused?: boolean;
   images: DebugTraceImageMeta[];
   channel: DebugTraceChannel;
   page?: { url: string; title: string } | null;
@@ -342,6 +345,8 @@ export interface VfsSessionView {
 
 /** 技能列表项；正文不在列表里，打开详情时才取。 */
 export interface SkillView {
+  /** 同名内置模板存在时，比较完整正文和元数据，保留用户自定义版本。 */
+  templateCurrent?: boolean;
   name: string;
   title: string;
   description: string;
@@ -401,7 +406,7 @@ export type UiToBg =
       title: string;
       description: string;
       body: string;
-      /** 可选：绑定强制流程 id（例如 delivery）；不传时覆盖已有技能会保留原绑定。 */
+      /** 流程 id（例如 delivery）。省略时保留已有绑定，空字符串解除绑定。 */
       flow?: string;
       /** 覆盖已有同名技能时才传 true；不传时同名会被拒绝。 */
       overwrite?: boolean;

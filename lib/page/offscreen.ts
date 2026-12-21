@@ -5,6 +5,7 @@ import {
   OFFSCREEN_PDF_INFO_MESSAGE,
   OFFSCREEN_PDF_READ_MESSAGE,
   OFFSCREEN_PDF_SEARCH_MESSAGE,
+  OFFSCREEN_PING,
   type OffscreenConvertRequest,
   type OffscreenConvertResponse,
   type OffscreenCropRequest,
@@ -21,11 +22,14 @@ import {
   type PdfSource,
 } from './offscreen-protocol';
 
+import { processScreenshot } from './screenshot';
+
 const OFFSCREEN_PAGE = 'offscreen.html';
 const CONVERT_TIMEOUT_MS = 20_000;
 const PDF_TIMEOUT_MS = 45_000;
 
 interface OffscreenApi {
+  closeDocument(): Promise<void>;
   createDocument(options: { url: string; reasons: string[]; justification: string }): Promise<void>;
 }
 
@@ -33,7 +37,8 @@ interface RuntimeWithContexts {
   getContexts?: (filter: { contextTypes: string[] }) => Promise<unknown[]>;
 }
 
-let creating: Promise<void> | null = null;
+let preparing: Promise<void> | null = null;
+let activeRequests = 0;
 
 function offscreenApi(): OffscreenApi | undefined {
   // Chrome 里 wxt 的 browser 就是 chrome 命名空间；Firefox 没有离屏文档。
@@ -50,7 +55,7 @@ async function hasOffscreenDocument(): Promise<boolean> {
 async function createOffscreenDocument(): Promise<void> {
   const api = offscreenApi();
   if (!api) {
-    throw new Error('当前浏览器不支持离屏文档，无法把 HTML 转成 Markdown');
+    throw new Error('当前浏览器不支持离屏文档');
   }
 
   try {
@@ -65,24 +70,96 @@ async function createOffscreenDocument(): Promise<void> {
   }
 }
 
-async function ensureOffscreenDocument(): Promise<void> {
-  if (await hasOffscreenDocument()) return;
-  if (!creating) {
-    creating = createOffscreenDocument().finally(() => {
-      creating = null;
-    });
-  }
-  await creating;
+function connectionLost(error: unknown) {
+  return /Receiving end does not exist|Could not establish connection|message (port|channel) closed|离屏文档未应答/i.test(
+    String(error),
+  );
 }
 
-async function sendConvertRequest(
-  request: OffscreenConvertRequest,
-): Promise<OffscreenConvertResponse> {
-  const response = (await browser.runtime.sendMessage(request)) as
-    | OffscreenConvertResponse
-    | undefined;
-  if (!response) throw new Error('离屏文档没有返回结果');
-  return response;
+async function prepareDocument(): Promise<void> {
+  const start = Date.now();
+  const exists = await hasOffscreenDocument();
+  for (let pass = 0; pass < 2; pass++) {
+    if (pass || !exists) {
+      try {
+        await withTimeout(createOffscreenDocument(), 5000, '创建离屏文档');
+      } catch (error) {
+        throw new Error(`离屏文档创建失败：${String(error)}`);
+      }
+    }
+
+    // 文档已存在时模块仍可能在加载。先用小消息探测，避免反复发送截图或 PDF。
+    let attempts = 0;
+    for (const delay of [0, 60, 150, 300, 600, 1000]) {
+      if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+      attempts++;
+      try {
+        const reply = await withTimeout(
+          browser.runtime.sendMessage({ type: OFFSCREEN_PING }),
+          400,
+          '离屏握手',
+        );
+        if (reply?.ready === true) {
+          if (attempts > 1 || pass)
+            console.info('[Pagehand] 离屏文档已就绪', {
+              exists,
+              attempts,
+              rebuilt: !!pass,
+              elapsedMs: Date.now() - start,
+            });
+          return;
+        }
+      } catch (error) {
+        if (!connectionLost(error) && !String(error).includes('离屏握手超时')) throw error;
+      }
+    }
+    console.warn('[Pagehand] 离屏握手失败', {
+      exists,
+      attempts,
+      activeRequests,
+      rebuilt: !!pass,
+      elapsedMs: Date.now() - start,
+    });
+    if (pass || activeRequests) break;
+    // 永远不要关闭仍有转换或读取任务的文档。若文档已被浏览器回收，直接重建。
+    const api = offscreenApi();
+    const canCheck = typeof (browser.runtime as RuntimeWithContexts).getContexts === 'function';
+    if (api && (!canCheck || (await hasOffscreenDocument()))) {
+      try {
+        await withTimeout(api.closeDocument(), 2000, '关闭离屏文档');
+      } catch (error) {
+        if (!/No current offscreen document/i.test(String(error))) throw error;
+      }
+    }
+  }
+  throw new Error('离屏文档握手失败，消息监听器未就绪。请检查扩展的 offscreen.html 是否正常加载。');
+}
+
+type OffscreenRequest = OffscreenConvertRequest | OffscreenCropRequest | PdfRequest;
+
+async function requestOffscreen<T>(
+  request: OffscreenRequest,
+  timeout: number,
+  label: string,
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    preparing ??= prepareDocument().finally(() => {
+      preparing = null;
+    });
+    await preparing;
+    activeRequests++;
+    try {
+      const response = await withTimeout(browser.runtime.sendMessage(request), timeout, label);
+      if (!response) throw new Error('离屏文档未应答');
+      return response as T;
+    } catch (error) {
+      if (!connectionLost(error)) throw error;
+      console.warn('[Pagehand] 离屏通信中断', { type: request.type, attempt: attempt + 1 });
+      if (attempt) throw new Error(`${label}失败：离屏文档通信中断，重试后仍未恢复。`);
+    } finally {
+      activeRequests--;
+    }
+  }
 }
 
 async function withTimeout<T>(task: Promise<T>, timeoutMs: number, label = '操作'): Promise<T> {
@@ -98,7 +175,6 @@ async function withTimeout<T>(task: Promise<T>, timeoutMs: number, label = '操�
 }
 
 async function convert(html: string, url?: string, article?: boolean): Promise<string | null> {
-  await ensureOffscreenDocument();
   const request: OffscreenConvertRequest = {
     type: OFFSCREEN_CONVERT_MESSAGE,
     html,
@@ -106,18 +182,11 @@ async function convert(html: string, url?: string, article?: boolean): Promise<s
     ...(article ? { article: true } : {}),
   };
 
-  let response: OffscreenConvertResponse;
-  try {
-    response = await withTimeout(sendConvertRequest(request), CONVERT_TIMEOUT_MS);
-  } catch (error) {
-    // 离屏文档刚创建完时监听器可能还没挂上，重试一次。
-    if (!/Receiving end does not exist|Could not establish connection/i.test(String(error))) {
-      throw error;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 80));
-    response = await withTimeout(sendConvertRequest(request), CONVERT_TIMEOUT_MS);
-  }
-
+  const response = await requestOffscreen<OffscreenConvertResponse>(
+    request,
+    CONVERT_TIMEOUT_MS,
+    '网页转换',
+  );
   if (response.ok) return response.markdown;
   if (response.error === 'readability-failed') return null;
   throw new Error(response.error);
@@ -134,43 +203,38 @@ export async function articleToMarkdown(html: string, url: string): Promise<stri
   return convert(html, url, true);
 }
 
-async function sendCropRequest(request: OffscreenCropRequest): Promise<OffscreenCropResponse> {
-  const response = (await browser.runtime.sendMessage(request)) as
-    | OffscreenCropResponse
-    | undefined;
-  if (!response) throw new Error('离屏文档没有返回截图');
-  return response;
-}
-
 /**
- * 在离屏文档里裁剪/缩放截图。crop 省略表示整张图；maxDimension 限制最长边。
+ * 裁剪/缩放截图。crop 省略表示整张图；maxDimension 限制最长边。
  */
 export async function transformScreenshot(
   dataUrl: string,
   crop: { x: number; y: number; width: number; height: number } | null,
   quality = 0.8,
   maxDimension?: number,
+  rows?: OffscreenCropRequest['rows'],
 ): Promise<{ dataUrl: string; width: number; height: number }> {
-  await ensureOffscreenDocument();
   const request: OffscreenCropRequest = {
     type: OFFSCREEN_CROP_MESSAGE,
     dataUrl,
     ...(crop ? { crop } : {}),
+    ...(rows ? { rows } : {}),
     quality,
     ...(maxDimension ? { maxDimension } : {}),
   };
 
-  let response: OffscreenCropResponse;
-  try {
-    response = await withTimeout(sendCropRequest(request), CONVERT_TIMEOUT_MS, '截图处理');
-  } catch (error) {
-    if (!/Receiving end does not exist|Could not establish connection/i.test(String(error))) {
-      throw error;
+  // 优先在后台处理，避免大图跨上下文传输。旧环境继续使用离屏文档。
+  if (typeof createImageBitmap === 'function' && typeof OffscreenCanvas === 'function') {
+    try {
+      return await withTimeout(processScreenshot(request), CONVERT_TIMEOUT_MS, '后台截图处理');
+    } catch {
+      console.warn('[Pagehand] 后台图片处理不可用，改用离屏文档', { cropped: !!crop });
     }
-    await new Promise((resolve) => setTimeout(resolve, 80));
-    response = await withTimeout(sendCropRequest(request), CONVERT_TIMEOUT_MS, '截图处理');
   }
-
+  const response = await requestOffscreen<OffscreenCropResponse>(
+    request,
+    CONVERT_TIMEOUT_MS,
+    '截图处理',
+  );
   if (!response.ok) throw new Error(response.error);
   return { dataUrl: response.dataUrl, width: response.width, height: response.height };
 }
@@ -187,23 +251,8 @@ export async function cropScreenshot(
 
 type PdfRequest = OffscreenPdfInfoRequest | OffscreenPdfReadRequest | OffscreenPdfSearchRequest;
 
-async function sendPdfRequest<T>(request: PdfRequest): Promise<T> {
-  await ensureOffscreenDocument();
-  const send = async (): Promise<T> => {
-    const response = (await browser.runtime.sendMessage(request)) as T | undefined;
-    if (!response) throw new Error('离屏文档没有返回 PDF 结果');
-    return response;
-  };
-
-  try {
-    return await withTimeout(send(), PDF_TIMEOUT_MS, 'PDF 处理');
-  } catch (error) {
-    if (!/Receiving end does not exist|Could not establish connection/i.test(String(error))) {
-      throw error;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 80));
-    return withTimeout(send(), PDF_TIMEOUT_MS, 'PDF 处理');
-  }
+function sendPdfRequest<T>(request: PdfRequest): Promise<T> {
+  return requestOffscreen<T>(request, PDF_TIMEOUT_MS, 'PDF 处理');
 }
 
 /** 来源字段：地址和字节只会有一个存在，别把空值也送进消息里。 */

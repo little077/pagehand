@@ -2,7 +2,7 @@ import { estimateTextTokens } from '@/lib/context/tokens';
 import { idbDone, idbRequest, openSessionDb } from './store';
 
 const ARTIFACT_STORE = 'artifacts';
-const MAX_ARTIFACT_CHARS = 2_000_000;
+export const MAX_ARTIFACT_CHARS = 2_000_000;
 
 export type ArtifactKind = 'tool_result' | 'user_attachment' | 'page' | 'pdf' | 'model_output';
 

@@ -36,6 +36,9 @@ export interface InteractOutcome {
 export type InteractDetails =
   | {
       action: InteractAction;
+      native?: boolean;
+      verified?: boolean;
+      jobsRead?: number;
       target: InteractTargetSummary | null;
       changed: boolean;
       already: boolean;
@@ -226,7 +229,9 @@ export function formatInteractForModel(outcome: InteractOutcome): string {
   }
 
   const lines = [summaryOf(outcome) + navigationText(outcome)];
-  if (
+  if (page.details.verified) lines.push('已验证指定条件成立。');
+  else if (page.details.native) lines.push('已发出原生输入，效果未验证，请用 inspect 确认。');
+  else if (
     !page.changed &&
     page.action !== 'wait_for' &&
     page.action !== 'scroll' &&
@@ -242,7 +247,7 @@ export function formatInteractForModel(outcome: InteractOutcome): string {
   if (outcome.navigation === 'completed' || outcome.new_tab) {
     lines.push('之前的 ref 可能已经失效，继续操作前重新 inspect。');
   }
-  if (page.action === 'click' && page.changed) {
+  if (page.action === 'click' && page.changed && !page.details.verified) {
     lines.push(
       '页面有变化。如果这是展开/加载类操作，先用 wait_for 等新列表或条目出现，再判断是否成功；不要立刻切换页面。',
     );
@@ -388,6 +393,8 @@ export function toInteractDetails(outcome: InteractOutcome): InteractDetails {
     state: page.state,
     mutated: page.mutated,
     by_coords: page.by_coords,
+    ...(page.details.verified ? { verified: true } : {}),
+    ...(page.details.native ? { native: true } : {}),
     ...scroll,
   };
 }
