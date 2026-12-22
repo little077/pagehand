@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Browser, browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { addGrant, loadGrants, parseGrantKeys, removeGrant } from '@/lib/agent/grants';
-import type { InteractionBridge } from '@/lib/agent/interactions';
+import type { InteractionAnswer, InteractionBridge } from '@/lib/agent/interactions';
 import { evaluateToolGate, TOOL_GATES } from '@/lib/agent/permission-gate';
 import {
   assertToolTarget,
@@ -97,13 +97,11 @@ describe('read_tab 授权', () => {
   });
 });
 
+function bridge(answer: InteractionAnswer): InteractionBridge {
+  return { request: vi.fn().mockResolvedValue(answer) } as unknown as InteractionBridge;
+}
+
 describe('read_tab 授权决策', () => {
-  type Answer = { status: 'answered' | 'denied' | 'dismissed' | 'cancelled'; always?: boolean };
-
-  function bridge(answer: Answer): InteractionBridge {
-    return { request: vi.fn().mockResolvedValue(answer) } as unknown as InteractionBridge;
-  }
-
   it('已有同一站点授权时直接放行，不再弹卡', async () => {
     mockTab(tab());
     mockLastFocused(1);
@@ -144,18 +142,59 @@ describe('read_tab 授权决策', () => {
   });
 });
 
-describe('pdf 目标绑定', () => {
-  it.each([
-    { active: true, windowId: 1 },
-    { active: false, windowId: 2 },
-  ])('普通读取不弹确认，但绑定目标：%j', async (state) => {
-    const target = tab({ ...state, url: 'https://example.com/guide.pdf' });
+describe('pdf 授权与目标绑定', () => {
+  const call = { toolName: 'pdf', toolCallId: 'pdf-1', args: { action: 'read', tab_id: 5 } };
+  const grant = { origin: 'https://example.com', toolName: 'pdf' };
+  const background = tab({ url: 'https://example.com/guide.pdf' });
+
+  it('其他窗口的活动 PDF 仍需要确认并绑定目标', async () => {
+    const target = { ...background, active: true, windowId: 2 };
     mockTab(target);
-
-    const resolution = await resolveGate('pdf', { action: 'read', tab_id: 5 });
-
-    expect(resolution.requirement).toBeNull();
+    mockLastFocused(1);
+    const resolution = await resolveGate('pdf', call.args);
+    expect(resolution.requirement?.grant).toEqual(grant);
     expect(resolution.target).toEqual(toolTargetOfTab(target));
+  });
+
+  it('网页授权不覆盖 PDF，仅本次允许不自动放行下次读取', async () => {
+    mockTab(background);
+    const webGrant = { ...grant, toolName: 'read_tab' };
+    await addGrant(webGrant);
+    const once = bridge({ status: 'answered' });
+    await evaluateToolGate(call, once);
+    expect(assertToolTarget(call.toolCallId, 'pdf', targetOf(background))).toBeNull();
+    await evaluateToolGate({ ...call, toolCallId: 'pdf-2' }, once);
+    expect(once.request).toHaveBeenCalledTimes(2);
+    expect(parseGrantKeys(await loadGrants())).toEqual([webGrant]);
+  });
+
+  it('始终允许只覆盖同站点的 PDF，撤销后再次确认', async () => {
+    mockTab(background);
+    await evaluateToolGate(call, bridge({ status: 'answered', always: true }));
+    expect(parseGrantKeys(await loadGrants())).toEqual([grant]);
+    const deny = bridge({ status: 'denied' });
+    await evaluateToolGate({ ...call, toolCallId: 'pdf-2' }, deny);
+    expect(deny.request).not.toHaveBeenCalled();
+    expect(assertToolTarget('pdf-2', 'pdf', targetOf(background))).toBeNull();
+    await removeGrant(grant);
+    await evaluateToolGate({ ...call, toolCallId: 'pdf-3' }, deny);
+    expect(deny.request).toHaveBeenCalledOnce();
+  });
+
+  it('后台本地 PDF 只允许单次确认，不持久化所有本地文件的权限', async () => {
+    mockTab(tab({ url: 'file:///docs/guide.pdf' }));
+    const resolution = await resolveGate('pdf', call.args);
+    expect(resolution.requirement).toMatchObject({ grant: null });
+  });
+
+  it('会话文件不申请标签页授权，混用两种来源交给工具报错', async () => {
+    mockTab(background);
+    for (const tab_id of [undefined, 5]) {
+      expect(await resolveGate('pdf', { path: 'files/guide.pdf', tab_id })).toEqual({
+        requirement: null,
+        target: null,
+      });
+    }
   });
 
   it('省略 tab_id 读取当前 PDF 时不绑定目标', async () => {

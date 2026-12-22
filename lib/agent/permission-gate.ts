@@ -80,65 +80,41 @@ const interactGate: ToolGate = {
   },
 };
 
-const readTabGate: ToolGate = {
-  toolName: 'read_tab',
-  async resolve(args) {
-    const tabId = (args as { tab_id?: unknown }).tab_id;
-    if (typeof tabId !== 'number') return EMPTY_RESOLUTION;
+function tabReadGate(toolName: 'read_tab' | 'pdf'): ToolGate {
+  return {
+    toolName,
+    async resolve(args) {
+      const { tab_id: tabId, path } = args as { tab_id?: unknown; path?: unknown };
+      if (typeof tabId !== 'number') return EMPTY_RESOLUTION;
+      // 会话文件不读取标签页。两种来源混用时由 PDF 工具报参数错误。
+      if (toolName === 'pdf' && typeof path === 'string' && path.trim()) return EMPTY_RESOLUTION;
 
-    let tab: Browser.tabs.Tab;
-    try {
-      tab = await browser.tabs.get(tabId);
-    } catch {
-      return EMPTY_RESOLUTION;
-    }
-    if (tab.id === undefined || !tab.url) return EMPTY_RESOLUTION;
+      let tab: Browser.tabs.Tab;
+      try {
+        tab = await browser.tabs.get(tabId);
+      } catch {
+        return EMPTY_RESOLUTION;
+      }
+      const target = toolTargetOfTab(tab);
+      if (!target) return EMPTY_RESOLUTION;
+      const { origin } = target;
+      const localPdf = toolName === 'pdf' && /^file:/i.test(target.url);
+      if ((!origin && !localPdf) || (await isCurrentTab(tab))) return { requirement: null, target };
 
-    const origin = originOfUrl(tab.url);
-    const target: ToolTarget = {
-      tabId: tab.id,
-      windowId: tab.windowId,
-      url: tab.url,
-      origin,
-    };
-    // 非普通网页没有可授权的 origin，工具本身会返回协议错误，不必弹确认。
-    if (!origin) return { requirement: null, target };
-    if (await isCurrentTab(tab)) return { requirement: null, target };
-
-    return {
-      requirement: {
-        title: `要读取「${tabTitle(tab, origin)}」吗？`,
-        reason: `这个标签页在后台，不在你当前看的页面上。读取只会拿到它的正文，不会切换过去；授权按站点（${origin}）记住，可以随时在设置里撤销。`,
-        grant: { origin, toolName: 'read_tab' },
-      },
-      target,
-    };
-  },
-};
-
-const pdfGate: ToolGate = {
-  toolName: 'pdf',
-  async resolve(args) {
-    const tabId = (args as { tab_id?: unknown }).tab_id;
-    if (typeof tabId !== 'number') return EMPTY_RESOLUTION;
-
-    let tab: Browser.tabs.Tab;
-    try {
-      tab = await browser.tabs.get(tabId);
-    } catch {
-      return EMPTY_RESOLUTION;
-    }
-    if (tab.id === undefined || !tab.url) return EMPTY_RESOLUTION;
-
-    const target: ToolTarget = {
-      tabId: tab.id,
-      windowId: tab.windowId,
-      url: tab.url,
-      origin: originOfUrl(tab.url),
-    };
-    return { requirement: null, target };
-  },
-};
+      const title = tabTitle(tab, origin ?? '本地 PDF');
+      return {
+        requirement: {
+          title: toolName === 'pdf' ? `要读取后台 PDF「${title}」吗？` : `要读取「${title}」吗？`,
+          reason: origin
+            ? `这个标签页在后台，不会切换过去。可仅允许本次读取，或记住对该站点（${origin}）的${toolName === 'pdf' ? 'PDF' : '网页正文'}读取授权，随时可在设置里撤销。`
+            : '这个本地 PDF 在后台。仅允许本次读取，不会授权其他本地文件。',
+          grant: origin ? { origin, toolName } : null,
+        },
+        target,
+      };
+    },
+  };
+}
 
 /** 新工具要加执行前确认时，只在这里注册一条 gate，门禁本身不用改。 */
 const tabGate: ToolGate = {
@@ -677,9 +653,9 @@ const chromeApiGate: ToolGate = {
 };
 
 export const TOOL_GATES: ToolGate[] = [
-  readTabGate,
+  tabReadGate('read_tab'),
   interactGate,
-  pdfGate,
+  tabReadGate('pdf'),
   tabGate,
   vfsWriteGate,
   // 与文件写入串行。仅新建或增量更新同一工具的报告，事务内拒绝覆盖其他文件。

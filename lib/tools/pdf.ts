@@ -284,10 +284,10 @@ export const pdfTool: AgentTool<typeof parameters, PdfToolDetails> = {
 
         if (input.tab_id !== undefined) {
           const pageTarget = toolTargetOfTab(tab);
-          if (pageTarget) {
-            const code = assertToolTarget(toolCallId, 'pdf', pageTarget);
-            if (code) return errorResult(toolTargetErrorMessage(code), input.action, target, code);
-          }
+          const code = pageTarget
+            ? assertToolTarget(toolCallId, 'pdf', pageTarget)
+            : 'permission_target_missing';
+          if (code) return errorResult(toolTargetErrorMessage(code), input.action, target, code);
         }
         source = { url: await assertPdfUrl(tab.url) };
       }

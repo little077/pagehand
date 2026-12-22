@@ -60,6 +60,8 @@ export function assertToolTarget(
   const authorized = authorization.target;
   const sameTarget =
     authorized.tabId === target.tabId &&
+    // 同一站点的不同地址可能指向不同的 PDF，包含查询参数也必须一致。
+    (toolName !== 'pdf' || authorized.url === target.url) &&
     (toolName !== 'execute_js' ||
       (authorized.url === target.url &&
         typeof authorized.script === 'string' &&
