@@ -46,6 +46,7 @@ export interface ContextSnapshot {
     degraded: boolean;
   };
   state: ContextSnapshotState;
+  /** 当前用户任务内成功的自动压缩次数，不含手动压缩。 */
   compactionCount: number;
 }
 
@@ -148,9 +149,9 @@ export interface CompactionPolicy {
   keepRecentCapRatio: number;
   /** 预计释放不到窗口的这个比例，就不值得调用模型。 */
   minSavingsRatio: number;
-  /** 两次 LLM 压缩之间的冷却时间。 */
+  /** 同一轮任务内两次自动压缩之间的冷却时间。 */
   cooldownMs: number;
-  /** 单次压缩最多允许跑几次。 */
+  /** 每轮用户任务最多成功自动压缩几次，自动续写不重置。 */
   maxCompactionsPerRun: number;
   /** 单次摘要输入上限。 */
   maxSummaryInputTokens: number;

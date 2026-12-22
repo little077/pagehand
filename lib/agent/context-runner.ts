@@ -57,7 +57,7 @@ export class ContextRunner {
   private running: Promise<ContextCheckpoint | null> | null = null;
   private lastCompactAt: number | null = null;
   private failCount = 0;
-  private compactionCount = 0;
+  private autoCompactionCount = 0;
   private lastSnapshot: ContextSnapshot | null = null;
   private lastRequestMessages: AgentMessage[] = [];
 
@@ -70,8 +70,29 @@ export class ContextRunner {
     return this.lastSnapshot;
   }
 
+  /** 新用户任务只重置自动压缩的限制，会话摘要和正在执行的压缩继续保留。 */
+  startRun(): void {
+    this.autoCompactionCount = 0;
+    this.failCount = 0;
+    this.lastCompactAt = null;
+  }
+
   /** 每次 provider 请求前调用；永远不抛错，失败就退回上一次可用的上下文。 */
   async prepare(context: AgentContext, signal?: AbortSignal): Promise<AgentContext> {
+    // 用户可能在手动压缩尚未完成时发送下一条消息。等检查点写入后再计算本轮上下文。
+    if (this.running) {
+      const pending = this.running;
+      signal?.throwIfAborted();
+      await new Promise<void>((resolve, reject) => {
+        // 停止新任务只取消等待，不中断用户已经发起的手动压缩。
+        const onAbort = () => reject(signal?.reason);
+        signal?.addEventListener('abort', onAbort, { once: true });
+        pending
+          .then(() => resolve(), reject)
+          .finally(() => signal?.removeEventListener('abort', onAbort));
+      });
+      signal?.throwIfAborted();
+    }
     const messages = this.options.getMessages();
     if (messages.length === 0) return context;
 
@@ -80,17 +101,22 @@ export class ContextRunner {
     let requestMessages = buildRequestMessages(messages, latest);
     const plan = this.plan(messages, requestMessages);
 
-    if (plan.action.kind === 'compact' && this.canCompact()) {
+    if (
+      plan.action.kind === 'compact' &&
+      this.autoCompactionCount < this.policy.maxCompactionsPerRun &&
+      this.canCompact()
+    ) {
       const startedAt = Date.now();
       this.record('compact_start', plan, plan.beforeTokens);
       this.emitSnapshot(requestMessages, 'compacting');
 
       try {
-        const checkpoint = await this.runCompaction(plan, messages, signal);
+        this.running = this.runCompaction(plan, messages, signal);
+        const checkpoint = await this.running;
         if (checkpoint) {
           this.options.addCheckpoint(checkpoint);
           requestMessages = buildRequestMessages(messages, checkpoint);
-          this.compactionCount += 1;
+          this.autoCompactionCount += 1;
           this.lastCompactAt = Date.now();
           this.failCount = 0;
           this.options.emitCheckpoint(checkpoint);
@@ -112,6 +138,8 @@ export class ContextRunner {
         this.record('compact_fail', plan, plan.beforeTokens, {
           errorCode: error instanceof Error ? error.message.slice(0, 120) : 'unknown',
         });
+      } finally {
+        this.running = null;
       }
     }
 
@@ -138,7 +166,15 @@ export class ContextRunner {
 
   /** 手动压缩：只压当前可压的范围，不强行覆盖最近保留块。 */
   async compactNow(signal?: AbortSignal): Promise<ContextCheckpoint | null> {
+    if (this.running) return this.running;
     if (!this.canCompact()) return null;
+    this.running = this.compactManually(signal).finally(() => {
+      this.running = null;
+    });
+    return this.running;
+  }
+
+  private async compactManually(signal?: AbortSignal): Promise<ContextCheckpoint | null> {
     const messages = this.options.getMessages();
     const latest = this.latestCheckpoint();
     const requestMessages = buildRequestMessages(messages, latest);
@@ -157,14 +193,10 @@ export class ContextRunner {
     try {
       const checkpoint = await this.runCompaction(forcePlan, messages, signal);
       if (!checkpoint) {
-        this.failCount += 1;
         this.record('compact_fail', forcePlan, forcePlan.beforeTokens, { errorCode: 'empty' });
         return null;
       }
       this.options.addCheckpoint(checkpoint);
-      this.compactionCount += 1;
-      this.lastCompactAt = Date.now();
-      this.failCount = 0;
       this.options.emitCheckpoint(checkpoint);
       this.record('compact_ok', forcePlan, checkpoint.afterTokens, {
         durationMs: Date.now() - startedAt,
@@ -173,7 +205,6 @@ export class ContextRunner {
       return checkpoint;
     } catch (error) {
       if (signal?.aborted) throw error;
-      this.failCount += 1;
       this.record('compact_fail', forcePlan, forcePlan.beforeTokens, {
         errorCode: error instanceof Error ? error.message.slice(0, 120) : 'unknown',
       });
@@ -198,9 +229,7 @@ export class ContextRunner {
 
   private canCompact(): boolean {
     return (
-      this.compactionCount < this.policy.maxCompactionsPerRun &&
-      this.options.getPendingToolCalls() === 0 &&
-      this.options.getModel() !== null
+      !this.running && this.options.getPendingToolCalls() === 0 && this.options.getModel() !== null
     );
   }
 
@@ -209,30 +238,24 @@ export class ContextRunner {
     messages: AgentMessage[],
     signal?: AbortSignal,
   ): Promise<ContextCheckpoint | null> {
-    if (this.running) return this.running;
     const model = this.options.getModel();
     // 没有 API Key 也能走 L1 规则摘要；只有模型对象是硬前提。
     const apiKey = this.options.getApiKey() ?? '';
     if (!model) return null;
 
-    this.running = (async () => {
-      const result = await compact({
-        messages,
-        plan,
-        previous: this.previousMemory(),
-        page: this.options.getPage?.() ?? null,
-        model,
-        apiKey,
-        policy: this.policy,
-        skipLlm: this.failCount >= 2,
-        ...(this.options.archiveCovered ? { archive: this.options.archiveCovered } : {}),
-        ...(signal ? { signal } : {}),
-      });
-      return result.checkpoint;
-    })().finally(() => {
-      this.running = null;
+    const result = await compact({
+      messages,
+      plan,
+      previous: this.previousMemory(),
+      page: this.options.getPage?.() ?? null,
+      model,
+      apiKey,
+      policy: this.policy,
+      skipLlm: this.failCount >= 2,
+      ...(this.options.archiveCovered ? { archive: this.options.archiveCovered } : {}),
+      ...(signal ? { signal } : {}),
     });
-    return this.running;
+    return result.checkpoint;
   }
 
   private previousMemory(): WorkingMemory | null {
@@ -253,7 +276,7 @@ export class ContextRunner {
       tools: this.options.getTools?.() ?? null,
       thresholds: { compact: this.policy.compactRatio, stop: this.policy.stopRatio },
       ...(latest ? { checkpoint: latest } : {}),
-      compactionCount: this.compactionCount,
+      compactionCount: this.autoCompactionCount,
       ...(state ? { state } : {}),
     });
     this.lastSnapshot = snapshot;

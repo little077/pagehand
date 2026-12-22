@@ -39,7 +39,112 @@ function toolResult(toolCallId: string, text: string): AgentMessage {
 /** 把保留区预算压到 1 token，等价于“只保留最后一个块”。 */
 const TINY_KEEP = { keepRecentRatio: 0, keepRecentMinTokens: 1, keepRecentMaxTokens: 1 };
 
+function multiTurnRunner(cooldownMs = 0) {
+  const messages = [user('汇总资料')];
+  const checkpoints: ContextCheckpoint[] = [];
+  const addCheckpoint = vi.fn((checkpoint: ContextCheckpoint) => {
+    checkpoints.push(checkpoint);
+  });
+  const runner = new ContextRunner({
+    getMessages: () => messages,
+    getCheckpoints: () => checkpoints,
+    addCheckpoint,
+    getModel: () => ({ id: 'fake' }) as Model<'openai-completions'>,
+    getApiKey: () => '',
+    getWindow: () => 10_000,
+    getPendingToolCalls: () => 0,
+    emitSnapshot: vi.fn(),
+    emitCheckpoint: vi.fn(),
+    recordEvent: vi.fn(),
+    policy: { ...DEFAULT_COMPACTION_POLICY, ...TINY_KEEP, cooldownMs },
+  });
+  function appendBatch() {
+    const id = String(messages.length);
+    messages.push(assistant('读取', id), toolResult(id, '资料'.repeat(3_600)), user('继续'));
+  }
+  return {
+    runner,
+    checkpoints,
+    addCheckpoint,
+    appendBatch,
+    prepare: () => runner.prepare({ messages }),
+  };
+}
+
 describe('ContextRunner', () => {
+  it('同一轮第四次自动压缩被拦截，新一轮可继续并沿用已有工作记忆', async () => {
+    const { runner, checkpoints, appendBatch, prepare } = multiTurnRunner();
+    for (let batch = 0; batch < 4; batch += 1) {
+      appendBatch();
+      await prepare();
+    }
+    expect(checkpoints).toHaveLength(3);
+    expect(runner.snapshot()?.compactionCount).toBe(3);
+    runner.startRun();
+    await prepare();
+    expect(checkpoints).toHaveLength(4);
+    expect(checkpoints.at(-1)?.workingMemory.goal).toBe('汇总资料');
+    expect(runner.snapshot()?.compactionCount).toBe(1);
+  });
+
+  it('自动额度耗尽后仍可手动压缩，手动压缩不计入自动次数', async () => {
+    const { runner, checkpoints, appendBatch, prepare } = multiTurnRunner();
+    appendBatch();
+    await runner.compactNow();
+    expect(runner.snapshot()?.compactionCount).toBe(0);
+    for (let batch = 0; batch < 3; batch += 1) {
+      appendBatch();
+      await prepare();
+    }
+    expect(runner.snapshot()?.compactionCount).toBe(3);
+    appendBatch();
+    expect(await runner.compactNow()).not.toBeNull();
+    expect(checkpoints).toHaveLength(5);
+    expect(runner.snapshot()?.compactionCount).toBe(3);
+  });
+
+  it('手动压缩期间开始新任务，复用同一个检查点且不消耗新任务额度', async () => {
+    const { runner, appendBatch, addCheckpoint, prepare } = multiTurnRunner();
+    appendBatch();
+    const manual = runner.compactNow();
+    const repeated = runner.compactNow();
+    runner.startRun();
+    const [first, second, context] = await Promise.all([manual, repeated, prepare()]);
+    expect(first).not.toBeNull();
+    expect(second).toBe(first);
+    expect(addCheckpoint).toHaveBeenCalledOnce();
+    expect(context.messages.some((message) => message.role === 'system')).toBe(true);
+    expect(runner.snapshot()?.compactionCount).toBe(0);
+  });
+
+  it('新一轮不继承上轮冷却时间', async () => {
+    const { runner, checkpoints, appendBatch, prepare } = multiTurnRunner(60_000);
+    appendBatch();
+    await prepare();
+    appendBatch();
+    await prepare();
+    expect(checkpoints).toHaveLength(1);
+    runner.startRun();
+    await prepare();
+    expect(checkpoints).toHaveLength(2);
+  });
+
+  it('连续两次失败后本轮暂停自动压缩，下一轮可以再试', async () => {
+    const { runner, addCheckpoint, appendBatch, prepare } = multiTurnRunner();
+    appendBatch();
+    const fail = () => {
+      throw new Error('保存失败');
+    };
+    addCheckpoint.mockImplementationOnce(fail).mockImplementationOnce(fail);
+    await prepare();
+    await prepare();
+    await prepare();
+    expect(addCheckpoint).toHaveBeenCalledTimes(2);
+    runner.startRun();
+    await prepare();
+    expect(runner.snapshot()?.compactionCount).toBe(1);
+  });
+
   it('计划和界面都不重复累加真实用量里已有的工具，单块只算自身内容', () => {
     const messages = [
       { ...assistant('收到', 'c'), usage: { totalTokens: 90_000 } } as AgentMessage,

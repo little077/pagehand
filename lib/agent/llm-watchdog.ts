@@ -1,5 +1,5 @@
 /**
- * 单次模型调用的看门狗。纯判定，方便单测；真正的 abort 由 session 执行。
+ * 单次模型调用的看门狗。从发起请求开始计时，等待响应头和重试共用同一份时间。
  *
  * 判活看「流上还有没有增量」，不看「用户看见了几行字」：思考型模型可能几十秒
  * 只吐 reasoning token，界面一个字都不动，但请求是活的——按可见文本掐它会把
@@ -32,4 +32,41 @@ export function judgeLlmCall(input: {
   if (input.now - input.startedAt >= LLM_CALL_HARD_CAP_MS) return 'overrun';
   if (!input.warned && idleMs >= LLM_STALL_WARN_MS) return 'stall';
   return 'ok';
+}
+
+/** 只在下一个阈值到期时检查。收到增量只更新时间，避免每个 token 都重建定时器。 */
+export function watchLlmCall(
+  startedAt: number,
+  notify: (verdict: Exclude<LlmWatchVerdict, 'ok'>, idleMs: number, elapsedMs: number) => void,
+) {
+  let lastActivityAt = startedAt;
+  let warned = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  function schedule() {
+    const idleLimit = warned ? LLM_IDLE_TIMEOUT_MS : LLM_STALL_WARN_MS;
+    const deadline = Math.min(lastActivityAt + idleLimit, startedAt + LLM_CALL_HARD_CAP_MS);
+    timer = setTimeout(check, Math.max(0, deadline - Date.now()));
+  }
+
+  function check() {
+    if (timer === undefined) return;
+    timer = undefined;
+    const now = Date.now();
+    const verdict = judgeLlmCall({ startedAt, lastActivityAt, warned, now });
+    if (verdict === 'stall') warned = true;
+    if (verdict === 'ok' || verdict === 'stall') schedule();
+    if (verdict !== 'ok') notify(verdict, now - lastActivityAt, now - startedAt);
+  }
+
+  schedule();
+  return {
+    touch(now: number) {
+      lastActivityAt = now;
+    },
+    stop() {
+      clearTimeout(timer);
+      timer = undefined;
+    },
+  };
 }

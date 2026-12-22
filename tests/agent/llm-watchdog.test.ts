@@ -1,12 +1,48 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   judgeLlmCall,
   LLM_CALL_HARD_CAP_MS,
   LLM_IDLE_TIMEOUT_MS,
   LLM_STALL_WARN_MS,
+  watchLlmCall,
 } from '@/lib/agent/llm-watchdog';
 
 const startedAt = 1_000_000;
+
+describe('模型请求定时器', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('按最新增量调整静默期限，提醒一次，超时后不再调度', () => {
+    vi.useFakeTimers({ now: startedAt });
+    const notify = vi.fn();
+    const watch = watchLlmCall(startedAt, notify);
+    vi.advanceTimersByTime(8_123);
+    watch.touch(Date.now());
+    vi.advanceTimersByTime(44_999);
+    expect(notify).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(notify).toHaveBeenCalledWith('stall', 45_000, 53_123);
+    watch.touch(Date.now());
+    vi.advanceTimersByTime(120_000);
+    expect(notify).toHaveBeenCalledTimes(2);
+    expect(notify).toHaveBeenLastCalledWith('timeout', 120_000, 173_123);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('提醒前或提醒后停止都能清理计时器，重复停止也安全', () => {
+    vi.useFakeTimers({ now: startedAt });
+    const notify = vi.fn();
+    const first = watchLlmCall(startedAt, notify);
+    first.stop();
+    first.stop();
+    const second = watchLlmCall(Date.now(), notify);
+    vi.advanceTimersByTime(45_000);
+    second.stop();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(600_000);
+    expect(notify).toHaveBeenCalledOnce();
+  });
+});
 
 describe('单次模型调用看门狗', () => {
   it('刚开始、正在出增量时判定为正常', () => {

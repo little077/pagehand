@@ -4,10 +4,12 @@ import {
   createAssistantMessageEventStream,
   type ToolCall,
 } from '@earendil-works/pi-ai';
+import { streamSimple } from '@earendil-works/pi-ai/api/openai-completions';
 import { transformMessages } from '@earendil-works/pi-ai/api/transform-messages';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { ContextRunner } from '@/lib/agent/context-runner';
 import { AgentSession } from '@/lib/agent/session';
 import { TURN_NUDGE_PROMPT } from '@/lib/agent/turn-guard';
 import * as debugMode from '@/lib/debug/mode';
@@ -86,7 +88,224 @@ beforeEach(() => {
   stream.mockReset().mockImplementation(() => reply('已完成'));
 });
 
+async function fillContext(session: AgentSession) {
+  // 128K 窗口下，前一段可压缩，后一段落在最近 20% 的保留区。
+  stream.mockReturnValueOnce(reply('资料'.repeat(14_000)));
+  await session.send('整理第一批');
+  const recent = assistantMessage('记录'.repeat(14_000));
+  recent.usage.totalTokens = 100_000;
+  const events = createAssistantMessageEventStream();
+  events.push({ type: 'start', partial: recent });
+  events.push({ type: 'done', reason: 'stop', message: recent });
+  events.end();
+  stream.mockReturnValueOnce(events);
+  await session.send('整理第二批');
+  stream.mockClear();
+}
+
+describe('主模型请求的超时与取消', () => {
+  beforeEach(() => {
+    vi.spyOn(browser.runtime, 'getPlatformInfo').mockImplementation(
+      async () => ({ os: 'win', arch: 'x86-64' }) as const,
+    );
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  async function startRequest(session: AgentSession) {
+    const events = createAssistantMessageEventStream();
+    const partial = assistantMessage('');
+    let startedAt = 0;
+    stream.mockImplementationOnce((_, __, { signal }: { signal: AbortSignal }) => {
+      startedAt = Date.now();
+      signal.addEventListener(
+        'abort',
+        () => {
+          events.push({
+            type: 'error',
+            reason: 'aborted',
+            error: { ...partial, stopReason: 'aborted' },
+          });
+        },
+        { once: true },
+      );
+      return events;
+    });
+    const done = session.send('分析');
+    await vi.waitFor(() => expect(startedAt).toBeGreaterThan(0));
+    const advanceTo = (ms: number) => vi.advanceTimersByTimeAsync(startedAt + ms - Date.now());
+    return { events, partial, done, advanceTo };
+  }
+
+  it('任务初始化时停止，不发出模型请求', async () => {
+    const { session, messages } = setup();
+    const turn = session.send('立即停止');
+    session.abort();
+    await turn;
+    expect(stream).not.toHaveBeenCalled();
+    expect(messages.find((m) => m.type === 'run_end')?.info).toMatchObject({
+      reason: 'aborted',
+      calls: 0,
+    });
+  });
+
+  it('重试后一直没有响应头，按第一次请求的时间提醒并取消，只记录一次调用', async () => {
+    vi.spyOn(debugMode, 'debugModeEnabled').mockReturnValue(true);
+    const { session, messages } = setup();
+    stream.mockImplementationOnce(streamSimple);
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response('busy', { status: 503, headers: { 'retry-after-ms': '15000' } }),
+      )
+      .mockImplementation(
+        (_, init) =>
+          new Promise((_, reject) => {
+            const signal = init?.signal;
+            signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+          }),
+      );
+    const done = session.send('分析');
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    const startedAt = session.snapshot().debugTrace?.runs.at(-1)?.llmEvents?.[0]?.startedAt;
+    assert.isDefined(startedAt);
+    const advanceTo = (ms: number) => vi.advanceTimersByTimeAsync(startedAt + ms - Date.now());
+    await advanceTo(45_000);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(session.snapshot().progress?.activity).toContain('模型响应较慢');
+    await advanceTo(119_999);
+    expect(session.busy).toBe(true);
+    await advanceTo(120_000);
+    expect(fetch.mock.calls[1]?.[1]?.signal?.aborted).toBe(true);
+    expect(session.busy).toBe(false);
+    await done;
+    expect(messages.find((m) => m.type === 'run_end')?.info).toMatchObject({
+      reason: 'llm_timeout',
+      calls: 1,
+    });
+    expect(session.snapshot().debugTrace?.runs.at(-1)?.llmEvents).toMatchObject([
+      { stalled: true, timedOut: true, durationMs: 120_000 },
+    ]);
+  });
+
+  it('流中断后从最后一次输出计时，保留已收到的正文', async () => {
+    const { session, messages } = setup();
+    const { events, partial, done, advanceTo } = await startRequest(session);
+    await advanceTo(12_345);
+    events.push({ type: 'start', partial });
+    events.push({ type: 'text_delta', partial, contentIndex: 0, delta: '第一段' });
+    await advanceTo(132_344);
+    expect(session.busy).toBe(true);
+    await advanceTo(132_345);
+    expect(session.busy).toBe(false);
+    await done;
+    expect(messages.find((m) => m.type === 'run_end')?.info.reason).toBe('llm_timeout');
+    expect(session.items.at(-1)).toMatchObject({ kind: 'assistant', text: '第一段' });
+  });
+
+  it('推理和工具参数能保活，十分钟上限包含等待响应头的时间', async () => {
+    const { session, messages } = setup();
+    const { events, partial, done, advanceTo } = await startRequest(session);
+    await advanceTo(100_000);
+    events.push({ type: 'start', partial });
+    for (let i = 1; i <= 5; i++) {
+      await advanceTo(i * 100_000);
+      events.push({
+        type: i % 2 ? 'thinking_delta' : 'toolcall_delta',
+        partial,
+        contentIndex: 0,
+        delta: '片段',
+      });
+    }
+    await advanceTo(599_999);
+    expect(session.busy).toBe(true);
+    await advanceTo(600_000);
+    expect(session.busy).toBe(false);
+    await done;
+    expect(messages.find((m) => m.type === 'run_end')?.info.reason).toBe('llm_timeout');
+  });
+
+  it('重试等待中停止后能立即再发，旧请求不再重试或干扰新任务', async () => {
+    const { session, messages } = setup();
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(
+        async () => new Response('busy', { status: 503, headers: { 'retry-after-ms': '15000' } }),
+      );
+    stream.mockImplementationOnce(streamSimple);
+    const turn = session.send('第一次');
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    await vi.advanceTimersByTimeAsync(10_000);
+    session.abort();
+    await turn;
+    expect(session.busy).toBe(false);
+    const { events, partial, done, advanceTo } = await startRequest(session);
+    await advanceTo(115_000);
+    expect(session.busy).toBe(true);
+    events.push({
+      type: 'done',
+      reason: 'stop',
+      message: { ...partial, content: [{ type: 'text', text: '正常' }] },
+    });
+    await done;
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(messages.filter((m) => m.type === 'run_end').map((m) => m.info.reason)).toEqual([
+      'aborted',
+      'completed',
+    ]);
+  });
+});
+
 describe('Agent 的可见输出与实时进度', () => {
+  it('等待手动压缩时停止新任务，立即退出且不取消原摘要', async () => {
+    const { session } = setup();
+    await fillContext(session);
+    const summary = createAssistantMessageEventStream();
+    stream.mockReturnValueOnce(summary);
+    const manual = session.compactContext();
+    const prepare = vi.spyOn(ContextRunner.prototype, 'prepare');
+    try {
+      await vi.waitFor(() => expect(stream).toHaveBeenCalledOnce());
+      const turn = session.send('继续整理');
+      await vi.waitFor(() => expect(prepare).toHaveBeenCalledOnce());
+      session.abort();
+      await vi.waitFor(() => expect(session.busy).toBe(false));
+      await turn;
+      expect(stream).toHaveBeenCalledOnce();
+    } finally {
+      const message = assistantMessage('{"goal":"汇总资料"}');
+      summary.push({ type: 'done', reason: 'stop', message });
+      summary.end();
+      await manual;
+    }
+    expect(session.snapshot().context?.checkpoint?.degraded).toBe(false);
+    expect(session.snapshot().context?.compactionCount).toBe(0);
+  });
+
+  it('压缩后自动催办不重置次数，下一条用户消息重置次数并保留摘要', async () => {
+    const { session } = setup();
+    await fillContext(session);
+    stream
+      .mockReturnValueOnce(reply('{"goal":"汇总资料"}'))
+      .mockReturnValueOnce(reply('我先看看'))
+      .mockReturnValueOnce(reply('汇总完成'));
+    await session.send('汇总');
+    expect(stream).toHaveBeenCalledTimes(3);
+    const snapshot = session.snapshot();
+    expect(snapshot.context?.compactionCount).toBe(1);
+    const checkpoint = snapshot.context?.checkpoint;
+    expect(checkpoint?.degraded).toBe(false);
+
+    await session.send('还有什么补充？');
+    expect(session.snapshot().context?.compactionCount).toBe(0);
+    expect(session.snapshot().context?.checkpoint).toEqual(checkpoint);
+    const record = await readSession(snapshot.sessionId ?? '');
+    expect(record?.checkpoints?.[0]?.workingMemory.goal).toBe('汇总资料');
+  });
+
   it('接口还没返回流式消息时，进度已经计入本次请求，后续不会重复计数', async () => {
     vi.spyOn(debugMode, 'debugModeEnabled').mockReturnValue(true);
     const { session, messages } = setup();
@@ -241,10 +460,53 @@ describe('Agent 的可见输出与实时进度', () => {
 });
 
 describe('Agent 运行与工具授权', () => {
+  it('打开标签页后模型请求遇到 503，只重试请求，不重放工具或重复记录回复', async () => {
+    const { session, messages } = setup();
+    const create = vi.spyOn(browser.tabs, 'create');
+    const url = 'https://example.org/';
+    stream
+      .mockReturnValueOnce(
+        reply('', {
+          type: 'toolCall',
+          id: 'open',
+          name: 'tab',
+          arguments: { action: 'open', url, wait: false },
+        }),
+      )
+      .mockImplementationOnce(streamSimple);
+    const chunk = { choices: [{ index: 0, delta: { content: '已打开' }, finish_reason: 'stop' }] };
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('不应再发起请求'))
+      .mockResolvedValueOnce(
+        new Response('busy', { status: 503, headers: { 'retry-after-ms': '1' } }),
+      )
+      .mockResolvedValueOnce(
+        new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
+          headers: { 'Content-Type': 'text/event-stream' },
+        }),
+      );
+
+    await session.send(`打开 ${url}`);
+    expect(create).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(stream).toHaveBeenCalledTimes(2);
+    expect(messages.find((event) => event.type === 'run_end')?.info).toMatchObject({
+      reason: 'completed',
+      calls: 2,
+    });
+    expect(session.items.filter((item) => item.kind === 'tool')).toMatchObject([
+      { name: 'tab', status: 'ok' },
+    ]);
+    expect(
+      session.items.filter((item) => item.kind === 'assistant' && item.text === '已打开'),
+    ).toHaveLength(1);
+  });
+
   it.each(['aborted', 'error'] as const)(
     '模型生成工具参数时 %s，恢复会话并续聊不会发送孤立的结果',
     async (reason) => {
-      const { session } = setup();
+      const { session, messages } = setup();
       const partial = assistantMessage('', {
         type: 'toolCall',
         name: 'read_file',
@@ -258,6 +520,7 @@ describe('Agent 运行与工具授权', () => {
       events.end();
       stream.mockReturnValueOnce(events);
       await session.send('读文件');
+      expect(messages.find((m) => m.type === 'run_end')?.info.reason).toBe(reason);
       const first = await readSession(session.snapshot().sessionId ?? '');
       expect(first?.messages).toContainEqual(
         expect.objectContaining({ role: 'assistant', stopReason: reason }),

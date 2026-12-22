@@ -1,6 +1,5 @@
 import { Agent, type AgentEvent, type AgentMessage } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage, ImageContent, TextContent } from '@earendil-works/pi-ai';
-import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { resolveContextWindow } from '@/lib/config/model-capabilities';
 import { DEFAULT_MAX_ITERATIONS } from '@/lib/config/ui-settings';
 import { archiveChunks } from '@/lib/context/archive';
@@ -87,8 +86,9 @@ import { copySessionFiles, putBinaryFile, putTextFile, removeSessionFiles } from
 import { ContextRunner } from './context-runner';
 import { InteractionBridge, type InteractionRequest, type InteractionStatus } from './interactions';
 import { RuntimeKeepAlive } from './keepalive';
-import { judgeLlmCall, LLM_IDLE_TIMEOUT_MS } from './llm-watchdog';
+import { LLM_IDLE_TIMEOUT_MS, type LlmWatchVerdict, watchLlmCall } from './llm-watchdog';
 import { toPiModel } from './model';
+import { streamModel } from './model-stream';
 import { evaluateToolGate, TOOL_GATES } from './permission-gate';
 import { toolActivity, toolOutcome } from './progress';
 import { buildSystemPrompt } from './prompt';
@@ -112,7 +112,6 @@ import {
 } from './turn-guard';
 
 const MAX_TRACE = 100;
-const openAICompatibleStreams = openAICompletionsApi();
 const ITERATION_WRAP_UP_TOOLS = new Set([
   'create_dir',
   'edit_file',
@@ -199,7 +198,6 @@ export class AgentSession {
   private runUserId: string | null = null;
   private progress: RunProgress | null = null;
   private lastTextElapsedMs: number | undefined;
-  private llmRequestedAt: number | undefined;
   /** 上下文压缩检查点；随会话落盘。 */
   private checkpoints: ContextCheckpoint[] = [];
   /** 每次请求前重建上下文、到水位时压缩。 */
@@ -211,13 +209,9 @@ export class AgentSession {
   private repeatGuard: RepeatGuard | null = null;
   /** 单次模型调用的看门狗状态；只在一次调用期间存在。 */
   private llmWatch: {
-    startedAt: number;
-    /** 最后一次流式增量（含思考与工具参数）的时间，用来判「还在不在动」。 */
-    lastActivityAt: number;
-    warned: boolean;
     timedOut: boolean;
     event: ReturnType<typeof beginLlmCall> | null;
-    timer: ReturnType<typeof setInterval>;
+    timer: ReturnType<typeof watchLlmCall>;
   } | null = null;
   /** 收尾守卫每轮最多提醒一次。 */
   private turnNudged = false;
@@ -723,6 +717,9 @@ export class AgentSession {
   private async runTurn(text: string, images: ImageAttachment[] = []): Promise<void> {
     try {
       const agent = await this.agentForTurn();
+      // 初始化期间还没有可取消的 prompt，用户停止后不再启动它。
+      if (this.abortRequested) return;
+      this.contextRunner?.startRun();
       await agent.prompt(
         text,
         images.map((image) => ({
@@ -882,20 +879,16 @@ export class AgentSession {
     return '';
   }
 
-  /** 收到流式响应后启动看门狗。诊断耗时包含等待响应头的时间。 */
+  /** 请求、重试和流式输出共用一次计时，收到响应头时不重置。 */
   private startLlmWatch(): void {
     this.endLlmWatch();
     const now = Date.now();
-    const event = this.currentDebugRun
-      ? beginLlmCall(this.currentDebugRun, this.llmRequestedAt ?? now)
-      : null;
     this.llmWatch = {
-      startedAt: now,
-      lastActivityAt: now,
-      warned: false,
       timedOut: false,
-      event,
-      timer: setInterval(() => this.checkLlmWatch(), 5_000),
+      event: this.currentDebugRun ? beginLlmCall(this.currentDebugRun, now) : null,
+      timer: watchLlmCall(now, (verdict, idleMs, elapsedMs) =>
+        this.handleLlmDelay(verdict, idleMs, elapsedMs),
+      ),
     };
     this.emitDebugTrace();
   }
@@ -909,32 +902,28 @@ export class AgentSession {
   ): void {
     const watch = this.llmWatch;
     if (!watch) return;
-    watch.lastActivityAt = Date.now();
+    const now = Date.now();
+    watch.timer.touch(now);
     if (update.type === 'thinking_delta') this.reportProgress('模型正在分析');
     if (update.type === 'toolcall_start' || update.type === 'toolcall_delta')
       this.reportProgress('正在准备下一步操作');
     if (update.type !== 'text_delta' || !update.delta.trim()) return;
-    this.lastTextElapsedMs = this.elapsedRunMs(watch.lastActivityAt);
-    if (watch.event) markLlmFirstToken(watch.event, watch.lastActivityAt);
+    this.lastTextElapsedMs = this.elapsedRunMs(now);
+    if (watch.event) markLlmFirstToken(watch.event, now);
     this.reportProgress('正在生成正文');
   }
 
-  private checkLlmWatch(): void {
+  private handleLlmDelay(
+    verdict: Exclude<LlmWatchVerdict, 'ok'>,
+    idleMs: number,
+    elapsedMs: number,
+  ): void {
     const watch = this.llmWatch;
     if (!watch) return;
-    const now = Date.now();
-    const verdict = judgeLlmCall({
-      startedAt: watch.startedAt,
-      lastActivityAt: watch.lastActivityAt,
-      now,
-      warned: watch.warned,
-    });
-
+    if (watch.event) markLlmStalled(watch.event);
+    const totalSeconds = Math.round(elapsedMs / 1000);
     if (verdict === 'stall') {
-      watch.warned = true;
-      if (watch.event) markLlmStalled(watch.event);
-      const idleSeconds = Math.round((now - watch.lastActivityAt) / 1000);
-      const totalSeconds = Math.round((now - watch.startedAt) / 1000);
+      const idleSeconds = Math.round(idleMs / 1000);
       this.pushTrace(
         'run',
         '模型响应较慢',
@@ -942,28 +931,25 @@ export class AgentSession {
       );
       this.addDebugNote(`单次模型调用 ${idleSeconds} 秒没有新输出，已提示用户`);
       this.reportProgress('模型响应较慢，仍在等待输出');
+      return;
     }
 
-    if (verdict === 'timeout' || verdict === 'overrun') {
-      watch.warned = true;
-      watch.timedOut = true;
-      this.abortRequested = true;
-      if (watch.event) markLlmStalled(watch.event);
-      const detail =
-        verdict === 'timeout'
-          ? `静默 ${Math.round(LLM_IDLE_TIMEOUT_MS / 1000)} 秒没有任何增量`
-          : `累计 ${Math.round((now - watch.startedAt) / 1000)} 秒仍在生成，超过单次调用上限`;
-      this.pushTrace('error', '单次模型调用中止', `${detail}，已停止等待`);
-      this.addDebugNote(`单次模型调用中止：${detail}`);
-      this.runStopReason ??= 'llm_timeout';
-      this.agent?.abort();
-    }
+    watch.timedOut = true;
+    this.abortRequested = true;
+    const detail =
+      verdict === 'timeout'
+        ? `静默 ${Math.round(LLM_IDLE_TIMEOUT_MS / 1000)} 秒没有任何增量`
+        : `累计 ${totalSeconds} 秒仍在生成，超过单次调用上限`;
+    this.pushTrace('error', '单次模型调用中止', `${detail}，已停止等待`);
+    this.addDebugNote(`单次模型调用中止：${detail}`);
+    this.runStopReason ??= 'llm_timeout';
+    this.agent?.abort();
   }
 
   private endLlmWatch(message?: AssistantMessage): void {
     const watch = this.llmWatch;
     if (!watch) return;
-    clearInterval(watch.timer);
+    watch.timer.stop();
     this.llmWatch = null;
     if (!watch.event) return;
     finishLlmCall(watch.event, {
@@ -988,7 +974,7 @@ export class AgentSession {
     if (!this.runUserId) return;
     const previous = this.progress;
     // 进度包含正在等待的这一次，迭代上限仍按已结束的回复计算。
-    const calls = this.runUsage.calls + (this.llmRequestedAt !== undefined ? 1 : 0);
+    const calls = this.runUsage.calls + (this.llmWatch ? 1 : 0);
     const unchanged =
       !toolCallId &&
       previous?.activity === activity &&
@@ -1023,7 +1009,6 @@ export class AgentSession {
     this.repeatGuard = new RepeatGuard({ isReadOnly: isReadOnlyTool });
     this.runStartedAt = Date.now();
     this.lastTextElapsedMs = undefined;
-    this.llmRequestedAt = undefined;
     this.progress = null;
     this.runPausedAt = null;
     this.runPausedMs = 0;
@@ -1157,6 +1142,7 @@ export class AgentSession {
    */
   private async stopRunningTurn(status: 'dismissed' | 'cancelled'): Promise<void> {
     this.abortRequested = true;
+    this.llmWatch?.timer.stop();
     if (status === 'dismissed') this.bridge.dismissAll();
     else this.bridge.cancelAll();
     // 从这里停掉的一轮同样是「用户中止」，不能因为走的是切换会话路径就记成 completed。
@@ -1167,6 +1153,7 @@ export class AgentSession {
 
   abort(): void {
     this.abortRequested = true;
+    this.llmWatch?.timer.stop();
     clearToolTargets();
     this.bridge.cancelAll();
     this.runAborted = true;
@@ -1517,10 +1504,9 @@ export class AgentSession {
         thinkingLevel: 'off',
       },
       streamFn: (model, context, options) => {
-        // 从发起请求开始计数。部分接口要等到收到响应头后才会发 message_start。
-        this.llmRequestedAt = Date.now();
+        this.startLlmWatch();
         this.reportProgress('正在等待模型响应');
-        return openAICompatibleStreams.streamSimple(model, context, options);
+        return streamModel(model, context, options);
       },
       getApiKey: () => this.config?.apiKey,
       // 同批混有成功结果时，单个工具的 terminate 不会结束 pi 循环。
@@ -1647,6 +1633,7 @@ export class AgentSession {
       try {
         return { context: await runner.prepare(context, signal) };
       } catch {
+        signal?.throwIfAborted();
         // 压缩是增强，不是主链路；它失败时不能让这一轮请求直接挂掉。
         return { context };
       }
@@ -1663,7 +1650,6 @@ export class AgentSession {
         this.streamingId = id;
         this.items.push({ kind: 'assistant', id, text: '', status: 'streaming' });
         this.emit({ type: 'assistant_start', id });
-        this.startLlmWatch();
         return;
       }
       case 'message_update': {
@@ -1722,7 +1708,6 @@ export class AgentSession {
         }
         this.emit({ type: 'assistant_end', id, text, error, reasoningSummary });
         this.endLlmWatch(message);
-        this.llmRequestedAt = undefined;
         this.runUsage.calls += 1;
         this.lastFinishReason = message.stopReason ?? null;
         const usage = message.usage;
