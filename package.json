@@ -3,7 +3,7 @@
   "version": "0.2.3",
   "private": true,
   "license": "AGPL-3.0-only",
-  "description": "侧边栏 Agent：读你已登录的网页、点按钮、填表单、批量抓取列表，整理成文或导出文件。自带模型 Key，页面数据只发给你自己的模型。",
+  "description": "浏览器侧边栏里的 AI 智能体：用你自己的模型，在已登录的网页上读页面、点按钮、填表单、抓列表，把结果整理成文字、表格或文件。开源、无账号、无遥测，高风险动作每次确认。",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/little077/pagehand.git"

@@ -6,13 +6,7 @@ import { Home } from '@/entrypoints/sidepanel/components/Home';
 
 describe('产品能力文案', () => {
   it('首页保留高风险动作边界，不再铺能力长说明', () => {
-    const html = renderToStaticMarkup(
-      createElement(Home, {
-        configured: true,
-        onPick: () => {},
-        onOpenSettings: () => {},
-      }),
-    );
+    const html = renderToStaticMarkup(createElement(Home, { onPick: () => {} }));
 
     expect(html).toContain('普通读取和页面操作免确认；高风险动作会先确认');
     expect(html).not.toContain('读这一页，或者直接让它动手');

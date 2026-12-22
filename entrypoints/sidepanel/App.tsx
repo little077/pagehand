@@ -1252,11 +1252,7 @@ export default function App() {
             inert={hasThread}
             className={cn('ph-home-layer', hasThread && 'ph-home-layer-hidden')}
           >
-            <Home
-              configured={Boolean(config)}
-              onPick={(text) => composerApi.current?.fill(text)}
-              onOpenSettings={openSettings}
-            />
+            <Home onPick={(text) => composerApi.current?.fill(text)} />
           </div>
           {hasThread && (
             <div className="ph-task-in">

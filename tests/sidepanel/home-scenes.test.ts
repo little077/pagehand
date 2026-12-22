@@ -3,9 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { Home } from '@/entrypoints/sidepanel/components/Home';
 
-const html = renderToStaticMarkup(
-  createElement(Home, { configured: true, onPick: () => {}, onOpenSettings: () => {} }),
-);
+const html = renderToStaticMarkup(createElement(Home, { onPick: () => {} }));
 
 describe('首页场景卡', () => {
   it('四张卡都渲染出来', () => {

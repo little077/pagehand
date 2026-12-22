@@ -1,7 +1,7 @@
 {
   "appName": { "message": "Pagehand" },
   "appDesc": {
-    "message": "Sidebar agent: reads pages you are already signed in to, clicks buttons, fills forms, scrapes lists in bulk, and turns them into documents or files. Bring your own model key; page data goes only to your own model."
+    "message": "AI agent in your browser sidebar: reads pages you're signed in to, clicks, fills forms and exports files. BYOK, open source."
   },
   "actionTitle": { "message": "Open Pagehand" },
 

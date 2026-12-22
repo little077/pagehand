@@ -1,10 +1,8 @@
-import { ArrowUpRight, KeyRound, ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface HomeProps {
-  configured: boolean;
   onPick: (prompt: string) => void;
-  onOpenSettings: () => void;
 }
 
 interface Suggestion {
@@ -72,7 +70,7 @@ function dateLabel(now: Date): string {
   return `${now.getMonth() + 1} 月 ${now.getDate()} 日 · ${WEEKDAY[now.getDay()]}`;
 }
 
-export function Home({ configured, onPick, onOpenSettings }: HomeProps) {
+export function Home({ onPick }: HomeProps) {
   const now = new Date();
 
   return (
@@ -100,28 +98,6 @@ export function Home({ configured, onPick, onOpenSettings }: HomeProps) {
       <div aria-hidden="true" className="h-[var(--ph-home-composer-space)]" />
 
       <div data-home-sheet className="relative z-10 rounded-t-[18px] bg-app px-[18px] pb-2 pt-3">
-        {!configured && (
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={onOpenSettings}
-            className="mb-2 flex h-auto w-full items-start justify-start gap-2.5 whitespace-normal rounded-[14px] border border-brand/25 bg-brand/[0.055] px-3 py-2.5 text-left hover:border-brand/40 hover:bg-brand/[0.08]"
-          >
-            <span className="mt-0.5 flex size-7 flex-shrink-0 items-center justify-center rounded-[9px] bg-brand/10 text-brand">
-              <KeyRound size={14} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1 text-[14px] font-semibold text-ink">
-                先接上你的模型
-                <ArrowUpRight size={12} className="text-brand" />
-              </span>
-              <span className="mt-0.5 block text-[12px] font-normal leading-relaxed text-ink-soft">
-                填入任一 OpenAI 兼容服务的 API Key，密钥只保存在本机。
-              </span>
-            </span>
-          </Button>
-        )}
-
         <div className="px-2 text-[12px] font-semibold tracking-[0.2em] text-ink-faint">常用</div>
 
         <div className="mt-1">
