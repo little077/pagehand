@@ -1,7 +1,15 @@
-import { Check, Plus, Trash } from 'lucide-react';
+import { Plus, Trash } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import {
   createCustomEngineId,
@@ -16,14 +24,11 @@ import {
 } from '@/lib/search/engines';
 import type { CustomSearchEngineConfig } from '@/lib/search/types';
 import { cn } from '@/lib/utils';
-import { type MessageKey, t, useI18n } from '../lib/i18n';
+import { t, useI18n } from '../lib/i18n';
+import { SettingsPanel, SettingsRow, settingsSelectTriggerClass } from './SettingsLayout';
 
-const ENGINE_HINT_KEYS: Record<string, MessageKey> = {
-  bing: 'searchEngineHintBing',
-  baidu: 'searchEngineHintBaidu',
-  google: 'searchEngineHintGoogle',
-  ddg: 'searchEngineHintDdg',
-};
+/** 下拉框里的「添加自定义引擎」哨兵值，不会写入设置。 */
+const ADD_CUSTOM_VALUE = '__add_custom__';
 
 interface SearchSettingsPanelProps {
   settings: SearchSettings;
@@ -40,6 +45,7 @@ function hostOf(url: string): string {
 
 export function SearchSettingsPanel({ settings, onUpdate }: SearchSettingsPanelProps) {
   useI18n();
+  const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [template, setTemplate] = useState('');
 
@@ -55,21 +61,31 @@ export function SearchSettingsPanel({ settings, onUpdate }: SearchSettingsPanelP
       ? ''
       : (resolveTemplateUrl(trimmedTemplate, t('searchPreviewQuery')) ?? '');
 
-  const defaultOptions = [
+  const options = [
     ...BUILTIN_ENGINE_OPTIONS.map((option) => ({
-      value: option.value,
+      value: option.value as string,
       label: option.value === 'baidu' ? t('searchEngineLabelBaidu') : option.label,
-      hint: t(ENGINE_HINT_KEYS[option.value] ?? 'searchEngineHintBing'),
     })),
     ...customs.map((engine) => ({
       value: engine.id,
       label: engine.name || hostOf(engine.urlTemplate),
-      hint: hostOf(engine.urlTemplate),
     })),
   ];
+  const selectedCustom = customs.find((engine) => engine.id === settings.engine) ?? null;
 
-  function selectEngine(id: string) {
-    onUpdate({ engine: id });
+  function handleEngineChange(value: string) {
+    if (value === ADD_CUSTOM_VALUE) {
+      setAdding(true);
+      return;
+    }
+    closeAddForm();
+    onUpdate({ engine: value });
+  }
+
+  function closeAddForm() {
+    setAdding(false);
+    setName('');
+    setTemplate('');
   }
 
   function addCustom() {
@@ -79,9 +95,8 @@ export function SearchSettingsPanel({ settings, onUpdate }: SearchSettingsPanelP
       name: name.trim(),
       urlTemplate: trimmedTemplate,
     };
-    onUpdate({ customEngines: [...customs, engine] });
-    setName('');
-    setTemplate('');
+    onUpdate({ customEngines: [...customs, engine], engine: engine.id });
+    closeAddForm();
   }
 
   function removeCustom(id: string) {
@@ -92,134 +107,143 @@ export function SearchSettingsPanel({ settings, onUpdate }: SearchSettingsPanelP
   }
 
   return (
-    <div className="space-y-2.5">
-      <div>
-        <div className="text-[13px] font-medium text-ink">{t('searchDefaultEngine')}</div>
-        <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
-          {t('searchDefaultEngineDesc')}
-        </p>
-      </div>
-      <div className="grid w-full grid-cols-2 gap-1.5">
-        {defaultOptions.map((option) => {
-          const active = option.value === settings.engine;
-          return (
-            <Button
-              key={option.value}
-              type="button"
-              variant={active ? 'secondary' : 'outline'}
-              aria-pressed={active}
-              onClick={() => selectEngine(option.value)}
-              className={cn(
-                'h-auto min-w-0 flex-col gap-0 whitespace-normal py-[7px]',
-                active && 'border-brand/45 bg-brand/[0.07] text-ink',
-              )}
-            >
-              <span className="inline-flex items-center gap-1 text-[13px] font-semibold">
-                {active && <Check size={10} />}
+    <SettingsPanel>
+      <SettingsRow
+        title={t('searchDefaultEngine')}
+        help={t('searchDefaultEngineDesc')}
+        className={cn((selectedCustom || adding) && 'pb-2.5')}
+      >
+        <Select value={settings.engine} onValueChange={handleEngineChange}>
+          <SelectTrigger
+            aria-label={t('searchDefaultEngine')}
+            className={settingsSelectTriggerClass}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
                 {option.label}
+              </SelectItem>
+            ))}
+            <SelectSeparator />
+            <SelectItem value={ADD_CUSTOM_VALUE}>
+              <span className="inline-flex items-center gap-1.5">
+                <Plus size={12} />
+                {t('searchAddEngine')}
               </span>
-              <span className="mt-0.5 truncate text-[12px] font-normal text-ink-faint">
-                {option.hint}
-              </span>
-            </Button>
-          );
-        })}
-      </div>
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </SettingsRow>
 
-      {customs.length > 0 && (
-        <div className="mt-1 space-y-1">
-          {customs.map((engine) => (
-            <div
-              key={engine.id}
-              className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface-soft px-2.5 py-1.5"
-            >
-              <div className="min-w-0">
-                <div className="truncate text-[13px] font-medium text-ink">{engine.name}</div>
-                <div className="truncate text-[12px] text-ink-faint">{engine.urlTemplate}</div>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t('searchDeleteEngineAria', [engine.name])}
-                onClick={() => removeCustom(engine.id)}
-              >
-                <Trash size={12} />
-              </Button>
-            </div>
-          ))}
+      {selectedCustom && (
+        <div className="mx-3.5 mb-3 flex items-center justify-between gap-2 rounded-[10px] border border-line bg-app px-3 py-2">
+          <span
+            className="min-w-0 truncate font-mono text-[12px] text-ink-soft"
+            title={selectedCustom.urlTemplate}
+          >
+            {selectedCustom.urlTemplate}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 flex-shrink-0 rounded-lg px-2 text-[12px] text-danger hover:bg-danger/[0.06] hover:text-danger"
+            aria-label={t('searchDeleteEngineAria', [
+              selectedCustom.name || hostOf(selectedCustom.urlTemplate),
+            ])}
+            onClick={() => removeCustom(selectedCustom.id)}
+          >
+            <Trash size={12} />
+            {t('delete')}
+          </Button>
         </div>
       )}
 
-      <div className="mt-1 space-y-1.5 rounded-lg border border-line bg-surface p-2.5">
-        <div className="text-[13px] font-medium text-ink">{t('searchAddEngine')}</div>
-        <p className="text-[12px] leading-relaxed text-ink-soft">
-          {t('searchEngineHelpA')} <code className="text-brand-strong">{'{query}'}</code>
-          {t('searchEngineHelpB')}{' '}
-          <code className="text-brand-strong">https://example.com/search?q={'{query}'}</code>
-          {t('searchEngineHelpC')} <code className="text-brand-strong">%s</code>
-          {t('searchEngineHelpD')}
-          <code className="text-brand-strong">{'{searchTerms}'}</code>
-          {t('searchEngineHelpE')}
-        </p>
-        <Input
-          aria-label={t('searchEngineNameAria')}
-          placeholder={t('searchEngineNamePlaceholder')}
-          value={name}
-          maxLength={30}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <Input
-          aria-label={t('searchEngineTemplateAria')}
-          placeholder={t('searchEngineTemplatePlaceholder')}
-          value={template}
-          onChange={(event) => setTemplate(event.target.value)}
-          aria-invalid={trimmedTemplate.length > 0 && !(hasPlaceholder && isUrlValid)}
-        />
-        {previewUrl && (
-          <p className="break-all text-[12px] leading-relaxed text-ink-faint">
-            {t('searchPreviewPrefix')} <span className="text-ink-soft">{previewUrl}</span>
+      {adding && (
+        <div className="mx-3.5 mb-3 space-y-2 rounded-[10px] border border-line bg-app p-3">
+          <p className="text-[12px] leading-relaxed text-ink-soft">
+            {t('searchEngineHelpA')} <code className="text-brand-strong">{'{query}'}</code>
+            {t('searchEngineHelpB')}{' '}
+            <code className="text-brand-strong">https://example.com/search?q={'{query}'}</code>
+            {t('searchEngineHelpC')} <code className="text-brand-strong">%s</code>
+            {t('searchEngineHelpD')}
+            <code className="text-brand-strong">{'{searchTerms}'}</code>
+            {t('searchEngineHelpE')}
           </p>
-        )}
-        {trimmedTemplate.length > 0 && !isUrlValid && (
-          <p className="text-[12px] text-danger">{t('searchErrorInvalidUrl')}</p>
-        )}
-        {trimmedTemplate.length > 0 && isUrlValid && !hasPlaceholder && (
-          <p className="text-[12px] text-danger">
-            {t('searchErrorNoPlaceholder')} <code>{'{query}'}</code>
-            {t('searchErrorNoPlaceholderB')}
-          </p>
-        )}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={addCustom}
-          disabled={!canAdd || reachedLimit}
-        >
-          <Plus size={12} />
-          {t('searchAddEngineButton')}
-        </Button>
-        {reachedLimit && (
-          <p className="text-[12px] text-ink-faint">
-            {t('searchEngineLimitReached', [String(MAX_CUSTOM_ENGINES)])}
-          </p>
-        )}
-      </div>
-
-      <div className="flex items-center justify-between gap-3 border-t border-line pt-2.5">
-        <div className="min-w-0">
-          <div className="text-[13px] font-medium text-ink">{t('searchCloseTabTitle')}</div>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
-            {settings.closeTab ? t('searchCloseTabOn') : t('searchCloseTabOff')}
-          </p>
+          <Input
+            aria-label={t('searchEngineNameAria')}
+            placeholder={t('searchEngineNamePlaceholder')}
+            value={name}
+            maxLength={30}
+            autoFocus
+            onChange={(event) => setName(event.target.value)}
+            className="h-8 text-[12px]"
+          />
+          <Input
+            aria-label={t('searchEngineTemplateAria')}
+            placeholder={t('searchEngineTemplatePlaceholder')}
+            value={template}
+            onChange={(event) => setTemplate(event.target.value)}
+            aria-invalid={trimmedTemplate.length > 0 && !(hasPlaceholder && isUrlValid)}
+            className="h-8 text-[12px]"
+          />
+          {previewUrl && (
+            <p className="break-all text-[12px] leading-relaxed text-ink-faint">
+              {t('searchPreviewPrefix')} <span className="text-ink-soft">{previewUrl}</span>
+            </p>
+          )}
+          {trimmedTemplate.length > 0 && !isUrlValid && (
+            <p className="text-[12px] text-danger">{t('searchErrorInvalidUrl')}</p>
+          )}
+          {trimmedTemplate.length > 0 && isUrlValid && !hasPlaceholder && (
+            <p className="text-[12px] text-danger">
+              {t('searchErrorNoPlaceholder')} <code>{'{query}'}</code>
+              {t('searchErrorNoPlaceholderB')}
+            </p>
+          )}
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 rounded-lg px-2.5 text-[12px]"
+              onClick={addCustom}
+              disabled={!canAdd || reachedLimit}
+            >
+              <Plus size={12} />
+              {t('searchAddEngineButton')}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 rounded-lg px-2.5 text-[12px]"
+              onClick={closeAddForm}
+            >
+              {t('cancel')}
+            </Button>
+          </div>
+          {reachedLimit && (
+            <p className="text-[12px] text-ink-faint">
+              {t('searchEngineLimitReached', [String(MAX_CUSTOM_ENGINES)])}
+            </p>
+          )}
         </div>
-        <Switch
-          label={t('searchCloseTabSwitchLabel')}
-          checked={settings.closeTab}
-          onCheckedChange={(checked) => onUpdate({ closeTab: checked })}
-        />
+      )}
+
+      <div className="border-t border-line">
+        <SettingsRow
+          title={t('searchCloseTabTitle')}
+          help={settings.closeTab ? t('searchCloseTabOn') : t('searchCloseTabOff')}
+        >
+          <Switch
+            label={t('searchCloseTabSwitchLabel')}
+            checked={settings.closeTab}
+            onCheckedChange={(checked) => onUpdate({ closeTab: checked })}
+          />
+        </SettingsRow>
       </div>
-    </div>
+    </SettingsPanel>
   );
 }

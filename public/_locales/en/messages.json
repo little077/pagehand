@@ -18,11 +18,8 @@
   "settingsSectionAbout": { "message": "About" },
 
   "settingsStartupResume": { "message": "Resume last" },
-  "settingsStartupResumeHint": { "message": "Restore recent session" },
   "settingsStartupNew": { "message": "New chat" },
-  "settingsStartupNewHint": { "message": "Start from blank" },
   "settingsStartupHistory": { "message": "History" },
-  "settingsStartupHistoryHint": { "message": "Open session list" },
 
   "settingsToolReadTab": { "message": "Read tab" },
   "settingsToolInteract": { "message": "Page actions" },
@@ -30,7 +27,6 @@
   "settingsToolScreenshot": { "message": "Screenshot" },
   "settingsToolPdf": { "message": "Read PDF" },
 
-  "settingsConnectionKicker": { "message": "Use your own API key" },
   "settingsConnectionTitle": { "message": "Connect a model" },
   "settingsConnectionDesc": {
     "message": "Requests go directly from the extension background to the endpoint you enter. Pagehand has no proxy server."
@@ -40,8 +36,6 @@
   "settingsPrefsDesc": {
     "message": "Controls startup view and safety boundaries; changes take effect immediately."
   },
-  "settingsStartupPanelTitle": { "message": "Startup & behavior" },
-  "settingsStartupPanelDesc": { "message": "Decides what you see first when the panel opens." },
   "settingsStartupRowName": { "message": "When the sidebar opens" },
   "settingsStartupRowHelp": { "message": "What the sidebar shows by default each time it opens." },
 
@@ -53,11 +47,7 @@
   "settingsConfirmSwitchLabel": {
     "message": "Confirm high-risk actions — always on, cannot be disabled"
   },
-  "settingsConfirmExplanation": {
-    "message": "This is fixed on and cannot be turned off: payments, deletions, and publishing cannot be undone, and disabling confirmation would let the model act while you are not looking. If you do not want an action to run, reject it on the confirmation card and it will not run."
-  },
 
-  "settingsAdvancedSummary": { "message": "Advanced · Run limits" },
   "settingsGuardrailPanelTitle": { "message": "Run guardrails" },
   "settingsGuardrailPanelDesc": {
     "message": "Controls how many model requests a turn may make, and whether completed turns automatically distill experience."
@@ -66,8 +56,6 @@
   "settingsIterationRowHelp": {
     "message": "Counted by model requests: each model reply counts as 1 (no matter how many tool calls it contains). When the limit is reached and more tool calls are requested, the run stops and asks you to reply \"continue\". When off, there is no limit."
   },
-  "settingsIterationStatusOn": { "message": "On" },
-  "settingsIterationStatusOff": { "message": "Off — no iteration limit" },
   "settingsIterationSwitchLabel": { "message": "Iteration limit per turn" },
   "settingsIterationMaxPrefix": { "message": "Up to" },
   "settingsIterationMaxSuffix": {
@@ -88,13 +76,11 @@
     "message": "When the model needs external information, it searches in a background tab with this engine"
   },
 
-  "settingsAppearanceKicker": { "message": "Display your way" },
   "settingsAppearanceTitle": { "message": "Appearance" },
   "settingsAppearanceDesc": {
     "message": "Theme, font, and chat font size; changes apply immediately and are saved locally."
   },
 
-  "settingsSkillKicker": { "message": "Save it, reuse it" },
   "settingsSkillTitle": { "message": "Skills" },
   "settingsSkillDesc": {
     "message": "Save a working workflow as a skill; when a similar task comes up it reads the text first, or you can reference it manually with / in the input."
@@ -109,22 +95,16 @@
   "settingsMemoryDesc": {
     "message": "Preferences, conventions, and facts you confirmed persist across sessions; pinned ones go into the always-on prompt, the rest are retrieved on demand."
   },
-  "settingsMemoryOrganizePanelTitle": { "message": "Memory organization" },
   "settingsAutoExtractRowName": { "message": "Auto-extract experience" },
   "settingsAutoExtractRowHelp": {
     "message": "When a turn completes normally with at least 3 model requests, one extra request distills memories from the turn and writes them automatically (no confirmation card). It includes the existing memory list: the same topic rewrites the original entry, similar duplicates merge, contradictory or outdated entries are disabled (not deleted), and changes are recorded in the organization log on the memory page."
   },
   "settingsAutoExtractNeedMemory": { "message": "Enable cross-session memory first" },
-  "settingsAutoExtractStatusOn": {
-    "message": "On: one extra model request for qualifying turns"
-  },
-  "settingsAutoExtractStatusOff": { "message": "Off (default)" },
   "settingsAutoExtractSwitchLabel": { "message": "Auto-extract experience" },
 
-  "settingsPermissionsKicker": { "message": "Enable on demand, revoke anytime" },
   "settingsPermissionsTitle": { "message": "Browser permissions" },
   "settingsPermissionsDesc": {
-    "message": "Bookmarks, history, and downloads live in the browser, not on the page. They are not requested at install time; the first time one is needed you allow it. After revocation, chrome_api stops and asks you to grant it again."
+    "message": "Bookmarks, history, and downloads live in the browser, not on the page. They are not requested at install time; the first time one is needed, turn it on here. After revocation, chrome_api stops and asks you to grant it again."
   },
 
   "settingsFilesHeading": { "message": "Files" },
@@ -134,10 +114,6 @@
   "settingsGrantsHeading": { "message": "Site grants" },
   "settingsGrantsDesc": {
     "message": "Grants are recorded per site and per tool, and can be revoked anytime."
-  },
-  "settingsGrantsPanelTitle": { "message": "Site grants" },
-  "settingsGrantsPanelDesc": {
-    "message": "Reading content beyond the page you are viewing, or performing page actions, requires a grant first."
   },
   "settingsGrantsEmpty": {
     "message": "No site grants yet. You will be asked first when reading another tab or performing page actions."
@@ -163,10 +139,6 @@
 
   "settingsLocalDataHeading": { "message": "Local data" },
   "settingsLocalDataDesc": { "message": "Deleted data cannot be recovered." },
-  "settingsLocalDataPanelTitle": { "message": "Local data" },
-  "settingsLocalDataPanelDesc": {
-    "message": "Sessions, tool screenshots, and page snapshots are stored in this browser on this computer."
-  },
   "settingsClearSessionsName": { "message": "Clear all sessions" },
   "settingsClearSessionsHelp": {
     "message": "Deletes session history, attachments, page snapshots, and cross-session memory; site grants and model settings are kept."
@@ -256,21 +228,15 @@
   },
 
   "themeFollowSystem": { "message": "Follow system" },
-  "themeFollowSystemHint": { "message": "Match browser light/dark mode" },
   "themeLight": { "message": "Light" },
-  "themeLightHint": { "message": "Paper background, dark text" },
   "themeDark": { "message": "Dark" },
-  "themeDarkHint": { "message": "Easier on the eyes at night" },
   "fontDefault": { "message": "Default" },
   "fontSerif": { "message": "Serif" },
   "fontMono": { "message": "Mono" },
   "fontCustom": { "message": "Custom" },
   "langAuto": { "message": "Follow browser" },
-  "langAutoHint": { "message": "Use the browser's UI language" },
   "langZh": { "message": "简体中文" },
-  "langZhHint": { "message": "Always use the Chinese interface" },
   "langEn": { "message": "English" },
-  "langEnHint": { "message": "Always use the English interface" },
   "noticeThemeUpdated": { "message": "Theme updated" },
   "noticeLanguageUpdated": { "message": "Interface language updated" },
   "noticeFontUpdated": { "message": "Font updated" },
@@ -334,7 +300,7 @@
   "appearanceResetButton": { "message": "Reset" },
 
   "permDeniedHint": {
-    "message": "Permission \"$LABEL$\" was not granted. Click again when you need it.",
+    "message": "Permission \"$LABEL$\" was not granted. Turn it on again when you need it.",
     "placeholders": { "label": { "content": "$1" } }
   },
   "permRevoked": {
@@ -345,18 +311,12 @@
     "message": "Allowed \"$LABEL$\"",
     "placeholders": { "label": { "content": "$1" } }
   },
-  "permIntroA": { "message": "These permissions are only used by" },
-  "permIntroB": {
-    "message": "to read browser data, organize bookmarks, and view downloads. They are not requested at install time; the first time you need one, you will be asked to click \"Allow\". Grants are remembered by the browser and can be revoked here at any time."
-  },
-  "permBusy": { "message": "Working…" },
   "permRevoke": { "message": "Revoke" },
-  "permAllow": { "message": "Allow" },
-
-  "profilePanelTitle": { "message": "Profiles" },
-  "profilePanelDesc": {
-    "message": "Long-term data reused across sessions (such as a resume profile in a job search flow). Every write asks for your confirmation first; you can view or delete it here."
+  "permSwitchLabel": {
+    "message": "Allow $LABEL$ permission",
+    "placeholders": { "label": { "content": "$1" } }
   },
+
   "profileCount": {
     "message": "$COUNT$ saved",
     "placeholders": { "count": { "content": "$1" } }
@@ -393,7 +353,7 @@
   "searchPreviewQuery": { "message": "example query" },
   "searchDefaultEngine": { "message": "Default search engine" },
   "searchDefaultEngineDesc": {
-    "message": "Search terms go to the engine you choose; if the primary engine is blocked, other built-in engines are tried automatically. Changing the engine only affects future searches."
+    "message": "Search terms go to the engine you choose; if the primary engine is blocked, other built-in engines are tried automatically. Changes only affect future searches."
   },
   "searchDeleteEngineAria": {
     "message": "Delete $NAME$",
@@ -433,10 +393,6 @@
     "message": "Close background tabs after searching"
   },
   "searchEngineLabelBaidu": { "message": "Baidu" },
-  "searchEngineHintBing": { "message": "Better for English and technical content" },
-  "searchEngineHintBaidu": { "message": "More complete for Chinese content" },
-  "searchEngineHintGoogle": { "message": "Widest global coverage" },
-  "searchEngineHintDdg": { "message": "No tracking, stable markup" },
 
   "modelPanelTitle": { "message": "Model connection" },
   "modelPanelDesc": {
@@ -448,7 +404,6 @@
   "modelProviderDashscopeLabel": { "message": "Alibaba Tongyi" },
   "modelZhipuKeyHint": { "message": "API Key separated by ." },
   "modelCustomKeyHint": { "message": "Any OpenAI-compatible endpoint" },
-  "modelCustomEndpoint": { "message": "Any compatible endpoint" },
   "modelBaseUrlHint": { "message": "OpenAI-compatible endpoint" },
   "modelApiKeyHint": { "message": "Stored locally only" },
   "modelHideKey": { "message": "Hide key" },
@@ -464,13 +419,11 @@
   "modelFetchFirst": { "message": "Fetch the model list first" },
   "modelSelectModelAria": { "message": "Select model" },
   "modelNoModels": { "message": "No models available" },
-  "modelCapabilityLabel": { "message": "Capabilities" },
-  "modelCapabilityHint": { "message": "Model traits" },
-  "modelTextOnly": { "message": "Text only" },
-  "modelSupportsImages": { "message": "Supports images" },
+  "modelSupportsImages": { "message": "Supports image input" },
   "modelCapabilityNote": {
-    "message": "If unsure, choose Text only; re-check capabilities after switching models."
+    "message": "If unsure, leave it off; re-check capabilities after switching models."
   },
+  "modelAdvancedSummary": { "message": "Advanced · Context and output" },
   "modelContextWindowLabel": { "message": "Context window" },
   "modelCustomValue": { "message": "Custom value" },
   "modelAutoValue": {
@@ -513,10 +466,6 @@
     }
   },
 
-  "memoryPanelTitle": { "message": "Memory" },
-  "memoryPanelDesc": {
-    "message": "Let the agent remember your preferences and conventions across sessions; edit or delete them anytime."
-  },
   "memoryEnabledLabel": { "message": "Enable cross-session memory" },
   "memoryEnabledHelp": {
     "message": "When off, memory is no longer added to the system prompt and the agent cannot call the memory tool; saved memories stay here and are not deleted."
@@ -616,10 +565,6 @@
     "message": "Memories are stored only in this browser on this computer and are not uploaded to Pagehand servers; they are sent with requests to the model you configured. Writes, edits, and deletions take effect immediately."
   },
 
-  "skillPanelTitle": { "message": "Skills" },
-  "skillPanelDesc": {
-    "message": "Save a working procedure as a skill; when a similar task comes up, or you reference it with / in the input, it reads this guide first."
-  },
   "skillEditTitle": { "message": "Edit skill" },
   "skillNew": { "message": "New skill" },
   "skillEditorDesc": {

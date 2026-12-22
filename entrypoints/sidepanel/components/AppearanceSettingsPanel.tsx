@@ -1,8 +1,15 @@
-import { Check, Eye, Globe, Palette, RotateCcw, Type } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { Check, Eye, RotateCcw, Type } from 'lucide-react';
+import { useState } from 'react';
 import { browser } from 'wxt/browser';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import {
   CHAT_FONT_SCALE_MAX,
@@ -21,6 +28,7 @@ import {
 import type { LanguagePref, UiSettings } from '@/lib/config/ui-settings';
 import { cn } from '@/lib/utils';
 import { useI18n } from '../lib/i18n';
+import { SettingsPanel, SettingsRow, settingsSelectTriggerClass } from './SettingsLayout';
 
 interface AppearanceSettingsPanelProps {
   settings: UiSettings;
@@ -39,35 +47,6 @@ type FontLoad =
   | { status: 'denied' }
   | { status: 'failed' };
 
-function Card({
-  title,
-  description,
-  icon,
-  children,
-}: {
-  title?: string;
-  description?: string;
-  icon?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="overflow-hidden rounded-[13px] border border-line bg-surface">
-      {title && (
-        <div className="flex items-start justify-between gap-3 border-b border-line px-3 py-2.5">
-          <div>
-            <h2 className="text-[13px] font-semibold text-ink">{title}</h2>
-            {description && (
-              <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">{description}</p>
-            )}
-          </div>
-          {icon && <span className="mt-0.5 flex-shrink-0 text-ink-faint">{icon}</span>}
-        </div>
-      )}
-      <div className="space-y-3 px-3 py-3">{children}</div>
-    </section>
-  );
-}
-
 /**
  * 外观设置：主题、界面语言、界面字体（全局）、对话字号（只缩对话区）、实时预览。
  * 字体是全局的：设置页和对话一起换字族；字号只走 --ph-chat-scale，设置页微排版不动。
@@ -78,10 +57,10 @@ export function AppearanceSettingsPanel({
   onNotice,
 }: AppearanceSettingsPanelProps) {
   const t = useI18n();
-  const themeOptions: { value: ThemePreference; label: string; hint: string }[] = [
-    { value: 'system', label: t('themeFollowSystem'), hint: t('themeFollowSystemHint') },
-    { value: 'light', label: t('themeLight'), hint: t('themeLightHint') },
-    { value: 'dark', label: t('themeDark'), hint: t('themeDarkHint') },
+  const themeOptions: { value: ThemePreference; label: string }[] = [
+    { value: 'system', label: t('themeFollowSystem') },
+    { value: 'light', label: t('themeLight') },
+    { value: 'dark', label: t('themeDark') },
   ];
   const fontOptions: { value: FontPreset; label: string }[] = [
     { value: 'default', label: t('fontDefault') },
@@ -89,10 +68,10 @@ export function AppearanceSettingsPanel({
     { value: 'mono', label: t('fontMono') },
     { value: 'custom', label: t('fontCustom') },
   ];
-  const languageOptions: { value: LanguagePref; label: string; hint: string }[] = [
-    { value: 'auto', label: t('langAuto'), hint: t('langAutoHint') },
-    { value: 'zh-CN', label: t('langZh'), hint: t('langZhHint') },
-    { value: 'en', label: t('langEn'), hint: t('langEnHint') },
+  const languageOptions: { value: LanguagePref; label: string }[] = [
+    { value: 'auto', label: t('langAuto') },
+    { value: 'zh-CN', label: t('langZh') },
+    { value: 'en', label: t('langEn') },
   ];
   const [fontsOpen, setFontsOpen] = useState(false);
   const [fontQuery, setFontQuery] = useState('');
@@ -186,102 +165,85 @@ export function AppearanceSettingsPanel({
         })
       : [];
 
+  const customFontOpen = settings.fontPreset === 'custom' && fontsSupported;
+
   return (
     <div className="space-y-3">
-      <Card
-        title={t('appearanceThemeTitle')}
-        description={t('appearanceThemeDesc')}
-        icon={<Palette size={15} />}
-      >
-        <div className="grid grid-cols-3 gap-1.5">
-          {themeOptions.map((option) => {
-            const active = option.value === settings.theme;
-            return (
-              <Button
-                key={option.value}
-                type="button"
-                variant={active ? 'secondary' : 'outline'}
-                aria-pressed={active}
-                onClick={() => pickTheme(option.value)}
-                className={cn(
-                  'h-auto min-w-0 flex-col gap-0 whitespace-normal py-[7px]',
-                  active && 'border-brand/45 bg-brand/[0.07] text-ink',
-                )}
-              >
-                <span className="text-[13px] font-semibold">{option.label}</span>
-                <span className="mt-0.5 text-[12px] font-normal text-ink-faint">{option.hint}</span>
-              </Button>
-            );
-          })}
-        </div>
-      </Card>
+      <SettingsPanel divided>
+        <SettingsRow title={t('appearanceThemeTitle')} help={t('appearanceThemeDesc')}>
+          <Select
+            value={settings.theme}
+            onValueChange={(value) => pickTheme(value as ThemePreference)}
+          >
+            <SelectTrigger
+              aria-label={t('appearanceThemeTitle')}
+              className={settingsSelectTriggerClass}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {themeOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingsRow>
 
-      <Card
-        title={t('appearanceLanguageTitle')}
-        description={t('appearanceLanguageDesc')}
-        icon={<Globe size={15} />}
-      >
-        <div className="grid grid-cols-3 gap-1.5">
-          {languageOptions.map((option) => {
-            const active = option.value === settings.language;
-            return (
-              <Button
-                key={option.value}
-                type="button"
-                variant={active ? 'secondary' : 'outline'}
-                aria-pressed={active}
-                onClick={() => pickLanguage(option.value)}
-                className={cn(
-                  'h-auto min-w-0 flex-col gap-0 whitespace-normal py-[7px]',
-                  active && 'border-brand/45 bg-brand/[0.07] text-ink',
-                )}
-              >
-                <span className="text-[13px] font-semibold">{option.label}</span>
-                <span className="mt-0.5 text-[12px] font-normal text-ink-faint">{option.hint}</span>
-              </Button>
-            );
-          })}
-        </div>
-      </Card>
+        <SettingsRow title={t('appearanceLanguageTitle')} help={t('appearanceLanguageDesc')}>
+          <Select
+            value={settings.language}
+            onValueChange={(value) => pickLanguage(value as LanguagePref)}
+          >
+            <SelectTrigger
+              aria-label={t('appearanceLanguageTitle')}
+              className={cn(settingsSelectTriggerClass, 'min-w-[116px]')}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {languageOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingsRow>
 
-      <Card
-        title={t('appearanceFontTitle')}
-        description={t('appearanceFontDesc')}
-        icon={<Type size={15} />}
-      >
-        <div className="grid grid-cols-4 gap-1.5">
-          {fontChoices.map((option) => {
-            const active = option.value === settings.fontPreset;
-            const disabled = option.value === 'custom' && !fontsSupported;
-            return (
-              <Button
-                key={option.value}
-                type="button"
-                variant={active ? 'secondary' : 'outline'}
-                aria-pressed={active}
-                disabled={disabled}
-                onClick={() => pickFontPreset(option.value)}
-                className={cn(
-                  'h-auto min-w-0 flex-col gap-0 whitespace-normal px-1 py-[7px]',
-                  active && 'border-brand/45 bg-brand/[0.07] text-ink',
-                )}
-              >
-                <span
-                  className="text-[15px] leading-tight text-ink"
-                  style={{ fontFamily: glyphFont(option.value) }}
-                >
-                  Aa
-                </span>
-                <span className="mt-1 text-[12px] font-medium text-ink-soft">{option.label}</span>
-              </Button>
-            );
-          })}
-        </div>
-        {!fontsSupported && (
-          <p className="text-[12px] leading-relaxed text-ink-faint">{t('fontUnsupportedHint')}</p>
-        )}
-        {settings.fontPreset === 'custom' && fontsSupported && (
-          <div className="space-y-1.5">
+        <SettingsRow
+          title={t('appearanceFontTitle')}
+          help={
+            <>
+              {t('appearanceFontDesc')}
+              {!fontsSupported && ` ${t('fontUnsupportedHint')}`}
+            </>
+          }
+          className={cn(customFontOpen && 'pb-2')}
+        >
+          <Select
+            value={settings.fontPreset}
+            onValueChange={(value) => pickFontPreset(value as FontPreset)}
+          >
+            <SelectTrigger
+              aria-label={t('appearanceFontTitle')}
+              className={settingsSelectTriggerClass}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {fontChoices.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  <span style={{ fontFamily: glyphFont(option.value) }}>{option.label}</span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingsRow>
+
+        {customFontOpen && (
+          <div className="px-3.5 pb-3">
             <Button
               type="button"
               variant="outline"
@@ -293,12 +255,13 @@ export function AppearanceSettingsPanel({
               {settings.customFontName || t('fontPickLocal')}
             </Button>
             {fontsOpen && (
-              <div className="space-y-1.5 rounded-lg border border-line bg-app p-2">
+              <div className="mt-2 space-y-1.5 rounded-[10px] border border-line bg-app p-2">
                 <Input
                   aria-label={t('fontSearchAria')}
                   placeholder={t('fontSearchPlaceholder')}
                   value={fontQuery}
                   onChange={(event) => setFontQuery(event.target.value)}
+                  className="h-8 text-[12px]"
                 />
                 {fontLoad.status === 'loading' && (
                   <p className="px-1 py-2 text-[12px] text-ink-soft">{t('fontLoading')}</p>
@@ -389,72 +352,80 @@ export function AppearanceSettingsPanel({
             )}
           </div>
         )}
-      </Card>
+      </SettingsPanel>
 
-      <Card title={t('appearanceChatFontTitle')} description={t('appearanceChatFontDesc')}>
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[13px] text-ink-soft">{t('appearanceChatFontScale')}</span>
-            <span className="text-[12px] font-semibold tabular-nums text-ink">
-              {settings.chatFontScale}%
-            </span>
+      <SettingsPanel>
+        <SettingsRow
+          stacked
+          title={t('appearanceChatFontTitle')}
+          help={t('appearanceChatFontDesc')}
+        >
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[12px] text-ink-soft">{t('appearanceChatFontScale')}</span>
+              <span className="text-[12px] font-semibold tabular-nums text-ink">
+                {settings.chatFontScale}%
+              </span>
+            </div>
+            <Slider
+              aria-label={t('appearanceChatFontTitle')}
+              aria-valuetext={`${settings.chatFontScale}%`}
+              min={CHAT_FONT_SCALE_MIN}
+              max={CHAT_FONT_SCALE_MAX}
+              step={CHAT_FONT_SCALE_STEP}
+              value={settings.chatFontScale}
+              onValueChange={(value) => onChange({ chatFontScale: value })}
+            />
+            <div className="flex justify-between text-[12px] text-ink-faint">
+              <span>{CHAT_FONT_SCALE_MIN}%</span>
+              <span>100%</span>
+              <span>{CHAT_FONT_SCALE_MAX}%</span>
+            </div>
           </div>
-          <Slider
-            aria-label={t('appearanceChatFontTitle')}
-            aria-valuetext={`${settings.chatFontScale}%`}
-            min={CHAT_FONT_SCALE_MIN}
-            max={CHAT_FONT_SCALE_MAX}
-            step={CHAT_FONT_SCALE_STEP}
-            value={settings.chatFontScale}
-            onValueChange={(value) => onChange({ chatFontScale: value })}
-          />
-          <div className="flex justify-between text-[12px] text-ink-faint">
-            <span>{CHAT_FONT_SCALE_MIN}%</span>
-            <span>100%</span>
-            <span>{CHAT_FONT_SCALE_MAX}%</span>
-          </div>
-        </div>
-      </Card>
+        </SettingsRow>
+      </SettingsPanel>
 
-      <Card
+      <SettingsPanel
         title={t('appearancePreviewTitle')}
         description={t('appearancePreviewDesc')}
         icon={<Eye size={15} />}
       >
-        <div className="rounded-xl border border-line bg-app p-3">
-          <div className="flex justify-end">
-            <div className="ph-chat-bubble max-w-[86%] rounded-[16px] rounded-br-[4px] bg-bubble px-3.5 py-2.5 text-ink">
-              {t('previewUserMessage')}
+        <div className="px-3.5 py-3">
+          <div className="rounded-[10px] border border-line bg-app p-3">
+            <div className="flex justify-end">
+              <div className="ph-chat-bubble max-w-[86%] rounded-[16px] rounded-br-[4px] bg-bubble px-3.5 py-2.5 text-ink">
+                {t('previewUserMessage')}
+              </div>
+            </div>
+            <div className="ph-markdown mt-3">
+              <h4>{t('previewHeading')}</h4>
+              <p>{t('previewParagraph')}</p>
+              <ul>
+                <li>{t('previewBulletOne')}</li>
+                <li>{t('previewBulletTwo')}</li>
+              </ul>
+              <pre>
+                <code>{t('previewCode')}</code>
+              </pre>
             </div>
           </div>
-          <div className="ph-markdown mt-3">
-            <h4>{t('previewHeading')}</h4>
-            <p>{t('previewParagraph')}</p>
-            <ul>
-              <li>{t('previewBulletOne')}</li>
-              <li>{t('previewBulletTwo')}</li>
-            </ul>
-            <pre>
-              <code>{t('previewCode')}</code>
-            </pre>
-          </div>
         </div>
-      </Card>
+      </SettingsPanel>
 
-      <Card>
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-[13px] font-medium text-ink">{t('appearanceResetTitle')}</div>
-            <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
-              {t('appearanceResetDesc')}
-            </p>
-          </div>
-          <Button type="button" variant="outline" size="sm" onClick={resetAppearance}>
+      <SettingsPanel>
+        <SettingsRow title={t('appearanceResetTitle')} help={t('appearanceResetDesc')}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="text-[12px]"
+            onClick={resetAppearance}
+          >
             <RotateCcw size={13} />
             {t('appearanceResetButton')}
           </Button>
-        </div>
-      </Card>
+        </SettingsRow>
+      </SettingsPanel>
     </div>
   );
 }

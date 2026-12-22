@@ -54,7 +54,7 @@ describe('技能设置面板', () => {
     expect(html).toContain('还没有技能');
     expect(html).toContain('把这个流程存成技能');
     expect(html).toContain('新建技能');
-    expect(html).toContain('用 / 引用');
+    expect(html).toContain('刷新');
   });
 
   it('列表带名字、用途、来源和可访问的开关与操作', () => {

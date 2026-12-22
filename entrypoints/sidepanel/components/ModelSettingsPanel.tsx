@@ -1,12 +1,4 @@
-import {
-  Eye,
-  EyeOff,
-  Image as ImageIcon,
-  KeyRound,
-  RefreshCw,
-  ShieldCheck,
-  Type,
-} from 'lucide-react';
+import { ChevronDown, Eye, EyeOff, KeyRound, RefreshCw, ShieldCheck } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import {
   MAX_CONTEXT_WINDOW,
   MAX_MAX_OUTPUT,
@@ -43,6 +36,7 @@ import {
 import type { ProviderConfig } from '@/lib/ipc/protocol';
 import { cn } from '@/lib/utils';
 import { type MessageKey, t, useI18n } from '../lib/i18n';
+import { SettingsPanel, SettingsRow, settingsSelectTriggerClass } from './SettingsLayout';
 
 const PRESET_LABEL_KEYS: Record<string, MessageKey> = {
   zhipu: 'modelProviderZhipuLabel',
@@ -232,45 +226,36 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
   });
 
   return (
-    <section className="overflow-hidden rounded-[13px] border border-line bg-surface">
-      <div className="flex items-start justify-between gap-3 border-b border-line px-3 py-2.5">
-        <div>
-          <h2 className="text-[13px] font-semibold text-ink">{t('modelPanelTitle')}</h2>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">{t('modelPanelDesc')}</p>
-        </div>
-        <KeyRound size={15} className="mt-0.5 flex-shrink-0 text-ink-faint" />
-      </div>
-
-      <form onSubmit={handleSubmit} className="space-y-3 px-3 py-3">
-        <div>
-          <span className="mb-1.5 block text-[13px] font-semibold text-ink">
-            {t('modelProviderLabel')}
-          </span>
-          <div className="grid grid-cols-2 gap-1.5">
-            {PROVIDER_PRESETS.map((preset) => {
-              const active = preset.id === presetId;
-              return (
-                <Button
-                  key={preset.id}
-                  type="button"
-                  variant={active ? 'secondary' : 'outline'}
-                  onClick={() => selectPreset(preset)}
-                  className={cn(
-                    'h-auto min-w-0 flex-col items-start gap-0 whitespace-normal px-2.5 py-2 text-left',
-                    active && 'border-brand/45 bg-brand/[0.07] text-ink',
-                  )}
-                >
-                  <span className="block w-full text-[13px] font-semibold">
-                    {presetLabel(preset.id, preset.label)}
-                  </span>
-                  <span className="mt-0.5 block w-full truncate text-[12px] font-normal text-ink-faint">
-                    {preset.id === 'custom' ? t('modelCustomEndpoint') : preset.modelId}
-                  </span>
-                </Button>
-              );
-            })}
-          </div>
-        </div>
+    <SettingsPanel
+      title={t('modelPanelTitle')}
+      description={t('modelPanelDesc')}
+      icon={<KeyRound size={15} />}
+    >
+      <form onSubmit={handleSubmit} className="space-y-3 px-3.5 py-3">
+        <SettingsRow className="px-0 py-0" title={t('modelProviderLabel')}>
+          <Select
+            value={presetId}
+            onValueChange={(value) => {
+              const preset = findPreset(value);
+              if (preset) selectPreset(preset);
+            }}
+          >
+            <SelectTrigger
+              id="ph-provider"
+              aria-label={t('modelProviderLabel')}
+              className={cn(settingsSelectTriggerClass, 'w-[148px]')}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PROVIDER_PRESETS.map((preset) => (
+                <SelectItem key={preset.id} value={preset.id}>
+                  {presetLabel(preset.id, preset.label)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingsRow>
 
         <Field label="Base URL" hint={t('modelBaseUrlHint')} htmlFor="ph-base-url">
           <Input
@@ -352,99 +337,79 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
           </Select>
         </Field>
 
-        <div>
-          <div className="mb-1 flex items-baseline justify-between gap-2">
-            <Label>{t('modelCapabilityLabel')}</Label>
-            <span className="text-[12px] font-normal text-ink-faint">
-              {t('modelCapabilityHint')}
-            </span>
-          </div>
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-app p-1">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setSupportsImages(false)}
-              aria-pressed={!supportsImages}
-              className={cn(
-                'h-7 rounded-lg text-[12px]',
-                !supportsImages ? 'bg-surface text-ink shadow-sm' : 'text-ink-soft',
-              )}
-            >
-              <Type size={12} />
-              {t('modelTextOnly')}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setSupportsImages(true)}
-              aria-pressed={supportsImages}
-              className={cn(
-                'h-7 rounded-lg text-[12px]',
-                supportsImages ? 'bg-surface text-ink shadow-sm' : 'text-ink-soft',
-              )}
-            >
-              <ImageIcon size={12} />
-              {t('modelSupportsImages')}
-            </Button>
-          </div>
-          <p className="mt-1.5 text-[12px] leading-relaxed text-ink-faint">
-            {t('modelCapabilityNote')}
-          </p>
-        </div>
-
-        <Field
-          label={t('modelContextWindowLabel')}
-          hint={
-            contextWindow.trim()
-              ? t('modelCustomValue')
-              : t('modelAutoValue', [effectiveWindow.toLocaleString('en-US')])
-          }
-          htmlFor="ph-context-window"
+        <SettingsRow
+          className="px-0 py-0"
+          title={t('modelSupportsImages')}
+          help={t('modelCapabilityNote')}
         >
-          <Input
-            id="ph-context-window"
-            value={contextWindow}
-            onChange={(event) => setContextWindow(event.target.value)}
-            placeholder={String(effectiveWindow)}
-            inputMode="numeric"
-            spellCheck={false}
-            autoComplete="off"
+          <Switch
+            label={t('modelSupportsImages')}
+            checked={supportsImages}
+            onCheckedChange={setSupportsImages}
           />
-          <p className="mt-1.5 text-[12px] leading-relaxed text-ink-faint">
-            {t('modelContextWindowHelp')}
-          </p>
-        </Field>
+        </SettingsRow>
 
-        <Field
-          label={t('modelMaxOutputLabel')}
-          hint={
-            maxOutputTokens.trim()
-              ? t('modelCustomValue')
-              : t('modelAutoValue', [effectiveMaxOutput.toLocaleString('en-US')])
-          }
-          htmlFor="ph-max-output"
-        >
-          <Input
-            id="ph-max-output"
-            value={maxOutputTokens}
-            onChange={(event) => setMaxOutputTokens(event.target.value)}
-            placeholder={String(effectiveMaxOutput)}
-            inputMode="numeric"
-            spellCheck={false}
-            autoComplete="off"
-          />
-          <p className="mt-1.5 text-[12px] leading-relaxed text-ink-faint">
-            {t('modelMaxOutputHelp')}
-          </p>
-        </Field>
+        <details className="group rounded-[10px] border border-line bg-app/60">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 text-[12px] font-medium text-ink-soft">
+            {t('modelAdvancedSummary')}
+            <ChevronDown size={13} className="flex-shrink-0 transition group-open:rotate-180" />
+          </summary>
+          <div className="space-y-3 border-t border-line px-3 py-3">
+            <Field
+              label={t('modelContextWindowLabel')}
+              hint={
+                contextWindow.trim()
+                  ? t('modelCustomValue')
+                  : t('modelAutoValue', [effectiveWindow.toLocaleString('en-US')])
+              }
+              htmlFor="ph-context-window"
+            >
+              <Input
+                id="ph-context-window"
+                value={contextWindow}
+                onChange={(event) => setContextWindow(event.target.value)}
+                placeholder={String(effectiveWindow)}
+                inputMode="numeric"
+                spellCheck={false}
+                autoComplete="off"
+              />
+              <p className="mt-1.5 text-[12px] leading-relaxed text-ink-faint">
+                {t('modelContextWindowHelp')}
+              </p>
+            </Field>
 
-        <div className="flex items-start gap-2 rounded-xl bg-app px-3 py-2.5 text-[13px] leading-relaxed text-ink-soft">
+            <Field
+              label={t('modelMaxOutputLabel')}
+              hint={
+                maxOutputTokens.trim()
+                  ? t('modelCustomValue')
+                  : t('modelAutoValue', [effectiveMaxOutput.toLocaleString('en-US')])
+              }
+              htmlFor="ph-max-output"
+            >
+              <Input
+                id="ph-max-output"
+                value={maxOutputTokens}
+                onChange={(event) => setMaxOutputTokens(event.target.value)}
+                placeholder={String(effectiveMaxOutput)}
+                inputMode="numeric"
+                spellCheck={false}
+                autoComplete="off"
+              />
+              <p className="mt-1.5 text-[12px] leading-relaxed text-ink-faint">
+                {t('modelMaxOutputHelp')}
+              </p>
+            </Field>
+          </div>
+        </details>
+
+        <div className="flex items-start gap-2 rounded-[10px] bg-app px-3 py-2.5 text-[12px] leading-relaxed text-ink-soft">
           <ShieldCheck size={14} className="mt-0.5 flex-shrink-0 text-success" />
           <span>{t('modelPrivacyNote')}</span>
         </div>
 
         {error && (
-          <p className="rounded-xl border border-danger/25 bg-danger/[0.05] px-3 py-2 text-[13px] text-danger">
+          <p className="rounded-[10px] border border-danger/25 bg-danger/[0.05] px-3 py-2 text-[12px] text-danger">
             {error}
           </p>
         )}
@@ -454,6 +419,6 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
           {config ? t('modelSaveAndNewSession') : t('modelSaveConfig')}
         </Button>
       </form>
-    </section>
+    </SettingsPanel>
   );
 }

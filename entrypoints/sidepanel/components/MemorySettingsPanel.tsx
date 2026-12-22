@@ -1,5 +1,5 @@
 import { Brain, Loader2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -23,6 +23,7 @@ import {
 import { formatRelativeTime } from '@/lib/sessions/record';
 import { cn } from '@/lib/utils';
 import { type MessageKey, t, useI18n } from '../lib/i18n';
+import { SettingsPanel } from './SettingsLayout';
 
 const ORIGIN_LABEL_KEYS: Record<MemoryView['origin'], MessageKey> = {
   user: 'memoryOriginUser',
@@ -81,33 +82,6 @@ interface MemorySettingsPanelProps {
   onDelete: (id: string) => void;
   onToggle: (id: string, patch: { pinned?: boolean; enabled?: boolean }) => void;
   onClear: () => void;
-}
-
-function Panel({
-  title,
-  description,
-  icon,
-  children,
-}: {
-  title: string;
-  description?: string;
-  icon?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="overflow-hidden rounded-[13px] border border-line bg-surface">
-      <div className="flex items-start justify-between gap-3 border-b border-line px-3 py-2.5">
-        <div>
-          <h2 className="text-[13px] font-semibold text-ink">{title}</h2>
-          {description && (
-            <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">{description}</p>
-          )}
-        </div>
-        {icon && <span className="mt-0.5 flex-shrink-0 text-ink-faint">{icon}</span>}
-      </div>
-      <div className="px-3 py-2.5">{children}</div>
-    </section>
-  );
 }
 
 function scopeLabel(scope: MemoryView['scope']): string {
@@ -296,299 +270,303 @@ export function MemorySettingsPanel({
 
   if (editorOpen) {
     return (
-      <Panel
+      <SettingsPanel
         title={editingId ? t('memoryEditorTitleEdit') : t('memoryAdd')}
         description={t('memoryEditorDesc')}
         icon={<Brain size={15} />}
       >
-        <MemoryEditor
-          form={form}
-          editing={editingId !== null}
-          error={error}
-          onChange={setForm}
-          onCancel={() => {
-            setEditorOpen(false);
-            setEditingId(null);
-            setForm(EMPTY_FORM);
-          }}
-          onSave={(input) => onSave({ ...input, ...(editingId ? { id: editingId } : {}) })}
-        />
-      </Panel>
+        <div className="px-3.5 py-3">
+          <MemoryEditor
+            form={form}
+            editing={editingId !== null}
+            error={error}
+            onChange={setForm}
+            onCancel={() => {
+              setEditorOpen(false);
+              setEditingId(null);
+              setForm(EMPTY_FORM);
+            }}
+            onSave={(input) => onSave({ ...input, ...(editingId ? { id: editingId } : {}) })}
+          />
+        </div>
+      </SettingsPanel>
     );
   }
 
   const now = Date.now();
 
   return (
-    <Panel
-      title={t('memoryPanelTitle')}
-      description={t('memoryPanelDesc')}
-      icon={<Brain size={15} />}
-    >
-      <div className="flex items-start justify-between gap-3 border-b border-line pb-2.5">
-        <div className="min-w-0">
-          <p className="text-[13px] font-medium text-ink">{t('memoryEnabledLabel')}</p>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
-            {t('memoryEnabledHelp')}
-          </p>
+    <SettingsPanel>
+      <div className="px-3.5 py-2.5">
+        <div className="flex items-start justify-between gap-3 border-b border-line pb-2.5">
+          <div className="min-w-0">
+            <p className="text-[13px] font-medium text-ink">{t('memoryEnabledLabel')}</p>
+            <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
+              {t('memoryEnabledHelp')}
+            </p>
+          </div>
+          <Switch
+            label={t('memoryEnabledLabel')}
+            checked={memoryEnabled}
+            onCheckedChange={onToggleMemoryEnabled}
+          />
         </div>
-        <Switch
-          label={t('memoryEnabledLabel')}
-          checked={memoryEnabled}
-          onCheckedChange={onToggleMemoryEnabled}
-        />
-      </div>
 
-      <div className="flex items-center gap-2 py-2">
-        <Button
-          size="sm"
-          className="h-8 rounded-lg px-2.5 text-[13px]"
-          onClick={() => {
-            setForm(EMPTY_FORM);
-            setEditingId(null);
-            setEditorOpen(true);
-          }}
-        >
-          <Plus size={12} />
-          {t('memoryAdd')}
-        </Button>
-        <Button variant="ghost" size="sm" className="h-8 px-2 text-[13px]" onClick={onRefresh}>
-          {t('refresh')}
-        </Button>
-        <span className="ml-auto text-[12px] text-ink-faint">
-          {memories.length} / {MEMORY_MAX_COUNT}
-        </span>
-      </div>
-
-      <div className="mb-2 flex items-center gap-2 rounded-[11px] border border-line bg-app px-2.5 py-2">
-        <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-medium text-ink">{t('memoryOrganizeTitle')}</p>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
-            {t('memoryOrganizeDesc')}
-          </p>
+        <div className="flex items-center gap-2 py-2">
+          <Button
+            size="sm"
+            className="h-8 rounded-lg px-2.5 text-[13px]"
+            onClick={() => {
+              setForm(EMPTY_FORM);
+              setEditingId(null);
+              setEditorOpen(true);
+            }}
+          >
+            <Plus size={12} />
+            {t('memoryAdd')}
+          </Button>
+          <Button variant="ghost" size="sm" className="h-8 px-2 text-[13px]" onClick={onRefresh}>
+            {t('refresh')}
+          </Button>
+          <span className="ml-auto text-[12px] text-ink-faint">
+            {memories.length} / {MEMORY_MAX_COUNT}
+          </span>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-7 flex-shrink-0 px-2 text-[13px]"
-          disabled={organizing}
-          aria-label={t('memoryOrganizeAria')}
-          onClick={onOrganize}
-        >
-          {organizing ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />}
-          {organizing ? t('memoryOrganizing') : t('memoryOrganizeNow')}
-        </Button>
-      </div>
 
-      {error && <p className="pb-2 text-[13px] leading-relaxed text-danger">{error}</p>}
-      {notice && !error && (
-        <p className="pb-2 text-[13px] leading-relaxed text-ink-soft">{notice}</p>
-      )}
+        <div className="mb-2 flex items-center gap-2 rounded-[11px] border border-line bg-app px-2.5 py-2">
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-medium text-ink">{t('memoryOrganizeTitle')}</p>
+            <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
+              {t('memoryOrganizeDesc')}
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 flex-shrink-0 px-2 text-[13px]"
+            disabled={organizing}
+            aria-label={t('memoryOrganizeAria')}
+            onClick={onOrganize}
+          >
+            {organizing ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />}
+            {organizing ? t('memoryOrganizing') : t('memoryOrganizeNow')}
+          </Button>
+        </div>
 
-      {loading ? (
-        <p className="rounded-xl bg-app px-3 py-8 text-center text-[13px] leading-relaxed text-ink-faint">
-          {t('memoryLoading')}
-        </p>
-      ) : memories.length === 0 ? (
-        <p className="rounded-xl bg-app px-3 py-8 text-center text-[13px] leading-relaxed text-ink-faint">
-          {t('memoryEmpty')}
-        </p>
-      ) : (
-        <ul className="space-y-2">
-          {memories.map((memory) => {
-            const label = memory.content.slice(0, 16);
-            return (
-              <li
-                key={memory.id}
-                className={cn(
-                  'rounded-[11px] border border-line bg-app px-2.5 py-2',
-                  !memory.enabled && 'opacity-70',
-                )}
-              >
-                <div className="flex items-start gap-2">
-                  <Brain
-                    size={13}
-                    className="mt-0.5 flex-shrink-0 text-ink-soft"
-                    strokeWidth={1.7}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="break-words text-[13px] leading-relaxed text-ink">
-                      {memory.content}
-                      {!memory.enabled && (
-                        <span className="ml-1 text-[12px] text-ink-faint">
-                          {memory.disabledReason
-                            ? t('memoryDisabledReason', [memory.disabledReason])
-                            : t('memoryDisabled')}
-                        </span>
-                      )}
-                    </p>
-                    <p className="mt-1 text-[12px] text-ink-faint">
-                      {t(KIND_LABEL_KEYS[memory.kind])} · {scopeLabel(memory.scope)} ·{' '}
-                      {t(ORIGIN_LABEL_KEYS[memory.origin])} ·{' '}
-                      {formatRelativeTime(memory.updatedAt, now)}
-                      {memory.auto
-                        ? ` · ${
-                            memory.auto.kind === 'extract'
-                              ? t('memoryAutoExtractAt', [formatRelativeTime(memory.auto.at, now)])
-                              : t('memoryAutoOrganizeAt', [formatRelativeTime(memory.auto.at, now)])
-                          }`
-                        : ''}
-                    </p>
-                  </div>
-                </div>
+        {error && <p className="pb-2 text-[13px] leading-relaxed text-danger">{error}</p>}
+        {notice && !error && (
+          <p className="pb-2 text-[13px] leading-relaxed text-ink-soft">{notice}</p>
+        )}
 
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                  <span className="flex items-center gap-1.5 text-[12px] text-ink-soft">
-                    {t('memoryPinnedShort')}
-                    <Switch
-                      label={t('memoryPinSwitchAria', [label])}
-                      checked={memory.pinned}
-                      onCheckedChange={(checked) => onToggle(memory.id, { pinned: checked })}
+        {loading ? (
+          <p className="rounded-xl bg-app px-3 py-8 text-center text-[13px] leading-relaxed text-ink-faint">
+            {t('memoryLoading')}
+          </p>
+        ) : memories.length === 0 ? (
+          <p className="rounded-xl bg-app px-3 py-8 text-center text-[13px] leading-relaxed text-ink-faint">
+            {t('memoryEmpty')}
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {memories.map((memory) => {
+              const label = memory.content.slice(0, 16);
+              return (
+                <li
+                  key={memory.id}
+                  className={cn(
+                    'rounded-[11px] border border-line bg-app px-2.5 py-2',
+                    !memory.enabled && 'opacity-70',
+                  )}
+                >
+                  <div className="flex items-start gap-2">
+                    <Brain
+                      size={13}
+                      className="mt-0.5 flex-shrink-0 text-ink-soft"
+                      strokeWidth={1.7}
                     />
-                  </span>
-                  <span className="flex items-center gap-1.5 text-[12px] text-ink-soft">
-                    {t('memoryEnabledShort')}
-                    <Switch
-                      label={t('memoryEnabledSwitchAria', [label])}
-                      checked={memory.enabled}
-                      onCheckedChange={(checked) => onToggle(memory.id, { enabled: checked })}
-                    />
-                  </span>
-                  <div className="ml-auto flex items-center gap-0.5">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 px-2 text-[13px]"
-                      aria-label={t('memoryEditAria', [label])}
-                      onClick={() => {
-                        setForm(formFromMemory(memory));
-                        setEditingId(memory.id);
-                        setEditorOpen(true);
-                      }}
-                    >
-                      <Pencil size={11} />
-                      {t('edit')}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 px-2 text-[13px] hover:bg-danger/10 hover:text-danger"
-                      aria-label={t('memoryDeleteAria', [label])}
-                      onClick={() => setConfirmId(confirmId === memory.id ? null : memory.id)}
-                    >
-                      <Trash2 size={11} />
-                      {t('delete')}
-                    </Button>
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words text-[13px] leading-relaxed text-ink">
+                        {memory.content}
+                        {!memory.enabled && (
+                          <span className="ml-1 text-[12px] text-ink-faint">
+                            {memory.disabledReason
+                              ? t('memoryDisabledReason', [memory.disabledReason])
+                              : t('memoryDisabled')}
+                          </span>
+                        )}
+                      </p>
+                      <p className="mt-1 text-[12px] text-ink-faint">
+                        {t(KIND_LABEL_KEYS[memory.kind])} · {scopeLabel(memory.scope)} ·{' '}
+                        {t(ORIGIN_LABEL_KEYS[memory.origin])} ·{' '}
+                        {formatRelativeTime(memory.updatedAt, now)}
+                        {memory.auto
+                          ? ` · ${
+                              memory.auto.kind === 'extract'
+                                ? t('memoryAutoExtractAt', [
+                                    formatRelativeTime(memory.auto.at, now),
+                                  ])
+                                : t('memoryAutoOrganizeAt', [
+                                    formatRelativeTime(memory.auto.at, now),
+                                  ])
+                            }`
+                          : ''}
+                      </p>
+                    </div>
                   </div>
-                </div>
 
-                {confirmId === memory.id && (
-                  <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.05] px-2.5 py-1.5">
-                    <span className="text-[13px] text-danger">{t('memoryDeleteWarn')}</span>
-                    <div className="flex items-center gap-1.5">
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        className="h-7 rounded-md px-2 text-[13px]"
-                        onClick={() => {
-                          setConfirmId(null);
-                          onDelete(memory.id);
-                        }}
-                      >
-                        {t('confirmDelete')}
-                      </Button>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <span className="flex items-center gap-1.5 text-[12px] text-ink-soft">
+                      {t('memoryPinnedShort')}
+                      <Switch
+                        label={t('memoryPinSwitchAria', [label])}
+                        checked={memory.pinned}
+                        onCheckedChange={(checked) => onToggle(memory.id, { pinned: checked })}
+                      />
+                    </span>
+                    <span className="flex items-center gap-1.5 text-[12px] text-ink-soft">
+                      {t('memoryEnabledShort')}
+                      <Switch
+                        label={t('memoryEnabledSwitchAria', [label])}
+                        checked={memory.enabled}
+                        onCheckedChange={(checked) => onToggle(memory.id, { enabled: checked })}
+                      />
+                    </span>
+                    <div className="ml-auto flex items-center gap-0.5">
                       <Button
                         variant="ghost"
                         size="sm"
                         className="h-7 px-2 text-[13px]"
-                        onClick={() => setConfirmId(null)}
+                        aria-label={t('memoryEditAria', [label])}
+                        onClick={() => {
+                          setForm(formFromMemory(memory));
+                          setEditingId(memory.id);
+                          setEditorOpen(true);
+                        }}
                       >
-                        {t('cancel')}
+                        <Pencil size={11} />
+                        {t('edit')}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-2 text-[13px] hover:bg-danger/10 hover:text-danger"
+                        aria-label={t('memoryDeleteAria', [label])}
+                        onClick={() => setConfirmId(confirmId === memory.id ? null : memory.id)}
+                      >
+                        <Trash2 size={11} />
+                        {t('delete')}
                       </Button>
                     </div>
                   </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
 
-      {memories.length > 0 && (
-        <div className="mt-3 border-t border-line pt-2">
-          {confirmClear ? (
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.05] px-2.5 py-1.5">
-              <span className="text-[13px] text-danger">
-                {t('memoryClearConfirm', [String(memories.length)])}
-              </span>
-              <div className="flex items-center gap-1.5">
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  className="h-7 rounded-md px-2 text-[13px]"
-                  onClick={() => {
-                    setConfirmClear(false);
-                    onClear();
-                  }}
-                >
-                  {t('memoryConfirmClear')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 px-2 text-[13px]"
-                  onClick={() => setConfirmClear(false)}
-                >
-                  {t('cancel')}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-[13px] text-danger hover:bg-danger/[0.06] hover:text-danger"
-              onClick={() => setConfirmClear(true)}
-            >
-              <Trash2 size={11} />
-              {t('memoryClearAll')}
-            </Button>
-          )}
-        </div>
-      )}
-
-      {logs.length > 0 && (
-        <div className="mt-3 border-t border-line pt-2">
-          <p className="text-[13px] font-medium text-ink">{t('memoryLogsTitle')}</p>
-          <ul className="mt-1.5 space-y-1.5">
-            {logs.slice(0, 3).map((log) => (
-              <li key={log.id} className="rounded-[10px] border border-line bg-app px-2.5 py-2">
-                <p className="text-[12px] leading-relaxed text-ink-soft">
-                  {formatRelativeTime(log.at, now)} ·{' '}
-                  {log.kind === 'extract' ? t('memoryLogExtract') : t('memoryOrganizeNow')} ·{' '}
-                  {log.summary}
-                </p>
-                {log.details.length > 0 && (
-                  <ul className="mt-1 space-y-0.5">
-                    {log.details.map((detail) => (
-                      <li
-                        key={`${log.id}:${detail}`}
-                        className="break-words text-[12px] leading-relaxed text-ink-faint"
-                      >
-                        {detail}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            ))}
+                  {confirmId === memory.id && (
+                    <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.05] px-2.5 py-1.5">
+                      <span className="text-[13px] text-danger">{t('memoryDeleteWarn')}</span>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          className="h-7 rounded-md px-2 text-[13px]"
+                          onClick={() => {
+                            setConfirmId(null);
+                            onDelete(memory.id);
+                          }}
+                        >
+                          {t('confirmDelete')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-[13px]"
+                          onClick={() => setConfirmId(null)}
+                        >
+                          {t('cancel')}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
-        </div>
-      )}
+        )}
 
-      <p className="mt-3 border-t border-line pt-2 text-[12px] leading-relaxed text-ink-faint">
-        {t('memoryFootnote')}
-      </p>
-    </Panel>
+        {memories.length > 0 && (
+          <div className="mt-3 border-t border-line pt-2">
+            {confirmClear ? (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.05] px-2.5 py-1.5">
+                <span className="text-[13px] text-danger">
+                  {t('memoryClearConfirm', [String(memories.length)])}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    className="h-7 rounded-md px-2 text-[13px]"
+                    onClick={() => {
+                      setConfirmClear(false);
+                      onClear();
+                    }}
+                  >
+                    {t('memoryConfirmClear')}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-[13px]"
+                    onClick={() => setConfirmClear(false)}
+                  >
+                    {t('cancel')}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-[13px] text-danger hover:bg-danger/[0.06] hover:text-danger"
+                onClick={() => setConfirmClear(true)}
+              >
+                <Trash2 size={11} />
+                {t('memoryClearAll')}
+              </Button>
+            )}
+          </div>
+        )}
+
+        {logs.length > 0 && (
+          <div className="mt-3 border-t border-line pt-2">
+            <p className="text-[13px] font-medium text-ink">{t('memoryLogsTitle')}</p>
+            <ul className="mt-1.5 space-y-1.5">
+              {logs.slice(0, 3).map((log) => (
+                <li key={log.id} className="rounded-[10px] border border-line bg-app px-2.5 py-2">
+                  <p className="text-[12px] leading-relaxed text-ink-soft">
+                    {formatRelativeTime(log.at, now)} ·{' '}
+                    {log.kind === 'extract' ? t('memoryLogExtract') : t('memoryOrganizeNow')} ·{' '}
+                    {log.summary}
+                  </p>
+                  {log.details.length > 0 && (
+                    <ul className="mt-1 space-y-0.5">
+                      {log.details.map((detail) => (
+                        <li
+                          key={`${log.id}:${detail}`}
+                          className="break-words text-[12px] leading-relaxed text-ink-faint"
+                        >
+                          {detail}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <p className="mt-3 border-t border-line pt-2 text-[12px] leading-relaxed text-ink-faint">
+          {t('memoryFootnote')}
+        </p>
+      </div>
+    </SettingsPanel>
   );
 }

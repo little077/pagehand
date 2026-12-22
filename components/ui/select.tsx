@@ -11,8 +11,14 @@ function SelectGroup(props: React.ComponentProps<typeof SelectPrimitive.Group>) 
   return <SelectPrimitive.Group data-slot="select-group" {...props} />;
 }
 
-function SelectValue(props: React.ComponentProps<typeof SelectPrimitive.Value>) {
-  return <SelectPrimitive.Value data-slot="select-value" {...props} />;
+function SelectValue({ className, ...props }: React.ComponentProps<typeof SelectPrimitive.Value>) {
+  return (
+    <SelectPrimitive.Value
+      data-slot="select-value"
+      className={cn('truncate', className)}
+      {...props}
+    />
+  );
 }
 
 function SelectTrigger({
@@ -24,7 +30,7 @@ function SelectTrigger({
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        'flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-line-strong bg-surface px-2.5 text-[11.5px] text-ink outline-none transition focus-visible:border-brand-strong/75 focus-visible:ring-2 focus-visible:ring-brand/10 disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-ink-faint [&_svg]:pointer-events-none [&_svg]:shrink-0',
+        'flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-line-strong bg-surface px-3 text-[13px] text-ink outline-none transition focus-visible:border-brand-strong/75 focus-visible:ring-2 focus-visible:ring-brand/10 disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-ink-faint [&_svg]:pointer-events-none [&_svg]:shrink-0',
         className,
       )}
       {...props}
@@ -92,7 +98,7 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        'relative flex w-full cursor-default select-none items-center gap-2 rounded-lg py-1.5 pl-2 pr-8 text-[11.5px] outline-none focus:bg-surface-soft focus:text-ink data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+        'relative flex w-full cursor-default select-none items-center gap-2 rounded-lg py-1.5 pl-2 pr-8 text-[13px] outline-none focus:bg-surface-soft focus:text-ink data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
         className,
       )}
       {...props}

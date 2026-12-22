@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import type { ProfileMeta, ProfileRecord } from '@/lib/profile/types';
 import { formatRelativeTime } from '@/lib/sessions/record';
 import { t, useI18n } from '../lib/i18n';
+import { SettingsPanel } from './SettingsLayout';
 
 interface ProfileSettingsPanelProps {
   profiles: ProfileMeta[];
@@ -49,20 +50,8 @@ export function ProfileSettingsPanel({
   const visible = openName && detail?.name === openName ? detail : null;
 
   return (
-    <section className="overflow-hidden rounded-[13px] border border-line bg-surface">
-      <div className="flex items-start justify-between gap-3 border-b border-line px-3 py-2.5">
-        <div>
-          <h2 className="text-[13px] font-semibold text-ink">{t('profilePanelTitle')}</h2>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
-            {t('profilePanelDesc')}
-          </p>
-        </div>
-        <span className="mt-0.5 flex-shrink-0 text-ink-faint">
-          <FileText size={15} />
-        </span>
-      </div>
-
-      <div className="px-3 py-2.5">
+    <SettingsPanel>
+      <div className="px-3.5 py-2.5">
         <div className="flex items-center gap-2 pb-2">
           <Button
             type="button"
@@ -202,6 +191,6 @@ export function ProfileSettingsPanel({
           {t('profileFootnote')}
         </p>
       </div>
-    </section>
+    </SettingsPanel>
   );
 }

@@ -20,7 +20,7 @@ function InputGroupInput({ className, ...props }: React.ComponentProps<'input'>)
     <input
       data-slot="input-group-control"
       className={cn(
-        'h-full w-full min-w-0 flex-1 rounded-lg bg-transparent px-2.5 text-[11.5px] text-ink outline-none placeholder:text-ink-faint disabled:cursor-not-allowed disabled:opacity-50',
+        'h-full w-full min-w-0 flex-1 rounded-lg bg-transparent px-3 text-[13px] text-ink outline-none placeholder:text-ink-faint disabled:cursor-not-allowed disabled:opacity-50',
         className,
       )}
       {...props}
@@ -60,7 +60,7 @@ function InputGroupButton({
       type={type}
       variant={variant}
       size={size}
-      className={cn('h-7 gap-1 rounded-md px-2 text-[10px]', className)}
+      className={cn('h-7 gap-1 rounded-md px-2 text-[12px]', className)}
       {...props}
     />
   );

@@ -18,11 +18,8 @@
   "settingsSectionAbout": { "message": "关于" },
 
   "settingsStartupResume": { "message": "继续上次" },
-  "settingsStartupResumeHint": { "message": "恢复最近会话" },
   "settingsStartupNew": { "message": "新对话" },
-  "settingsStartupNewHint": { "message": "从空白开始" },
   "settingsStartupHistory": { "message": "历史记录" },
-  "settingsStartupHistoryHint": { "message": "打开会话列表" },
 
   "settingsToolReadTab": { "message": "读取标签页" },
   "settingsToolInteract": { "message": "页面操作" },
@@ -30,7 +27,6 @@
   "settingsToolScreenshot": { "message": "截图" },
   "settingsToolPdf": { "message": "读取 PDF" },
 
-  "settingsConnectionKicker": { "message": "使用你自己的 API Key" },
   "settingsConnectionTitle": { "message": "连接一个模型" },
   "settingsConnectionDesc": {
     "message": "请求由扩展后台直接发往你填写的端点，Pagehand 不设代理服务器。"
@@ -38,8 +34,6 @@
 
   "settingsPrefsHeading": { "message": "使用偏好" },
   "settingsPrefsDesc": { "message": "控制打开方式与安全边界，设置会立即生效。" },
-  "settingsStartupPanelTitle": { "message": "启动与运行" },
-  "settingsStartupPanelDesc": { "message": "决定面板打开时先给你什么。" },
   "settingsStartupRowName": { "message": "打开侧边栏时" },
   "settingsStartupRowHelp": { "message": "每次打开侧边栏默认展示的内容。" },
 
@@ -47,11 +41,7 @@
   "settingsConfirmRowHelp": { "message": "付款、删除、发布、提交表单前暂停，等你确认后才执行。" },
   "settingsConfirmAlwaysOn": { "message": "始终开启" },
   "settingsConfirmSwitchLabel": { "message": "高风险操作前确认，始终开启且不可关闭" },
-  "settingsConfirmExplanation": {
-    "message": "这一项固定在开启状态，无法关闭：付款、删除、发布都无法撤销，关掉确认等于允许模型在你看不到的时候替你动手。不想执行某次操作时，在确认卡片上拒绝即可，这次不会执行。"
-  },
 
-  "settingsAdvancedSummary": { "message": "高级选项 · 运行上限" },
   "settingsGuardrailPanelTitle": { "message": "运行护栏" },
   "settingsGuardrailPanelDesc": {
     "message": "控制一轮任务最多跑多少次模型请求，以及完成后是否自动沉淀经验。"
@@ -60,8 +50,6 @@
   "settingsIterationRowHelp": {
     "message": "按模型请求次数计：模型每回复一次算 1 次（不管这条回复里带几个工具调用）。到上限后如果还要求继续调工具，就停下并提示你回复「继续」。关闭后不限制次数。"
   },
-  "settingsIterationStatusOn": { "message": "已开启" },
-  "settingsIterationStatusOff": { "message": "已关闭，不限制迭代次数" },
   "settingsIterationSwitchLabel": { "message": "每轮迭代上限" },
   "settingsIterationMaxPrefix": { "message": "一轮最多" },
   "settingsIterationMaxSuffix": {
@@ -82,13 +70,11 @@
     "message": "模型需要查外部资料时，会在后台标签页里用这个引擎搜索"
   },
 
-  "settingsAppearanceKicker": { "message": "按你的习惯显示" },
   "settingsAppearanceTitle": { "message": "外观" },
   "settingsAppearanceDesc": {
     "message": "主题、字体与对话字号，改动会立即应用并保存在本机。"
   },
 
-  "settingsSkillKicker": { "message": "沉淀下来，下次直接用" },
   "settingsSkillTitle": { "message": "技能" },
   "settingsSkillDesc": {
     "message": "把跑通的流程存成技能；匹配到同类任务时它会先读正文再做，也可以在输入框里用 / 手动引用。"
@@ -103,20 +89,16 @@
   "settingsMemoryDesc": {
     "message": "用户确认过的偏好、口径和事实跨会话保留；置顶的进常驻提示，其余按需检索。"
   },
-  "settingsMemoryOrganizePanelTitle": { "message": "记忆整理" },
   "settingsAutoExtractRowName": { "message": "自动提炼经验" },
   "settingsAutoExtractRowHelp": {
     "message": "每轮正常完成且至少 3 次模型请求时，额外向模型发一次请求，从这一轮里提炼记忆并自动写入（不弹确认卡）。会带上已有记忆清单：同一主题改写原条、相似重复合并、矛盾或过时停用（不删除），变更记进记忆页的整理记录。"
   },
   "settingsAutoExtractNeedMemory": { "message": "需要先开启跨会话记忆" },
-  "settingsAutoExtractStatusOn": { "message": "已开启：每轮达标任务多一次模型请求" },
-  "settingsAutoExtractStatusOff": { "message": "已关闭（默认）" },
   "settingsAutoExtractSwitchLabel": { "message": "自动提炼经验" },
 
-  "settingsPermissionsKicker": { "message": "用到再开，随时能撤" },
   "settingsPermissionsTitle": { "message": "浏览器权限" },
   "settingsPermissionsDesc": {
-    "message": "书签、历史、下载这些数据在浏览器里，不在页面上。安装时不申请，第一次用到时再允许；撤销后 chrome_api 会停下来提示重新授权。"
+    "message": "书签、历史、下载这些数据在浏览器里，不在页面上。安装时不申请，第一次用到时再打开开关；撤销后 chrome_api 会停下来提示重新授权。"
   },
 
   "settingsFilesHeading": { "message": "文件" },
@@ -125,10 +107,6 @@
 
   "settingsGrantsHeading": { "message": "网站授权" },
   "settingsGrantsDesc": { "message": "授权按站点和工具分别记录，随时可以撤回。" },
-  "settingsGrantsPanelTitle": { "message": "网站授权" },
-  "settingsGrantsPanelDesc": {
-    "message": "读取你正在看的页面之外的内容、或执行页面操作前，需要先授权。"
-  },
   "settingsGrantsEmpty": {
     "message": "还没有站点授权。首次读取其他标签页或执行页面操作时会先问你。"
   },
@@ -147,10 +125,6 @@
 
   "settingsLocalDataHeading": { "message": "本地数据" },
   "settingsLocalDataDesc": { "message": "删除后无法恢复。" },
-  "settingsLocalDataPanelTitle": { "message": "本地数据" },
-  "settingsLocalDataPanelDesc": {
-    "message": "会话、工具截图和页面快照都存在这台电脑的浏览器里。"
-  },
   "settingsClearSessionsName": { "message": "清除全部会话" },
   "settingsClearSessionsHelp": {
     "message": "删除历史会话、附件、页面快照和跨会话记忆；站点授权和模型配置会保留。"
@@ -232,21 +206,15 @@
   "aboutWechatScan": { "message": "打开微信「扫一扫」，关注公众号。" },
 
   "themeFollowSystem": { "message": "跟随系统" },
-  "themeFollowSystemHint": { "message": "随浏览器深浅色切换" },
   "themeLight": { "message": "浅色" },
-  "themeLightHint": { "message": "纸色底、深色字" },
   "themeDark": { "message": "深色" },
-  "themeDarkHint": { "message": "夜间不刺眼" },
   "fontDefault": { "message": "默认" },
   "fontSerif": { "message": "衬线" },
   "fontMono": { "message": "等宽" },
   "fontCustom": { "message": "自定义" },
   "langAuto": { "message": "跟随浏览器" },
-  "langAutoHint": { "message": "按浏览器界面语言自动选择" },
   "langZh": { "message": "简体中文" },
-  "langZhHint": { "message": "始终使用中文界面" },
   "langEn": { "message": "English" },
-  "langEnHint": { "message": "始终使用英文界面" },
   "noticeThemeUpdated": { "message": "主题已更新" },
   "noticeLanguageUpdated": { "message": "界面语言已更新" },
   "noticeFontUpdated": { "message": "字体已更新" },
@@ -298,7 +266,7 @@
   "appearanceResetButton": { "message": "恢复默认" },
 
   "permDeniedHint": {
-    "message": "没有获得「$LABEL$」权限。需要用到时再点一次就行。",
+    "message": "没有获得「$LABEL$」权限。需要用到时再打开开关就行。",
     "placeholders": { "label": { "content": "$1" } }
   },
   "permRevoked": {
@@ -309,18 +277,12 @@
     "message": "已允许「$LABEL$」",
     "placeholders": { "label": { "content": "$1" } }
   },
-  "permIntroA": { "message": "这些权限只给" },
-  "permIntroB": {
-    "message": "用：读浏览器数据、整理书签、看下载。安装时不会申请，第一次用到某项时才需要点「允许」；授权按浏览器记住，随时可以在这里撤销。"
-  },
-  "permBusy": { "message": "处理中…" },
   "permRevoke": { "message": "撤销" },
-  "permAllow": { "message": "允许" },
-
-  "profilePanelTitle": { "message": "档案" },
-  "profilePanelDesc": {
-    "message": "跨会话复用的长期资料（例如求职流程里的简历档案）。每次写入都要你先确认，这里可以查看或删除。"
+  "permSwitchLabel": {
+    "message": "允许「$LABEL$」权限",
+    "placeholders": { "label": { "content": "$1" } }
   },
+
   "profileCount": {
     "message": "$COUNT$ 份",
     "placeholders": { "count": { "content": "$1" } }
@@ -355,7 +317,7 @@
   "searchPreviewQuery": { "message": "示例关键词" },
   "searchDefaultEngine": { "message": "默认搜索引擎" },
   "searchDefaultEngineDesc": {
-    "message": "搜索词会发给你选择的引擎；主引擎被拦截时自动降级到其它内置引擎。换引擎只影响之后的搜索。"
+    "message": "搜索词会发给你选择的引擎；主引擎被拦截时自动降级到其它内置引擎，改动只影响之后的搜索。"
   },
   "searchDeleteEngineAria": {
     "message": "删除 $NAME$",
@@ -385,10 +347,6 @@
   "searchCloseTabOff": { "message": "保留最多 3 个后台标签页复用（可并行搜索）" },
   "searchCloseTabSwitchLabel": { "message": "搜索完成后关闭后台标签页" },
   "searchEngineLabelBaidu": { "message": "百度" },
-  "searchEngineHintBing": { "message": "英文与技术内容更稳" },
-  "searchEngineHintBaidu": { "message": "中文内容更全" },
-  "searchEngineHintGoogle": { "message": "全球覆盖最广" },
-  "searchEngineHintDdg": { "message": "无追踪、结构稳定" },
 
   "modelPanelTitle": { "message": "模型连接" },
   "modelPanelDesc": { "message": "Bring your own key。密钥只保存在这台电脑的浏览器里。" },
@@ -398,7 +356,6 @@
   "modelProviderDashscopeLabel": { "message": "阿里通义" },
   "modelZhipuKeyHint": { "message": "以 . 分隔的 API Key" },
   "modelCustomKeyHint": { "message": "任意 OpenAI 兼容端点" },
-  "modelCustomEndpoint": { "message": "任意兼容端点" },
   "modelBaseUrlHint": { "message": "OpenAI 兼容端点" },
   "modelApiKeyHint": { "message": "只写本机" },
   "modelHideKey": { "message": "隐藏密钥" },
@@ -414,13 +371,11 @@
   "modelFetchFirst": { "message": "先获取模型列表" },
   "modelSelectModelAria": { "message": "选择模型" },
   "modelNoModels": { "message": "暂无模型可选" },
-  "modelCapabilityLabel": { "message": "能力" },
-  "modelCapabilityHint": { "message": "模型属性" },
-  "modelTextOnly": { "message": "纯文本" },
-  "modelSupportsImages": { "message": "支持图片" },
+  "modelSupportsImages": { "message": "支持图片输入" },
   "modelCapabilityNote": {
-    "message": "不确定就选纯文本；切换模型后请重新确认一次能力。"
+    "message": "不确定就保持关闭；切换模型后请重新确认一次能力。"
   },
+  "modelAdvancedSummary": { "message": "高级选项 · 上下文与输出" },
   "modelContextWindowLabel": { "message": "上下文窗口" },
   "modelCustomValue": { "message": "按填写值" },
   "modelAutoValue": {
@@ -457,10 +412,6 @@
     }
   },
 
-  "memoryPanelTitle": { "message": "记忆" },
-  "memoryPanelDesc": {
-    "message": "让 Agent 记住你的偏好和口径；跨会话仍然成立，随时可以改或删。"
-  },
   "memoryEnabledLabel": { "message": "启用跨会话记忆" },
   "memoryEnabledHelp": {
     "message": "关闭后不再把记忆放进系统提示，Agent 也不能调用 memory 工具；已保存的记忆仍留在这里，不会被删除。"
@@ -558,10 +509,6 @@
     "message": "记忆只保存在这台电脑的浏览器里，不会上传到 Pagehand 服务器；但会随请求发给你自己配置的模型。写入、修改、删除都会立即生效。"
   },
 
-  "skillPanelTitle": { "message": "技能" },
-  "skillPanelDesc": {
-    "message": "把跑通的流程存成技能；以后遇到同类任务，或你在输入框里用 / 引用它时，它会先读这份说明再做。"
-  },
   "skillEditTitle": { "message": "编辑技能" },
   "skillNew": { "message": "新建技能" },
   "skillEditorDesc": {

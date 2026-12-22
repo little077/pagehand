@@ -11,13 +11,10 @@ describe('外观面板', () => {
     createElement(AppearanceSettingsPanel, { settings: DEFAULT_UI_SETTINGS, onChange: noop }),
   );
 
-  it('展示主题、字体、对话字号、预览与恢复默认', () => {
-    expect(html).toContain('跟随系统');
-    expect(html).toContain('浅色');
-    expect(html).toContain('深色');
-    expect(html).toContain('默认');
-    expect(html).toContain('衬线');
-    expect(html).toContain('等宽');
+  it('按行展示主题、语言、字体、对话字号、预览与恢复默认', () => {
+    expect(html).toContain('主题');
+    expect(html).toContain('界面语言');
+    expect(html).toContain('界面字体');
     expect(html).toContain('对话字号');
     expect(html).toContain('100%');
     expect(html).toContain('ph-chat-bubble');
@@ -25,15 +22,28 @@ describe('外观面板', () => {
     expect(html).toContain('恢复默认外观');
   });
 
-  it('不支持读取本机字体时默认隐藏「自定义」；已是自定义时仍如实显示', () => {
-    expect(html).not.toContain('>自定义</span>');
-    const customHtml = renderToStaticMarkup(
-      createElement(AppearanceSettingsPanel, {
-        settings: { ...DEFAULT_UI_SETTINGS, fontPreset: 'custom', customFontName: 'KaiTi' },
-        onChange: noop,
-      }),
-    );
-    expect(customHtml).toContain('>自定义</span>');
-    expect(customHtml).toContain('不支持读取本机字体');
+  it('本机字体不可用时只给内置字体，自定义字体入口不出现', () => {
+    expect(html).toContain('不支持读取本机字体');
+    expect(html).not.toContain('选择本机字体');
+    expect(html).not.toContain('KaiTi');
+  });
+
+  it('本机字体可用且选中自定义字体时，展示当前字体与选择入口', () => {
+    const host = window as { queryLocalFonts?: () => Promise<never[]> };
+    const original = host.queryLocalFonts;
+    host.queryLocalFonts = () => Promise.resolve([]);
+    try {
+      const customHtml = renderToStaticMarkup(
+        createElement(AppearanceSettingsPanel, {
+          settings: { ...DEFAULT_UI_SETTINGS, fontPreset: 'custom', customFontName: 'KaiTi' },
+          onChange: noop,
+        }),
+      );
+      expect(customHtml).toContain('KaiTi');
+      expect(customHtml).not.toContain('不支持读取本机字体');
+    } finally {
+      if (original === undefined) delete host.queryLocalFonts;
+      else host.queryLocalFonts = original;
+    }
   });
 });
