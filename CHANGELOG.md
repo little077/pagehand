@@ -148,6 +148,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### 修复 / Fixed
 
+- 主模型请求在连接失败或服务临时出错（408、409、429、500、502、503、504 与网络错误）时自动重试，最多共发 3 次请求，遵守服务端返回的 Retry-After，要求等待超过 30 秒时直接报错；只在拿到响应流之前重试，已经输出正文或执行过工具后不会重放整轮。余额或套餐耗尽的 429（`insufficient_quota`、`insufficient_balance`、`billing_hard_limit_reached`、智谱 `1308`）与 400、401、403、404 不重试，即使网关标了 `x-should-retry: true`。停止或切换会话时，等待响应头、读取响应体和退避等待中的请求都会立即取消。
+- Main model requests now retry automatically after connection failures or transient server errors (408, 409, 429, 500, 502, 503, 504 and network errors), up to 3 requests in total, honoring `Retry-After` and failing at once when the server asks to wait more than 30 seconds. Retries only happen before a response stream is obtained; once text has been emitted or tools have run, nothing is replayed. Quota or balance exhaustion on 429 (`insufficient_quota`, `insufficient_balance`, `billing_hard_limit_reached`, Zhipu `1308`) and 400, 401, 403, 404 are never retried, even if a gateway sends `x-should-retry: true`. Stopping or switching chats cancels the request immediately, whether it is waiting for headers, reading the body or backing off.
+
+- 单次模型调用看门狗改为从发起请求开始计时，等待响应头和重试共用同一份时间（45 秒提醒、120 秒无输出超时、10 分钟总上限），不再等收到响应头后才开始判超时；停止或切换会话时立即清理计时器。任务初始化期间停止则不再发出模型请求。
+- The per-call watchdog now starts counting when the request is issued, so waiting for headers and retries share the same clock (45 s warning, 120 s idle timeout, 10 min hard cap) instead of starting only after response headers arrive; stopping or switching chats clears the timer immediately. Stopping during task setup no longer issues a model request.
+
+- 上下文自动压缩次数改为按用户任务计算：发新消息时重置本轮自动压缩次数、冷却与连续失败计数，已有会话摘要和正在进行的压缩保留；手动压缩不占自动次数，自动额度用完后仍可手动压缩；手动压缩进行中发新消息会等它完成并复用同一个检查点，停止新任务不会取消用户发起的手动压缩。
+- Automatic context compaction limits are now per user turn: a new user message resets the automatic count, cooldown and consecutive-failure count while keeping existing summaries and any in-flight compaction; manual compaction doesn't count toward the automatic limit and still works after it is spent; sending a new message during a manual compaction waits for it and reuses the same checkpoint, and stopping the new turn doesn't cancel the manually started compaction.
+
+- 读取后台 PDF 标签页现在需要用户确认：按站点记住 PDF 读取授权，与网页正文的 `read_tab` 授权互不通用；后台本地 `file://` PDF 只允许单次确认，不持久化本地文件授权；会话文件里的 PDF 不读取标签页、不申请授权。确认期间标签页地址发生变化（包括查询参数不同或同站点换了另一份 PDF）会阻止读取；找不到授权目标时直接拒绝解析。
+- Reading a background PDF tab now asks for confirmation: PDF grants are remembered per site and are not shared with `read_tab` page-text grants; background local `file://` PDFs can be allowed only once per confirmation and never persist; PDFs stored as session files don't touch tabs or ask for permission. If the tab's address changes while the confirmation is open (including different query parameters or another PDF on the same site), reading is blocked; a missing permission target fails closed.
+
 - 截图优先在后台裁剪和缩放。离屏页面启动较慢或失去响应时，截图、网页转换和 PDF 读取会检查连接并尝试恢复。
 - 点击、悬停和填写时，已能操作的元素保持原位。需要滚动时尽量只移动必要距离，并检查吸顶栏遮挡。
 
