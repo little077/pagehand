@@ -198,6 +198,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### 变更 / Changed
 
+- 设置页统一布局与控件：各面板共用同一套页头、小节标题、分组卡片与设置行，去掉重复的面板标题栏；启动方式、主题、界面语言、字体、默认搜索引擎、模型提供商改为下拉选择，「添加自定义引擎」收进搜索引擎下拉框并在新增后自动选中；浏览器权限由允许 / 撤销按钮改为逐行开关；模型图片输入改为开关，上下文窗口、最大输出与运行护栏收进折叠区；开关放大为 36×20，输入类控件字号提升到 13px。
+- Settings now share one layout and control set across panels: a common page head, section heading, grouped card and settings row replace duplicated panel titles; startup view, theme, interface language, font, default search engine and model provider become dropdowns, with "add custom engine" moved into the search engine dropdown and selected right after creation; browser permissions are per-row switches instead of allow/revoke buttons; image input is a switch, while context window, max output and run guardrails fold under advanced sections; switches grow to 36×20 and input controls use 13px text.
+
 - 单轮模型请求上限默认开启，每轮最多 150 次，可在设置中调整或关闭。自动续答也计入次数，最后一次请求返回完整答案时会正常结束。
 - 接近设置的单轮模型请求上限时，运行会动态进入收尾阶段，停止新的搜索和页面操作，优先保存已有成果与续作进度，并把最后一次请求留给总结。
 - 招聘岗位采集可在同一搜索页依次核对最多 4 个岗位详情，每 20 个岗位或暂停时增量更新原报告和续采位置。单城或试采不建清单，正式多城任务按城市显示进度。技能设置页可核对安装版本与内置模板是否一致。
