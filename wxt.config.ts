@@ -8,7 +8,7 @@ export default defineConfig({
     name: '__MSG_appName__',
     description: '__MSG_appDesc__',
     default_locale: 'zh_CN',
-    version: '0.2.3',
+    version: '0.2.4',
     permissions: [
       'sidePanel',
       'storage',

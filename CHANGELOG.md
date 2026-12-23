@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### 新增 / Added
 
+- 设置页新增「备份与恢复」：本地备份支持把所选分类（会话记录含附件与会话文件、技能与档案、跨会话记忆、设置、模型密钥）打包成 `.zip` 导出与恢复，可选口令加密；WebDAV 快照库支持测试连接、保存/断开、上传、列表、恢复与删除，默认只保留最近 10 份 Pagehand 快照且不改动目录里的其他文件。恢复前可预览清单并选择合并或替换，模型密钥单独存放并在加密时隐藏。
+- Settings now includes Backup & restore: export/restore a local `.zip` with selectable categories (sessions with attachments and session files, skills & profiles, memories, settings, model API key) and optional passphrase encryption; a WebDAV snapshot store supports test/save/disconnect, upload, list, restore and delete, keeping the latest 10 Pagehand snapshots by default without touching other files in the folder. Restore previews the manifest first and supports merge or replace; the model API key is stored separately and encrypted when enabled.
+
 - 设置页支持国际化：全部设置界面文案收进 `public/_locales`（`zh_CN` 与 `en` 双目录），「外观 → 界面语言」可切换跟随浏览器 / 简体中文 / English，切换后立即生效并保存在本机；扩展名称与描述也随浏览器语言显示中英文。
 - Settings page is now internationalized: all settings UI copy lives in `public/_locales` (both `zh_CN` and `en`); Appearance → Interface language lets you switch between Follow browser / 简体中文 / English, applied immediately and saved locally. The extension name and description also follow the browser language.
 - 聊天中按时间交替展示模型正文和可折叠的工具组。工具调用期间在对应工具组下方显示进度条（步数、请求数、token、耗时与上下文窗口占用），工具调用结束后进度条消失并显示「已完成」，后续正文接在下方。
@@ -197,6 +200,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Saved tool results are now scoped to their chat. An identifier alone no longer grants access from another chat.
 
 ### 变更 / Changed
+
+- 设置页移除底部「完成」按钮与状态条，仅保留左上角返回按钮；原来只在底部条闪现的提示一并移除。
+- Removed the bottom Done button and status bar from Settings; the top-left back button is the only way back, and the transient footer notices are gone.
 
 - 设置页统一布局与控件：各面板共用同一套页头、小节标题、分组卡片与设置行，去掉重复的面板标题栏；启动方式、主题、界面语言、字体、默认搜索引擎、模型提供商改为下拉选择，「添加自定义引擎」收进搜索引擎下拉框并在新增后自动选中；浏览器权限由允许 / 撤销按钮改为逐行开关；模型图片输入改为开关，上下文窗口、最大输出与运行护栏收进折叠区；开关放大为 36×20，输入类控件字号提升到 13px。
 - Settings now share one layout and control set across panels: a common page head, section heading, grouped card and settings row replace duplicated panel titles; startup view, theme, interface language, font, default search engine and model provider become dropdowns, with "add custom engine" moved into the search engine dropdown and selected right after creation; browser permissions are per-row switches instead of allow/revoke buttons; image input is a switch, while context window, max output and run guardrails fold under advanced sections; switches grow to 36×20 and input controls use 13px text.
