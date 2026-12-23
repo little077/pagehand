@@ -24,7 +24,7 @@
 | `lib/sessions/store.ts` | 新增 `clearAllSessions`（删除整个 IndexedDB 库） |
 | `lib/ipc/protocol.ts` + `entrypoints/background.ts` | `list_grants` / `revoke_grant` / `load_ui_settings` / `save_ui_settings` / `clear_local_data` |
 
-设置即时生效，底部状态条显示「所有更改已保存」，不做草稿态。
+设置即时生效，不做草稿态。
 
 ## 没做
 

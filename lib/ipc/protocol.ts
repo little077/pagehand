@@ -1,6 +1,15 @@
 import type { GrantKey } from '@/lib/agent/grants';
 import type { AskQuestion, InteractionStatus } from '@/lib/agent/interactions';
 import type { RunStopInfo, StopReason } from '@/lib/agent/run-stop';
+import type {
+  BackupCategory,
+  BackupManifest,
+  BackupOptions,
+  BackupRestoreResult,
+  RestoreStrategy,
+  WebDavConfig,
+  WebDavSnapshot,
+} from '@/lib/backup/types';
 import type { UiSettings } from '@/lib/config/ui-settings';
 import type { ContextSnapshot, ContextTraceEvent, WorkingMemory } from '@/lib/context/types';
 import type { FlowRun, FlowSummary } from '@/lib/flow/types';
@@ -484,7 +493,34 @@ export type UiToBg =
       values?: Record<string, string>;
       /** 上传卡片带回的文件（base64），只走内存与 Port，后台落进会话文件。 */
       files?: FileAttachment[];
-    };
+    }
+  | { type: 'backup_create_local'; requestId: string; options: BackupOptions }
+  | {
+      type: 'backup_restore_begin';
+      requestId: string;
+      totalBytes: number;
+      categories: BackupCategory[];
+      strategy: RestoreStrategy;
+      password?: string;
+    }
+  | { type: 'backup_restore_chunk'; requestId: string; base64: string }
+  | { type: 'backup_restore_commit'; requestId: string }
+  | { type: 'webdav_get_config'; requestId: string }
+  | { type: 'webdav_test'; requestId: string; config: WebDavConfig }
+  | { type: 'webdav_save'; requestId: string; config: WebDavConfig }
+  | { type: 'webdav_remove'; requestId: string }
+  | { type: 'webdav_list'; requestId: string }
+  | { type: 'webdav_backup'; requestId: string; options: BackupOptions }
+  | { type: 'webdav_preview'; requestId: string; name: string }
+  | {
+      type: 'webdav_restore';
+      requestId: string;
+      name: string;
+      categories: BackupCategory[];
+      strategy: RestoreStrategy;
+      password?: string;
+    }
+  | { type: 'webdav_delete'; requestId: string; name: string };
 
 export type BgToUi =
   | ({ type: 'ready'; workerStartedAt?: number } & SessionSnapshot)
@@ -609,6 +645,26 @@ export type BgToUi =
   | { type: 'local_data_cleared' }
   | { type: 'models'; requestId: string; models: string[] }
   | { type: 'models_error'; requestId: string; message: string }
+  | { type: 'backup_export_start'; requestId: string; name: string; totalBytes: number }
+  | { type: 'backup_export_chunk'; requestId: string; base64: string }
+  | { type: 'backup_export_done'; requestId: string }
+  | { type: 'backup_restore_result'; requestId: string; result: BackupRestoreResult }
+  | { type: 'backup_error'; requestId: string; code?: string; message: string }
+  | { type: 'webdav_config'; requestId: string; config: WebDavConfig | null }
+  | { type: 'webdav_test_result'; requestId: string; ok: boolean; code?: string; message?: string }
+  | { type: 'webdav_saved'; requestId: string; config: WebDavConfig }
+  | { type: 'webdav_removed'; requestId: string }
+  | { type: 'webdav_snapshots'; requestId: string; snapshots: WebDavSnapshot[] }
+  | {
+      type: 'webdav_backup_result';
+      requestId: string;
+      snapshotName: string;
+      bytes: number;
+      removed: number;
+      cleanupFailed: number;
+    }
+  | { type: 'webdav_manifest'; requestId: string; manifest: BackupManifest }
+  | { type: 'webdav_deleted'; requestId: string }
   | { type: 'error'; message: string };
 
 export const PORT_NAME = 'pagehand.sidepanel';

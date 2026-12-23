@@ -33,7 +33,6 @@ import { SettingsPanel, SettingsRow, settingsSelectTriggerClass } from './Settin
 interface AppearanceSettingsPanelProps {
   settings: UiSettings;
   onChange: (patch: Partial<UiSettings>) => void;
-  onNotice?: (text: string) => void;
 }
 
 const MONO_STACK = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
@@ -51,11 +50,7 @@ type FontLoad =
  * 外观设置：主题、界面语言、界面字体（全局）、对话字号（只缩对话区）、实时预览。
  * 字体是全局的：设置页和对话一起换字族；字号只走 --ph-chat-scale，设置页微排版不动。
  */
-export function AppearanceSettingsPanel({
-  settings,
-  onChange,
-  onNotice,
-}: AppearanceSettingsPanelProps) {
+export function AppearanceSettingsPanel({ settings, onChange }: AppearanceSettingsPanelProps) {
   const t = useI18n();
   const themeOptions: { value: ThemePreference; label: string }[] = [
     { value: 'system', label: t('themeFollowSystem') },
@@ -121,31 +116,26 @@ export function AppearanceSettingsPanel({
   function pickTheme(value: ThemePreference): void {
     if (value === settings.theme) return;
     onChange({ theme: value });
-    onNotice?.(t('noticeThemeUpdated'));
   }
 
   function pickLanguage(value: LanguagePref): void {
     if (value === settings.language) return;
     onChange({ language: value });
-    onNotice?.(t('noticeLanguageUpdated'));
   }
 
   function pickFontPreset(value: FontPreset): void {
     if (value === settings.fontPreset) return;
     onChange({ fontPreset: value });
     if (value !== 'custom') setFontsOpen(false);
-    onNotice?.(t('noticeFontUpdated'));
   }
 
   function pickFont(family: string): void {
     onChange({ fontPreset: 'custom', customFontName: family });
-    onNotice?.(t('noticeFontSwitched', [family]));
   }
 
   function resetAppearance(): void {
     onChange({ ...DEFAULT_APPEARANCE, language: settings.language });
     setFontsOpen(false);
-    onNotice?.(t('noticeAppearanceReset'));
   }
 
   const glyphFont = (preset: FontPreset): string => {

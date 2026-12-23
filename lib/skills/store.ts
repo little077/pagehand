@@ -57,6 +57,11 @@ function publishChange(): void {
   }
 }
 
+/** 恢复等批量写入后主动发布库变更，让提示词缓存与界面重新拉取。 */
+export function notifySkillLibraryChanged(): void {
+  publishChange();
+}
+
 /** 库作用域里的固定路径：`skills/<name>/SKILL.md`。 */
 export function skillPath(name: string): string {
   return `${SKILLS_DIR}/${name}/${SKILL_FILE}`;

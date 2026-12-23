@@ -1,6 +1,5 @@
 import {
   ArrowLeft,
-  Check,
   ChevronDown,
   ExternalLink,
   Info,
@@ -41,7 +40,7 @@ import {
   type StartupView,
   type UiSettings,
 } from '@/lib/config/ui-settings';
-import type { MemoryView, ProviderConfig, SkillView } from '@/lib/ipc/protocol';
+import type { MemoryView, ProviderConfig, SkillView, UiToBg } from '@/lib/ipc/protocol';
 import type { MemoryLogEntry } from '@/lib/memory/types';
 import type { ProfileMeta, ProfileRecord } from '@/lib/profile/types';
 import { cn } from '@/lib/utils';
@@ -50,6 +49,7 @@ import { openAllVfsPage } from '../lib/open-vfs';
 import { AboutSettingsPanel } from './AboutSettingsPanel';
 import { AppearanceSettingsPanel } from './AppearanceSettingsPanel';
 import { BrowserPermissionsPanel } from './BrowserPermissionsPanel';
+import { BackupSettingsPanel } from './backup/BackupSettingsPanel';
 import { type MemoryDraftInput, MemorySettingsPanel } from './MemorySettingsPanel';
 import { ModelSettingsPanel } from './ModelSettingsPanel';
 import { ProfileSettingsPanel } from './ProfileSettingsPanel';
@@ -116,6 +116,7 @@ interface SettingsPageProps extends SkillPanelProps, MemoryPanelProps, ProfilePa
   onRevokeGrant: (key: GrantKey) => void;
   onSaveUiSettings: (settings: UiSettings) => void;
   onClearLocalData: () => void;
+  onPostBackground: (message: UiToBg) => boolean;
 }
 
 export function SettingsPage({
@@ -160,6 +161,7 @@ export function SettingsPage({
   onRevokeGrant,
   onSaveUiSettings,
   onClearLocalData,
+  onPostBackground,
 }: SettingsPageProps) {
   useI18n();
   const sections: { id: SectionId; label: string; icon: typeof SlidersHorizontal }[] = [
@@ -182,7 +184,6 @@ export function SettingsPage({
     pdf: t('settingsToolPdf'),
   };
   const [section, setSection] = useState<SectionId>('connection');
-  const [notice, setNotice] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const version = browser.runtime.getManifest().version;
@@ -213,14 +214,7 @@ export function SettingsPage({
     const next = { ...search, ...patch };
     setSearch(next);
     void saveSearchSettings(next);
-    setNotice(t('noticeSearchUpdated'));
   }
-
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(null), 2600);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -238,18 +232,11 @@ export function SettingsPage({
   function selectStartup(value: StartupView) {
     if (value === startupView) return;
     onSaveUiSettings({ ...(uiSettings ?? DEFAULT_UI_SETTINGS), startupView: value });
-    setNotice(t('noticeStartupUpdated'));
-  }
-
-  function revokeGrant(key: GrantKey) {
-    onRevokeGrant(key);
-    setNotice(t('noticeGrantRevoked', [key.origin]));
   }
 
   function clearLocalData() {
     onClearLocalData();
     setConfirmClear(false);
-    setNotice(t('noticeLocalDataCleared'));
   }
 
   function resetPreferences() {
@@ -263,14 +250,10 @@ export function SettingsPage({
       customFontName: current.customFontName,
       chatFontScale: current.chatFontScale,
     });
-    setNotice(t('noticePrefsReset'));
   }
 
   function toggleIterationLimit(enabled: boolean) {
     onSaveUiSettings({ ...(uiSettings ?? DEFAULT_UI_SETTINGS), iterationLimitEnabled: enabled });
-    setNotice(
-      enabled ? t('noticeIterationLimitOn', [String(maxIterations)]) : t('noticeIterationLimitOff'),
-    );
   }
 
   function commitMaxIterations() {
@@ -281,12 +264,10 @@ export function SettingsPage({
     setMaxIterDraft(String(value));
     if (value === maxIterations) return;
     onSaveUiSettings({ ...(uiSettings ?? DEFAULT_UI_SETTINGS), maxIterations: value });
-    setNotice(t('noticeMaxIterations', [String(value)]));
   }
 
   function toggleMemoryAutoExtract(enabled: boolean) {
     onSaveUiSettings({ ...(uiSettings ?? DEFAULT_UI_SETTINGS), memoryAutoExtract: enabled });
-    setNotice(enabled ? t('noticeAutoExtractOn') : t('noticeAutoExtractOff'));
   }
 
   return (
@@ -474,7 +455,6 @@ export function SettingsPage({
               onChange={(patch) =>
                 onSaveUiSettings({ ...(uiSettings ?? DEFAULT_UI_SETTINGS), ...patch })
               }
-              onNotice={setNotice}
             />
           </>
         )}
@@ -537,7 +517,6 @@ export function SettingsPage({
                   ...(uiSettings ?? DEFAULT_UI_SETTINGS),
                   memoryEnabled: enabled,
                 });
-                setNotice(enabled ? t('noticeMemoryOn') : t('noticeMemoryOff'));
               }}
               logs={memoryLogs}
               notice={memoryNotice}
@@ -615,7 +594,7 @@ export function SettingsPage({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      onClick={() => revokeGrant(grant)}
+                      onClick={() => onRevokeGrant(grant)}
                       className="text-[12px] text-danger hover:bg-danger/[0.06] hover:text-danger"
                     >
                       {t('settingsGrantRevoke')}
@@ -649,6 +628,12 @@ export function SettingsPage({
                 <Lock size={14} className="text-success" />
               </SettingsRow>
             </SettingsPanel>
+
+            <SettingsSectionHeading
+              title={t('settingsBackupHeading')}
+              description={t('settingsBackupDesc')}
+            />
+            <BackupSettingsPanel post={onPostBackground} />
 
             <SettingsSectionHeading
               title={t('settingsLocalDataHeading')}
@@ -688,21 +673,6 @@ export function SettingsPage({
 
         {section === 'about' && <AboutSettingsPanel version={version} />}
       </main>
-
-      <footer className="flex flex-shrink-0 items-center gap-3 border-t border-line bg-surface/[0.96] px-3 py-2 backdrop-blur">
-        <div className="min-w-0 flex-1">
-          <strong className="block truncate text-[13px] text-ink">
-            {notice ?? t('settingsFooterSaved')}
-          </strong>
-          <span className="text-[12px] text-ink-soft">
-            {t('settingsFooterLocalFirst', [version])}
-          </span>
-        </div>
-        <Button type="button" onClick={onClose} className="min-w-[92px]">
-          <Check size={14} />
-          {t('settingsFooterDone')}
-        </Button>
-      </footer>
 
       <ConfirmDialog
         open={confirmClear}

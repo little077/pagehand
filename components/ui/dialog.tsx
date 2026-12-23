@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -82,11 +83,16 @@ interface DialogProps {
   title: string;
   onClose: () => void;
   children?: ReactNode;
+  /** 自定义底部操作区；不传时显示默认的「关闭」按钮。 */
+  footer?: ReactNode;
+  /** 覆盖弹窗面板宽度 / 高度等布局类名（例如更宽的备份弹窗）。 */
+  panelClassName?: string;
 }
 
 /** 通用弹窗：遮罩点击与 Escape 关闭，打开时把焦点放到关闭按钮上。 */
-export function Dialog({ open, title, onClose, children }: DialogProps) {
+export function Dialog({ open, title, onClose, children, footer, panelClassName }: DialogProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -94,7 +100,7 @@ export function Dialog({ open, title, onClose, children }: DialogProps) {
       if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    closeRef.current?.focus();
+    (closeRef.current ?? panelRef.current)?.focus();
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
@@ -110,10 +116,15 @@ export function Dialog({ open, title, onClose, children }: DialogProps) {
       }}
     >
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="ph-dialog-title"
-        className="ph-rise w-full max-w-[300px] rounded-[17px] border border-line bg-surface p-4 shadow-[0_24px_60px_rgb(var(--ph-shadow-ink-rgb)_/_24%)]"
+        tabIndex={-1}
+        className={cn(
+          'ph-rise w-full max-w-[300px] rounded-[17px] border border-line bg-surface p-4 shadow-[0_24px_60px_rgb(var(--ph-shadow-ink-rgb)_/_24%)] outline-none',
+          panelClassName,
+        )}
       >
         <h2
           id="ph-dialog-title"
@@ -122,10 +133,12 @@ export function Dialog({ open, title, onClose, children }: DialogProps) {
           {title}
         </h2>
         <div className="mt-3">{children}</div>
-        <div className="mt-4 flex justify-end">
-          <Button type="button" ref={closeRef} variant="outline" onClick={onClose}>
-            关闭
-          </Button>
+        <div className="mt-4 flex justify-end gap-1.5">
+          {footer ?? (
+            <Button type="button" ref={closeRef} variant="outline" onClick={onClose}>
+              关闭
+            </Button>
+          )}
         </div>
       </div>
     </div>

@@ -65,6 +65,7 @@ import type { SkillDraftInput } from './components/SkillSettingsPanel';
 import { TaskBoard } from './components/TaskBoard';
 import { Toast } from './components/Toast';
 import { TraceSheet } from './components/TraceSheet';
+import { publishBackupMessage } from './lib/backup-bridge';
 import { BROWSER_PERMISSIONS } from './lib/browser-permissions';
 import type { ExportInput } from './lib/export';
 import { applyLanguage, getResolvedLanguage, subscribeLanguage } from './lib/i18n';
@@ -753,6 +754,21 @@ export default function App() {
           pending.reject(new Error(message.message));
           return;
         }
+        case 'backup_export_start':
+        case 'backup_export_chunk':
+        case 'backup_export_done':
+        case 'backup_restore_result':
+        case 'backup_error':
+        case 'webdav_config':
+        case 'webdav_test_result':
+        case 'webdav_saved':
+        case 'webdav_removed':
+        case 'webdav_snapshots':
+        case 'webdav_backup_result':
+        case 'webdav_manifest':
+        case 'webdav_deleted':
+          publishBackupMessage(message);
+          return;
         case 'error':
           setToast(message.message);
           return;
@@ -923,6 +939,17 @@ export default function App() {
       ...payload,
     } satisfies UiToBg);
   }
+
+  const postBackground = useCallback((message: UiToBg): boolean => {
+    const port = portRef.current;
+    if (!port) return false;
+    try {
+      port.postMessage(message);
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
 
   function newThread() {
     portRef.current?.postMessage({ type: 'new_thread' } satisfies UiToBg);
@@ -1407,6 +1434,7 @@ export default function App() {
             onRevokeGrant={revokeGrant}
             onSaveUiSettings={updateUiSettings}
             onClearLocalData={clearLocalData}
+            onPostBackground={postBackground}
           />
         </div>
       )}

@@ -3,6 +3,7 @@ import { defineBackground } from 'wxt/utils/define-background';
 import { captureForComposer } from '@/lib/agent/capture';
 import { loadGrants, parseGrantKeys, removeGrant } from '@/lib/agent/grants';
 import { AgentSession } from '@/lib/agent/session';
+import { handleBackupRequest, isBackupRequest } from '@/lib/backup/service';
 import { debugEnvConfig } from '@/lib/config/debug-env';
 import { fetchOpenAIModels } from '@/lib/config/models';
 import { loadConfig, saveConfig } from '@/lib/config/storage';
@@ -224,11 +225,42 @@ export default defineBackground(() => {
       console.error('[pagehand] failed to load ui settings', error);
     });
 
+  function postToUi(message: BgToUi): void {
+    if (!port) return;
+    try {
+      port.postMessage(message);
+    } catch {
+      port = null;
+    }
+  }
+
+  async function refreshAfterRestore(): Promise<void> {
+    await configReady;
+    const stored = await loadConfig();
+    const config = envConfig ?? stored;
+    if (config) session.applyConfig(config);
+    postToUi({ type: 'config', config });
+    const settings = await loadUiSettings();
+    syncUiSettings(settings);
+    postToUi({ type: 'ui_settings', settings });
+    postToUi({ type: 'sessions', sessions: await listSessions() });
+  }
+
+  const backupDeps = {
+    emit: postToUi,
+    beforeRestore: () => session.newSession(),
+    afterRestore: refreshAfterRestore,
+  };
+
   browser.sidePanel
     .setPanelBehavior({ openPanelOnActionClick: true })
     .catch((error: unknown) => console.error('[pagehand] failed to set panel behavior', error));
 
   async function handleMessage(message: UiToBg): Promise<void> {
+    if (isBackupRequest(message)) {
+      await handleBackupRequest(message, backupDeps);
+      return;
+    }
     switch (message.type) {
       case 'hello': {
         await configReady;

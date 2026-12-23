@@ -20,12 +20,12 @@ describe('界面目录', () => {
 
   it('按当前语言替换命名占位符，切换语言后取值随之变化', () => {
     applyLanguage('zh-CN');
-    expect(t('settingsFooterLocalFirst', ['0.2.0'])).toBe('v0.2.0 · 本地优先');
-    expect(t('noticeGrantRevoked', ['https://a.example'])).toBe('已撤销 https://a.example 的授权');
+    expect(t('aboutEmailCopied', ['a@b.example'])).toBe('邮箱已复制：a@b.example');
+    expect(t('aboutEmailCopyFailed', ['a@b.example'])).toBe('复制失败，请手动复制：a@b.example');
 
     applyLanguage('en');
     expect(getResolvedLanguage()).toBe('en');
-    expect(t('settingsFooterLocalFirst', ['0.2.0'])).toBe('v0.2.0 · local-first');
+    expect(t('aboutEmailCopied', ['a@b.example'])).toBe('Email copied: a@b.example');
     expect(t('permRevoked', ['Bookmarks'])).toBe('Revoked permission "Bookmarks"');
 
     applyLanguage('zh-CN');

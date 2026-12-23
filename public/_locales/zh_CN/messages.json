@@ -134,40 +134,183 @@
   "settingsResetPrefsHelp": { "message": "把「打开侧边栏时」恢复为继续上次。" },
   "settingsResetButton": { "message": "恢复" },
 
-  "settingsFooterSaved": { "message": "所有更改已保存" },
-  "settingsFooterLocalFirst": {
-    "message": "v$VERSION$ · 本地优先",
-    "placeholders": { "version": { "content": "$1" } }
-  },
-  "settingsFooterDone": { "message": "完成" },
-
   "settingsClearDialogTitle": { "message": "清除所有会话？" },
   "settingsClearDialogDesc": {
     "message": "本机保存的会话历史、附件和页面快照会被永久删除，此操作无法撤销。站点授权与模型配置会保留。"
   },
   "settingsClearDialogConfirm": { "message": "确认清除" },
 
-  "noticeSearchUpdated": { "message": "搜索设置已更新" },
-  "noticeStartupUpdated": { "message": "打开方式已更新" },
-  "noticeGrantRevoked": {
-    "message": "已撤销 $ORIGIN$ 的授权",
-    "placeholders": { "origin": { "content": "$1" } }
+  "settingsBackupHeading": { "message": "备份与恢复" },
+  "settingsBackupDesc": {
+    "message": "把会话、文件、记忆和设置打包成本机备份，或保存到你自己的 WebDAV 快照库。"
   },
-  "noticeLocalDataCleared": { "message": "本地数据已清除" },
-  "noticePrefsReset": { "message": "已恢复默认偏好" },
-  "noticeIterationLimitOn": {
-    "message": "已开启每轮迭代上限（$COUNT$ 次）",
+  "backupLocalTitle": { "message": "本地备份" },
+  "backupLocalDesc": {
+    "message": "导出一个 .zip 备份包下载到本机；包含模型密钥时建议开启加密。"
+  },
+  "backupLocalCreate": { "message": "创建备份" },
+  "backupLocalRestore": { "message": "从文件恢复" },
+  "backupLocalCreatedDetail": {
+    "message": "已导出备份文件：$NAME$",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "backupWebdavTitle": { "message": "WebDAV 备份" },
+  "backupWebdavDesc": {
+    "message": "填自己的 WebDAV 地址，把备份包存成远端快照；Pagehand 不设中转服务器。"
+  },
+  "backupWebdavUrlLabel": { "message": "服务器地址" },
+  "backupWebdavUrlPlaceholder": { "message": "https://dav.jianguoyun.com/dav" },
+  "backupWebdavUserLabel": { "message": "用户名" },
+  "backupWebdavPasswordLabel": { "message": "密码 / 应用密码" },
+  "backupWebdavDirectoryLabel": { "message": "远程目录" },
+  "backupWebdavDirectoryPlaceholder": { "message": "pagehand/backups" },
+  "backupWebdavKeepLabel": { "message": "远端保留份数" },
+  "backupWebdavKeepHint": {
+    "message": "每次上传都会新建一个带时间戳的 zip；这里只保留最近 N 份这种命名的快照，更早的会自动删除。目录里你自己放的其他文件不会动。"
+  },
+  "backupWebdavTest": { "message": "测试连接" },
+  "backupWebdavTesting": { "message": "测试中…" },
+  "backupWebdavTestOk": { "message": "连接成功" },
+  "backupWebdavSave": { "message": "保存" },
+  "backupWebdavCancel": { "message": "取消" },
+  "backupWebdavSaved": { "message": "已保存 WebDAV 连接" },
+  "backupWebdavChange": { "message": "更换" },
+  "backupWebdavDisconnect": { "message": "断开" },
+  "backupWebdavDisconnectTitle": { "message": "断开 WebDAV？" },
+  "backupWebdavDisconnectDesc": {
+    "message": "只清除本机保存的连接配置，不会删除远端快照。"
+  },
+  "backupWebdavDisconnected": { "message": "已断开 WebDAV 连接" },
+  "backupWebdavBackupNow": { "message": "备份到 WebDAV" },
+  "backupWebdavRefresh": { "message": "刷新" },
+  "backupWebdavLoading": { "message": "正在读取快照…" },
+  "backupWebdavEmpty": { "message": "还没有快照。" },
+  "backupWebdavRestoreAction": { "message": "从该快照恢复" },
+  "backupWebdavDeleteAction": { "message": "删除该快照" },
+  "backupWebdavDeleteTitle": { "message": "删除远端快照？" },
+  "backupWebdavDeleteDesc": {
+    "message": "将从 WebDAV 目录永久删除 $NAME$，不影响本机数据。",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "backupWebdavDeleteConfirm": { "message": "确认删除" },
+  "backupWebdavDeleted": { "message": "已删除远端快照" },
+  "backupWebdavUploaded": {
+    "message": "已上传快照 $NAME$",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "backupWebdavUploadedRemoved": {
+    "message": "已上传快照 $NAME$，清理 $COUNT$ 份旧快照",
+    "placeholders": {
+      "name": { "content": "$1" },
+      "count": { "content": "$2" }
+    }
+  },
+  "backupWebdavCleanupFailed": {
+    "message": "有 $COUNT$ 份旧快照清理失败",
     "placeholders": { "count": { "content": "$1" } }
   },
-  "noticeIterationLimitOff": { "message": "已关闭迭代上限" },
-  "noticeMaxIterations": {
-    "message": "每轮最多 $COUNT$ 次模型请求",
+
+  "backupCreateTitle": { "message": "创建备份" },
+  "backupCreateNameLabel": { "message": "备份名称" },
+  "backupCreateNamePlaceholder": { "message": "可选，恢复时显示" },
+  "backupCreateCategories": { "message": "备份内容" },
+  "backupCatSessions": { "message": "会话记录" },
+  "backupCatSessionsHelp": {
+    "message": "会话、附件、流程记录与会话文件"
+  },
+  "backupCatSessionFiles": { "message": "包含会话产物（files/）" },
+  "backupCatSessionCache": { "message": "包含工作缓存（cache/）" },
+  "backupCatLibrary": { "message": "技能与档案" },
+  "backupCatMemories": { "message": "跨会话记忆" },
+  "backupCatSettings": { "message": "设置" },
+  "backupCatCredentials": { "message": "模型密钥（API Key）" },
+  "backupCatCredentialsHelp": {
+    "message": "密钥会写进备份包，建议同时开启加密。"
+  },
+  "backupEncryptLabel": { "message": "加密备份" },
+  "backupEncryptHelp": {
+    "message": "用口令加密备份内容；恢复时必须输入同一口令，忘记无法找回。"
+  },
+  "backupPasswordLabel": { "message": "加密口令" },
+  "backupPasswordPlaceholder": { "message": "输入口令" },
+  "backupCreateCancel": { "message": "取消" },
+  "backupCreateSubmitLocal": { "message": "导出备份" },
+  "backupCreateSubmitWebdav": { "message": "上传到 WebDAV" },
+  "backupCreateWorking": { "message": "处理中…" },
+  "backupAtLeastOne": { "message": "至少选择一项备份内容" },
+  "backupPlainCredentialsWarning": {
+    "message": "未开启加密：备份包里会包含明文 API Key，请妥善保管。"
+  },
+
+  "backupRestoreTitle": { "message": "恢复备份" },
+  "backupRestoreMeta": {
+    "message": "Pagehand $VERSION$ · $TIME$",
+    "placeholders": {
+      "version": { "content": "$1" },
+      "time": { "content": "$2" }
+    }
+  },
+  "backupRestoreEncrypted": { "message": "已加密" },
+  "backupRestorePasswordLabel": { "message": "备份口令" },
+  "backupRestorePasswordPlaceholder": { "message": "输入创建备份时的口令" },
+  "backupRestoreInclude": { "message": "要恢复的内容" },
+  "backupRestoreStrategy": { "message": "恢复方式" },
+  "backupRestoreMerge": { "message": "合并" },
+  "backupRestoreMergeHint": {
+    "message": "保留本机额外内容；同一条目仅备份更新时覆盖。"
+  },
+  "backupRestoreReplace": { "message": "替换" },
+  "backupRestoreReplaceHint": {
+    "message": "会话与文件先清空所选分类再还原；设置和密钥只覆盖备份里有的项。"
+  },
+  "backupRestoreReplaceWarn": {
+    "message": "替换会先清空所选分类的本机数据，建议先备份当前数据。"
+  },
+  "backupRestoreSubmit": { "message": "开始恢复" },
+  "backupRestoring": { "message": "正在恢复…" },
+  "backupRestoreConfirmTitle": { "message": "确认替换？" },
+  "backupRestoreConfirmDesc": {
+    "message": "所选分类中本机已有的会话或文件会先被清空，再从备份写入，无法撤销。"
+  },
+  "backupRestoreConfirmLabel": { "message": "确认替换" },
+  "backupRestoreDoneDetail": {
+    "message": "恢复完成：$DETAIL$",
+    "placeholders": { "detail": { "content": "$1" } }
+  },
+  "backupRestoreSkipped": {
+    "message": "跳过 $COUNT$",
     "placeholders": { "count": { "content": "$1" } }
   },
-  "noticeMemoryOn": { "message": "已开启跨会话记忆" },
-  "noticeMemoryOff": { "message": "已关闭跨会话记忆" },
-  "noticeAutoExtractOn": { "message": "已开启自动提炼经验" },
-  "noticeAutoExtractOff": { "message": "已关闭自动提炼经验" },
+  "backupRestoreNoCategories": { "message": "至少选择一项要恢复的内容" },
+  "backupCountItems": {
+    "message": "$COUNT$ 项",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+
+  "backupErrDisconnected": { "message": "后台连接已断开，请稍后重试。" },
+  "backupErrInvalidArchive": { "message": "备份文件无法识别或已损坏。" },
+  "backupErrPasswordRequired": { "message": "这个备份已加密，请输入口令。" },
+  "backupErrWrongPassword": { "message": "口令错误或备份内容被篡改。" },
+  "backupErrUnsupportedVersion": { "message": "这个备份由不兼容的版本生成。" },
+  "backupErrUnsafePath": { "message": "备份包内含有不安全的路径，已拒绝。" },
+  "backupErrCorrupt": { "message": "备份内容不完整或损坏，已停止恢复。" },
+  "backupErrGeneric": { "message": "操作失败，请重试。" },
+  "backupErrFailed": {
+    "message": "操作失败：$MESSAGE$",
+    "placeholders": { "message": { "content": "$1" } }
+  },
+  "backupWebdavErrNotConfigured": { "message": "还没有配置 WebDAV 连接。" },
+  "backupWebdavErrNetwork": {
+    "message": "无法连接 WebDAV 服务器，请检查地址和网络。"
+  },
+  "backupWebdavErrTimeout": { "message": "WebDAV 服务器响应超时。" },
+  "backupWebdavErrUnauthorized": {
+    "message": "WebDAV 用户名或密码不正确，或没有权限。"
+  },
+  "backupWebdavErrNotFound": { "message": "远端目录或快照不存在。" },
+  "backupWebdavErrConflict": { "message": "远端目录缺失或冲突，无法写入。" },
+  "backupWebdavErrInvalid": { "message": "WebDAV 配置或快照名不合法。" },
+  "backupWebdavErrUnexpected": { "message": "WebDAV 请求失败。" },
 
   "refresh": { "message": "刷新" },
   "cancel": { "message": "取消" },
@@ -215,14 +358,6 @@
   "langAuto": { "message": "跟随浏览器" },
   "langZh": { "message": "简体中文" },
   "langEn": { "message": "English" },
-  "noticeThemeUpdated": { "message": "主题已更新" },
-  "noticeLanguageUpdated": { "message": "界面语言已更新" },
-  "noticeFontUpdated": { "message": "字体已更新" },
-  "noticeFontSwitched": {
-    "message": "已切换为 $NAME$",
-    "placeholders": { "name": { "content": "$1" } }
-  },
-  "noticeAppearanceReset": { "message": "已恢复默认外观" },
   "appearanceThemeTitle": { "message": "主题" },
   "appearanceThemeDesc": { "message": "选择浅色、深色，或跟随浏览器。" },
   "appearanceLanguageTitle": { "message": "界面语言" },

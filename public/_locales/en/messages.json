@@ -150,40 +150,193 @@
   },
   "settingsResetButton": { "message": "Reset" },
 
-  "settingsFooterSaved": { "message": "All changes saved" },
-  "settingsFooterLocalFirst": {
-    "message": "v$VERSION$ · local-first",
-    "placeholders": { "version": { "content": "$1" } }
-  },
-  "settingsFooterDone": { "message": "Done" },
-
   "settingsClearDialogTitle": { "message": "Clear all sessions?" },
   "settingsClearDialogDesc": {
     "message": "Session history, attachments, and page snapshots saved on this computer will be permanently deleted. This cannot be undone. Site grants and model settings are kept."
   },
   "settingsClearDialogConfirm": { "message": "Clear" },
 
-  "noticeSearchUpdated": { "message": "Search settings updated" },
-  "noticeStartupUpdated": { "message": "Startup view updated" },
-  "noticeGrantRevoked": {
-    "message": "Revoked grant for $ORIGIN$",
-    "placeholders": { "origin": { "content": "$1" } }
+  "settingsBackupHeading": { "message": "Backup & restore" },
+  "settingsBackupDesc": {
+    "message": "Pack sessions, files, memories and settings into a local backup, or save snapshots to your own WebDAV storage."
   },
-  "noticeLocalDataCleared": { "message": "Local data cleared" },
-  "noticePrefsReset": { "message": "Preferences reset to defaults" },
-  "noticeIterationLimitOn": {
-    "message": "Iteration limit enabled ($COUNT$ requests per turn)",
+  "backupLocalTitle": { "message": "Local backup" },
+  "backupLocalDesc": {
+    "message": "Export a .zip backup to this computer; enable encryption when it includes model keys."
+  },
+  "backupLocalCreate": { "message": "Create backup" },
+  "backupLocalRestore": { "message": "Restore from file" },
+  "backupLocalCreatedDetail": {
+    "message": "Backup file downloaded: $NAME$",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "backupWebdavTitle": { "message": "WebDAV backup" },
+  "backupWebdavDesc": {
+    "message": "Use your own WebDAV server to store backup snapshots; Pagehand runs no relay server."
+  },
+  "backupWebdavUrlLabel": { "message": "Server URL" },
+  "backupWebdavUrlPlaceholder": { "message": "https://dav.jianguoyun.com/dav" },
+  "backupWebdavUserLabel": { "message": "Username" },
+  "backupWebdavPasswordLabel": { "message": "Password / app password" },
+  "backupWebdavDirectoryLabel": { "message": "Remote directory" },
+  "backupWebdavDirectoryPlaceholder": { "message": "pagehand/backups" },
+  "backupWebdavKeepLabel": { "message": "Snapshots to keep" },
+  "backupWebdavKeepHint": {
+    "message": "Each upload creates a new timestamped zip. Only the latest N snapshots with that name are kept; older ones are deleted automatically. Other files you put in the folder are never touched."
+  },
+  "backupWebdavTest": { "message": "Test connection" },
+  "backupWebdavTesting": { "message": "Testing…" },
+  "backupWebdavTestOk": { "message": "Connection works" },
+  "backupWebdavSave": { "message": "Save" },
+  "backupWebdavCancel": { "message": "Cancel" },
+  "backupWebdavSaved": { "message": "WebDAV connection saved" },
+  "backupWebdavChange": { "message": "Change" },
+  "backupWebdavDisconnect": { "message": "Disconnect" },
+  "backupWebdavDisconnectTitle": { "message": "Disconnect WebDAV?" },
+  "backupWebdavDisconnectDesc": {
+    "message": "Only removes the saved connection on this computer; remote snapshots are untouched."
+  },
+  "backupWebdavDisconnected": { "message": "WebDAV disconnected" },
+  "backupWebdavBackupNow": { "message": "Back up to WebDAV" },
+  "backupWebdavRefresh": { "message": "Refresh" },
+  "backupWebdavLoading": { "message": "Loading snapshots…" },
+  "backupWebdavEmpty": { "message": "No snapshots yet." },
+  "backupWebdavRestoreAction": { "message": "Restore from this snapshot" },
+  "backupWebdavDeleteAction": { "message": "Delete this snapshot" },
+  "backupWebdavDeleteTitle": { "message": "Delete remote snapshot?" },
+  "backupWebdavDeleteDesc": {
+    "message": "Permanently deletes $NAME$ from the WebDAV directory; local data is unaffected.",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "backupWebdavDeleteConfirm": { "message": "Delete" },
+  "backupWebdavDeleted": { "message": "Snapshot deleted" },
+  "backupWebdavUploaded": {
+    "message": "Snapshot uploaded: $NAME$",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "backupWebdavUploadedRemoved": {
+    "message": "Snapshot uploaded: $NAME$; removed $COUNT$ old snapshots",
+    "placeholders": {
+      "name": { "content": "$1" },
+      "count": { "content": "$2" }
+    }
+  },
+  "backupWebdavCleanupFailed": {
+    "message": "Failed to clean $COUNT$ old snapshots",
     "placeholders": { "count": { "content": "$1" } }
   },
-  "noticeIterationLimitOff": { "message": "Iteration limit disabled" },
-  "noticeMaxIterations": {
-    "message": "Up to $COUNT$ model requests per turn",
+
+  "backupCreateTitle": { "message": "Create backup" },
+  "backupCreateNameLabel": { "message": "Backup name" },
+  "backupCreateNamePlaceholder": { "message": "Optional, shown when restoring" },
+  "backupCreateCategories": { "message": "Contents" },
+  "backupCatSessions": { "message": "Sessions" },
+  "backupCatSessionsHelp": {
+    "message": "Chats, attachments, flow records and session files"
+  },
+  "backupCatSessionFiles": { "message": "Include session deliverables (files/)" },
+  "backupCatSessionCache": { "message": "Include working cache (cache/)" },
+  "backupCatLibrary": { "message": "Skills & profiles" },
+  "backupCatMemories": { "message": "Cross-session memories" },
+  "backupCatSettings": { "message": "Settings" },
+  "backupCatCredentials": { "message": "Model API key" },
+  "backupCatCredentialsHelp": {
+    "message": "The API key will be stored in the backup; enabling encryption is recommended."
+  },
+  "backupEncryptLabel": { "message": "Encrypt backup" },
+  "backupEncryptHelp": {
+    "message": "Encrypts the backup with a passphrase; you must enter the same passphrase to restore."
+  },
+  "backupPasswordLabel": { "message": "Passphrase" },
+  "backupPasswordPlaceholder": { "message": "Enter passphrase" },
+  "backupCreateCancel": { "message": "Cancel" },
+  "backupCreateSubmitLocal": { "message": "Export backup" },
+  "backupCreateSubmitWebdav": { "message": "Upload to WebDAV" },
+  "backupCreateWorking": { "message": "Working…" },
+  "backupAtLeastOne": { "message": "Select at least one category" },
+  "backupPlainCredentialsWarning": {
+    "message": "Encryption is off: the backup will contain the API key in plain text; store it carefully."
+  },
+
+  "backupRestoreTitle": { "message": "Restore backup" },
+  "backupRestoreMeta": {
+    "message": "Pagehand $VERSION$ · $TIME$",
+    "placeholders": {
+      "version": { "content": "$1" },
+      "time": { "content": "$2" }
+    }
+  },
+  "backupRestoreEncrypted": { "message": "Encrypted" },
+  "backupRestorePasswordLabel": { "message": "Backup passphrase" },
+  "backupRestorePasswordPlaceholder": { "message": "Enter the passphrase used for this backup" },
+  "backupRestoreInclude": { "message": "Items to restore" },
+  "backupRestoreStrategy": { "message": "Restore mode" },
+  "backupRestoreMerge": { "message": "Merge" },
+  "backupRestoreMergeHint": {
+    "message": "Keeps extra local items; overwrites an item only when the backup is newer."
+  },
+  "backupRestoreReplace": { "message": "Replace" },
+  "backupRestoreReplaceHint": {
+    "message": "Clears selected session and file categories before restoring; settings and keys overwrite only items present in the backup."
+  },
+  "backupRestoreReplaceWarn": {
+    "message": "Replace clears local data in the selected categories first; back up current data before continuing."
+  },
+  "backupRestoreSubmit": { "message": "Restore" },
+  "backupRestoring": { "message": "Restoring…" },
+  "backupRestoreConfirmTitle": { "message": "Confirm replace?" },
+  "backupRestoreConfirmDesc": {
+    "message": "Existing local sessions or files in the selected categories will be cleared before writing the backup. This cannot be undone."
+  },
+  "backupRestoreConfirmLabel": { "message": "Replace" },
+  "backupRestoreDoneDetail": {
+    "message": "Restore complete: $DETAIL$",
+    "placeholders": { "detail": { "content": "$1" } }
+  },
+  "backupRestoreSkipped": {
+    "message": "$COUNT$ skipped",
     "placeholders": { "count": { "content": "$1" } }
   },
-  "noticeMemoryOn": { "message": "Cross-session memory enabled" },
-  "noticeMemoryOff": { "message": "Cross-session memory disabled" },
-  "noticeAutoExtractOn": { "message": "Auto-extract experience enabled" },
-  "noticeAutoExtractOff": { "message": "Auto-extract experience disabled" },
+  "backupRestoreNoCategories": { "message": "Select at least one category" },
+  "backupCountItems": {
+    "message": "$COUNT$ items",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+
+  "backupErrDisconnected": { "message": "Background connection is lost; try again shortly." },
+  "backupErrInvalidArchive": { "message": "The backup file is invalid or corrupted." },
+  "backupErrPasswordRequired": { "message": "This backup is encrypted; enter its passphrase." },
+  "backupErrWrongPassword": {
+    "message": "Wrong passphrase or the backup has been tampered with."
+  },
+  "backupErrUnsupportedVersion": {
+    "message": "This backup was created by an incompatible version."
+  },
+  "backupErrUnsafePath": {
+    "message": "The backup contains an unsafe path and was rejected."
+  },
+  "backupErrCorrupt": {
+    "message": "The backup payload is incomplete or corrupted; restore stopped."
+  },
+  "backupErrGeneric": { "message": "Operation failed; try again." },
+  "backupErrFailed": {
+    "message": "Operation failed: $MESSAGE$",
+    "placeholders": { "message": { "content": "$1" } }
+  },
+  "backupWebdavErrNotConfigured": { "message": "No WebDAV connection is configured." },
+  "backupWebdavErrNetwork": {
+    "message": "Cannot reach the WebDAV server; check the URL and network."
+  },
+  "backupWebdavErrTimeout": { "message": "The WebDAV server timed out." },
+  "backupWebdavErrUnauthorized": {
+    "message": "WebDAV username or password is incorrect, or access is denied."
+  },
+  "backupWebdavErrNotFound": { "message": "Remote directory or snapshot not found." },
+  "backupWebdavErrConflict": {
+    "message": "Remote directory is missing or conflicted; cannot write."
+  },
+  "backupWebdavErrInvalid": { "message": "Invalid WebDAV settings or snapshot name." },
+  "backupWebdavErrUnexpected": { "message": "WebDAV request failed." },
 
   "refresh": { "message": "Refresh" },
   "cancel": { "message": "Cancel" },
@@ -237,14 +390,6 @@
   "langAuto": { "message": "Follow browser" },
   "langZh": { "message": "简体中文" },
   "langEn": { "message": "English" },
-  "noticeThemeUpdated": { "message": "Theme updated" },
-  "noticeLanguageUpdated": { "message": "Interface language updated" },
-  "noticeFontUpdated": { "message": "Font updated" },
-  "noticeFontSwitched": {
-    "message": "Switched to $NAME$",
-    "placeholders": { "name": { "content": "$1" } }
-  },
-  "noticeAppearanceReset": { "message": "Appearance reset to defaults" },
   "appearanceThemeTitle": { "message": "Theme" },
   "appearanceThemeDesc": {
     "message": "Choose light, dark, or follow the browser."
