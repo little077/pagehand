@@ -62,12 +62,12 @@ function FilesButton({
     <Button
       type="button"
       variant="ghost"
-      size="icon-sm"
+      size="icon"
       onClick={onClick}
       aria-label={`会话文件${count > 0 ? `，${count} 个` : ''}`}
       className={cn('group relative', className)}
     >
-      <Files size={14} strokeWidth={1.7} />
+      <Files size={18} strokeWidth={1.7} />
       {count > 0 && (
         <span className="absolute -right-0.5 -top-0.5 min-w-[12px] rounded-full bg-brand px-1 text-center text-[12px] font-semibold leading-3 text-white">
           {count > 99 ? '99+' : count}
@@ -137,41 +137,41 @@ export function Header({
           </span>
         </div>
 
-        <div className="flex items-center gap-0.5">
+        <div className="flex items-center gap-1">
           <FilesButton count={fileCount} onClick={onOpenFiles} className={iconClass} />
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             onClick={onOpenSessions}
             aria-label="历史会话"
             className={cn('group relative', iconClass)}
           >
-            <History size={14} strokeWidth={1.7} />
+            <History size={18} strokeWidth={1.7} />
             <TopTip label="历史会话" desc="存在这台电脑，接着上次的活" />
           </Button>
           {showTrace && (
             <Button
               type="button"
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               onClick={onOpenTrace}
               aria-label="运行记录"
               className={cn('group relative', iconClass)}
             >
-              <Activity size={14} strokeWidth={1.8} />
+              <Activity size={18} strokeWidth={1.8} />
               <TopTip label="运行记录" desc="每一步调了什么，可导出" />
             </Button>
           )}
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             onClick={onOpenSettings}
             aria-label="模型设置"
             className={cn('group relative', iconClass)}
           >
-            <Settings2 size={14} strokeWidth={1.7} />
+            <Settings2 size={18} strokeWidth={1.7} />
             <TopTip label="模型设置" desc="模型、授权与隐私边界" />
           </Button>
         </div>
@@ -193,52 +193,52 @@ export function Header({
         </div>
       </div>
 
-      <div className="flex flex-shrink-0 items-center gap-0.5">
+      <div className="flex flex-shrink-0 items-center gap-1">
         <Button
           type="button"
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           onClick={onNewThread}
           aria-label="开始新会话"
           className="group relative"
         >
-          <RotateCcw size={14} strokeWidth={1.8} />
+          <RotateCcw size={18} strokeWidth={1.8} />
           <TopTip label="新会话" desc="结束这一轮，重新开始" />
         </Button>
         <FilesButton count={fileCount} onClick={onOpenFiles} />
         <Button
           type="button"
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           onClick={onOpenSessions}
           aria-label="历史会话"
           className="group relative"
         >
-          <History size={14} strokeWidth={1.7} />
+          <History size={18} strokeWidth={1.7} />
           <TopTip label="历史会话" desc="存在这台电脑，接着上次的活" />
         </Button>
         {showTrace && (
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             onClick={onOpenTrace}
             aria-label="运行记录"
             className="group relative"
           >
-            <Activity size={14} strokeWidth={1.8} />
+            <Activity size={18} strokeWidth={1.8} />
             <TopTip label="运行记录" desc="每一步调了什么，可导出" />
           </Button>
         )}
         <Button
           type="button"
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           onClick={onOpenSettings}
           aria-label="模型设置"
           className="group relative"
         >
-          <Settings2 size={14} strokeWidth={1.7} />
+          <Settings2 size={18} strokeWidth={1.7} />
           <TopTip label="模型设置" desc="模型、授权与隐私边界" />
         </Button>
       </div>
