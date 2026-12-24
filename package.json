@@ -1,6 +1,6 @@
 {
   "name": "pagehand",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "private": true,
   "license": "AGPL-3.0-only",
   "description": "浏览器侧边栏里的 AI 智能体：用你自己的模型，在已登录的网页上读页面、点按钮、填表单、抓列表，把结果整理成文字、表格或文件。开源、无账号、无遥测，高风险动作每次确认。",

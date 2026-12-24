@@ -10,6 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### 新增 / Added
 
+- 模型选择支持输入筛选和手动输入：获取模型后可输入关键字实时过滤，也可直接填写列表外的模型 ID 并按回车确认；再次点击或输入会自动全选，获取模型不再覆盖已有模型。
+- Model selection now supports filtering and manual input: filter fetched models as you type or enter a model ID outside the list and press Enter to confirm; clicking or typing again selects the current value, and fetching models no longer overwrites an existing model.
+
+- 模型设置新增自定义请求头：可添加额外 HTTP 请求头并随模型列表和对话请求发送，值中的 `{{sessionId}}` 会绑定当前会话 ID；Authorization、Content-Type、Host 由系统管理，自定义请求头仅随备份中的「模型密钥与自定义请求头」类别保存和恢复。
+- Model settings now support custom HTTP headers for model listing and chat requests; `{{sessionId}}` binds to the current conversation ID, Authorization/Content-Type/Host stay system-managed, and custom headers are saved and restored only with the "Model API key & custom headers" backup category.
+
 - 设置页新增「备份与恢复」：本地备份支持把所选分类（会话记录含附件与会话文件、技能与档案、跨会话记忆、设置、模型密钥）打包成 `.zip` 导出与恢复，可选口令加密；WebDAV 快照库支持测试连接、保存/断开、上传、列表、恢复与删除，默认只保留最近 10 份 Pagehand 快照且不改动目录里的其他文件。恢复前可预览清单并选择合并或替换，模型密钥单独存放并在加密时隐藏。
 - Settings now includes Backup & restore: export/restore a local `.zip` with selectable categories (sessions with attachments and session files, skills & profiles, memories, settings, model API key) and optional passphrase encryption; a WebDAV snapshot store supports test/save/disconnect, upload, list, restore and delete, keeping the latest 10 Pagehand snapshots by default without touching other files in the folder. Restore previews the manifest first and supports merge or replace; the model API key is stored separately and encrypted when enabled.
 
