@@ -239,9 +239,9 @@
   "backupCatLibrary": { "message": "Skills & profiles" },
   "backupCatMemories": { "message": "Cross-session memories" },
   "backupCatSettings": { "message": "Settings" },
-  "backupCatCredentials": { "message": "Model API key" },
+  "backupCatCredentials": { "message": "Model API key & custom headers" },
   "backupCatCredentialsHelp": {
-    "message": "The API key will be stored in the backup; enabling encryption is recommended."
+    "message": "The API key and custom headers will be stored in the backup; enabling encryption is recommended."
   },
   "backupEncryptLabel": { "message": "Encrypt backup" },
   "backupEncryptHelp": {
@@ -561,14 +561,52 @@
     "message": "$COUNT$ fetched",
     "placeholders": { "count": { "content": "$1" } }
   },
-  "modelFetchFirst": { "message": "Fetch the model list first" },
-  "modelSelectModelAria": { "message": "Select model" },
-  "modelNoModels": { "message": "No models available" },
+  "modelInputHint": { "message": "Type a model ID manually" },
+  "modelInputPlaceholder": { "message": "Filter models or enter a model ID" },
+  "modelSelectModelAria": { "message": "Choose or enter a model" },
+  "modelToggleListAria": { "message": "Toggle model list" },
+  "modelFilterEmpty": { "message": "No matching models. Press Enter to use your input." },
   "modelSupportsImages": { "message": "Supports image input" },
   "modelCapabilityNote": {
     "message": "If unsure, leave it off; re-check capabilities after switching models."
   },
   "modelAdvancedSummary": { "message": "Advanced · Context and output" },
+  "modelHeadersSummary": { "message": "Custom headers (optional)" },
+  "modelHeadersWhy": {
+    "message": "Why add one: some model services require extra HTTP headers besides the API key to identify a session, route traffic, or authenticate a gateway. Leave this empty if your provider does not require them."
+  },
+  "modelHeadersSessionHelp": {
+    "message": "How values bind: write {{sessionId}} in a value to substitute the current Pagehand session ID—it stays the same within one conversation and changes for a new one. Without it, the literal value is sent. Background requests outside a conversation generate a temporary random ID."
+  },
+  "modelHeadersEmptyHelp": {
+    "message": "Rows with an empty name or value are not sent. Authorization, Content-Type, and Host are managed by the system and cannot be overridden here. Custom headers are only saved and restored with the Model API key & custom headers backup category."
+  },
+  "modelHeaderNameLabel": { "message": "Header name" },
+  "modelHeaderValueLabel": { "message": "Value" },
+  "modelHeaderNamePlaceholder": { "message": "e.g. x-opencode-session" },
+  "modelHeaderValuePlaceholder": { "message": "e.g. {{sessionId}} or a fixed value" },
+  "modelHeaderNameAria": {
+    "message": "Header name row $INDEX$",
+    "placeholders": { "index": { "content": "$1" } }
+  },
+  "modelHeaderValueAria": {
+    "message": "Header value row $INDEX$",
+    "placeholders": { "index": { "content": "$1" } }
+  },
+  "modelHeaderRemoveAria": {
+    "message": "Remove header row $INDEX$",
+    "placeholders": { "index": { "content": "$1" } }
+  },
+  "modelHeaderAdd": { "message": "Add header" },
+  "modelErrorHeaderName": {
+    "message": "Header name \"$NAME$\" is invalid: use only ASCII letters, digits, and common ASCII symbols, with no spaces, colons, or line breaks.",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "modelErrorHeaderManaged": {
+    "message": "$NAME$ is managed by the system and cannot be overridden here. Enter your API key in the API Key field above.",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "modelErrorHeaderValue": { "message": "Header values cannot contain line breaks." },
   "modelContextWindowLabel": { "message": "Context window" },
   "modelCustomValue": { "message": "Custom value" },
   "modelAutoValue": {

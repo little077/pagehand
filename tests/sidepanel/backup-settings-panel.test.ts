@@ -63,7 +63,7 @@ describe('备份与恢复设置面板', () => {
     expect(local).toContain('导出备份');
     expect(local).toContain('会话记录');
     expect(local).toContain('包含会话产物（files/）');
-    expect(local).toContain('模型密钥（API Key）');
+    expect(local).toContain('模型密钥与自定义请求头');
     expect(local).not.toContain('加密口令');
     expect(local).not.toContain('未开启加密');
 

@@ -26,6 +26,7 @@ async function callAutoModel(input: {
   system: string;
   user: string;
   maxTokens: number;
+  sessionId?: string;
   signal?: AbortSignal;
 }): Promise<string> {
   const controller = new AbortController();
@@ -33,7 +34,7 @@ async function callAutoModel(input: {
   if (input.signal?.aborted) controller.abort();
   input.signal?.addEventListener('abort', onAbort, { once: true });
   const timer = setTimeout(() => controller.abort(), AUTO_CALL_TIMEOUT_MS);
-  const model = input.model ?? toPiModel(input.config);
+  const model = input.model ?? toPiModel(input.config, input.sessionId);
   const context = normalizeContext({
     messages: [
       { role: 'system', content: input.system, timestamp: Date.now() },
@@ -86,6 +87,7 @@ export async function runMemoryAutoExtract(input: {
     system,
     user,
     maxTokens: EXTRACT_MAX_TOKENS,
+    ...(input.sessionId ? { sessionId: input.sessionId } : {}),
     signal: input.signal,
   });
   const rawOps = parseAutoOps(text);

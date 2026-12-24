@@ -41,6 +41,27 @@ describe('config storage', () => {
     expect(await loadConfig()).toEqual(saved);
   });
 
+  it('persists custom headers and drops empty rows', async () => {
+    const saved = await saveConfig({
+      presetId: 'custom',
+      baseUrl: 'https://example.com/v1',
+      modelId: 'm1',
+      apiKey: 'sk-test',
+      headers: [
+        { name: ' x-opencode-session ', value: ' {{sessionId}} ' },
+        { name: 'x-fixed', value: 'abc' },
+        { name: 'x-empty', value: '' },
+        { name: '', value: 'ignored' },
+      ],
+    });
+
+    expect(saved.headers).toEqual([
+      { name: 'x-opencode-session', value: '{{sessionId}}' },
+      { name: 'x-fixed', value: 'abc' },
+    ]);
+    expect((await loadConfig())?.headers).toEqual(saved.headers);
+  });
+
   it('returns null for missing or malformed values', async () => {
     expect(await loadConfig()).toBeNull();
     await fakeBrowser.storage.local.set({ [CONFIG_STORAGE_KEY]: { baseUrl: 1 } });

@@ -53,6 +53,7 @@
 | `Input` | `@/components/ui/input` | 单行输入框 |
 | `Label` | `@/components/ui/label` | Radix Label，配合 `htmlFor` |
 | `Select` | `@/components/ui/select` | 受控下拉，含 Trigger / Content / Item / Value / Group / Label / Separator |
+| `Combobox` | `@/components/ui/combobox` | 可输入、可筛选的单选下拉，允许回车确认列表外输入 |
 | `InputGroup` | `@/components/ui/input-group` | 输入框内嵌按钮/前后缀，含 `InputGroupInput`、`InputGroupAddon`、`InputGroupButton` |
 | `Slider` | `@/components/ui/slider` | 原生 range 薄封装：`value` / `min` / `max` / `step` / `onValueChange` |
 

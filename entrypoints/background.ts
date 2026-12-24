@@ -4,6 +4,7 @@ import { captureForComposer } from '@/lib/agent/capture';
 import { loadGrants, parseGrantKeys, removeGrant } from '@/lib/agent/grants';
 import { AgentSession } from '@/lib/agent/session';
 import { handleBackupRequest, isBackupRequest } from '@/lib/backup/service';
+import { resolveCustomHeaders } from '@/lib/config/custom-headers';
 import { debugEnvConfig } from '@/lib/config/debug-env';
 import { fetchOpenAIModels } from '@/lib/config/models';
 import { loadConfig, saveConfig } from '@/lib/config/storage';
@@ -873,7 +874,8 @@ export default defineBackground(() => {
       }
       case 'list_models': {
         try {
-          const models = await fetchOpenAIModels(message.baseUrl, message.apiKey);
+          const customHeaders = resolveCustomHeaders(message.headers);
+          const models = await fetchOpenAIModels(message.baseUrl, message.apiKey, customHeaders);
           port?.postMessage({
             type: 'models',
             requestId: message.requestId,

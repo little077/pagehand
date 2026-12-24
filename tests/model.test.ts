@@ -21,4 +21,17 @@ describe('toPiModel 图片能力', () => {
   it('开启图片后声明文本和图片输入', () => {
     expect(toPiModel(config({ supportsImages: true })).input).toEqual(['text', 'image']);
   });
+
+  it('把自定义请求头绑定到模型并解析会话 ID', () => {
+    const model = toPiModel(
+      config({
+        headers: [
+          { name: 'x-session', value: '{{sessionId}}' },
+          { name: 'x-route', value: 'fixed' },
+        ],
+      }),
+      'session-123',
+    );
+    expect(model.headers).toEqual({ 'x-session': 'session-123', 'x-route': 'fixed' });
+  });
 });

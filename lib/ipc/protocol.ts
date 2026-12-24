@@ -23,11 +23,18 @@ import type {
 import type { ProfileMeta, ProfileRecord } from '@/lib/profile/types';
 import type { SessionSummary, SessionTitle } from '@/lib/sessions/record';
 
+export interface ProviderHeader {
+  name: string;
+  value: string;
+}
+
 export interface ProviderConfig {
   presetId: string;
   baseUrl: string;
   modelId: string;
   apiKey: string;
+  /** 附加到模型请求的自定义 HTTP 请求头；值中的 {{sessionId}} 在发送前替换。 */
+  headers?: ProviderHeader[];
   /** 当前模型是否接受图片输入；旧配置没有这个字段时按 false 处理。 */
   supportsImages?: boolean;
   /** 用户覆盖的上下文窗口；留空按 lib/config/model-capabilities.ts 推断。 */
@@ -432,7 +439,13 @@ export type UiToBg =
   | { type: 'compact_context' }
   | { type: 'new_thread' }
   | { type: 'save_config'; config: ProviderConfig }
-  | { type: 'list_models'; requestId: string; baseUrl: string; apiKey: string }
+  | {
+      type: 'list_models';
+      requestId: string;
+      baseUrl: string;
+      apiKey: string;
+      headers?: ProviderHeader[];
+    }
   | { type: 'list_sessions' }
   | { type: 'open_session'; id: string }
   /** 从当前会话的某条消息分叉；include 表示是否保留这一条。 */

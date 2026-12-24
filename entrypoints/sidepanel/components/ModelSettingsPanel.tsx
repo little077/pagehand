@@ -1,6 +1,16 @@
-import { ChevronDown, Eye, EyeOff, KeyRound, RefreshCw, ShieldCheck } from 'lucide-react';
+import {
+  ChevronDown,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
 import {
   InputGroup,
@@ -18,6 +28,11 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import {
+  isManagedCustomHeaderName,
+  isValidCustomHeaderName,
+  isValidCustomHeaderValue,
+} from '@/lib/config/custom-headers';
+import {
   MAX_CONTEXT_WINDOW,
   MAX_MAX_OUTPUT,
   MIN_CONTEXT_WINDOW,
@@ -33,7 +48,7 @@ import {
   PROVIDER_PRESETS,
   type ProviderPreset,
 } from '@/lib/config/presets';
-import type { ProviderConfig } from '@/lib/ipc/protocol';
+import type { ProviderConfig, ProviderHeader } from '@/lib/ipc/protocol';
 import { cn } from '@/lib/utils';
 import { type MessageKey, t, useI18n } from '../lib/i18n';
 import { SettingsPanel, SettingsRow, settingsSelectTriggerClass } from './SettingsLayout';
@@ -63,7 +78,19 @@ function presetKeyHint(id: string): string {
 interface ModelSettingsPanelProps {
   config: ProviderConfig | null;
   onSave: (config: ProviderConfig) => void;
-  onListModels: (baseUrl: string, apiKey: string) => Promise<string[]>;
+  onListModels: (baseUrl: string, apiKey: string, headers?: ProviderHeader[]) => Promise<string[]>;
+}
+
+interface HeaderDraft extends ProviderHeader {
+  id: string;
+}
+
+function toHeaderDrafts(headers: ProviderHeader[] | undefined): HeaderDraft[] {
+  return (headers ?? []).map((header) => ({
+    id: crypto.randomUUID(),
+    name: header.name,
+    value: header.value,
+  }));
 }
 
 function Field({
@@ -97,6 +124,9 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
   const [supportsImages, setSupportsImages] = useState(false);
   const [contextWindow, setContextWindow] = useState('');
   const [maxOutputTokens, setMaxOutputTokens] = useState('');
+  const [headerDrafts, setHeaderDrafts] = useState<HeaderDraft[]>(() =>
+    toHeaderDrafts(config?.headers),
+  );
   const [showKey, setShowKey] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [models, setModels] = useState<string[]>([]);
@@ -112,14 +142,13 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
     setSupportsImages(config?.supportsImages === true);
     setContextWindow(config?.contextWindow ? String(config.contextWindow) : '');
     setMaxOutputTokens(config?.maxOutputTokens ? String(config.maxOutputTokens) : '');
+    setHeaderDrafts(toHeaderDrafts(config?.headers));
     setShowKey(false);
     setError(null);
     setModels([]);
     setFetchingModels(false);
     setModelsError(null);
   }, [config]);
-
-  const modelOptions = modelId && !models.includes(modelId) ? [modelId, ...models] : models;
 
   function selectPreset(preset: ProviderPreset) {
     setPresetId(preset.id);
@@ -130,6 +159,32 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
     setModels([]);
     setModelsError(null);
     setError(null);
+  }
+
+  function validatedHeaders(): ProviderHeader[] | null {
+    const cleaned = headerDrafts
+      .map((row) => ({ name: row.name.trim(), value: row.value.trim() }))
+      .filter((row) => row.name.length > 0 && row.value.length > 0);
+    for (const header of cleaned) {
+      if (!isValidCustomHeaderName(header.name)) {
+        setError(t('modelErrorHeaderName', [header.name]));
+        return null;
+      }
+      if (isManagedCustomHeaderName(header.name)) {
+        setError(t('modelErrorHeaderManaged', [header.name]));
+        return null;
+      }
+      if (!isValidCustomHeaderValue(header.value)) {
+        setError(t('modelErrorHeaderValue'));
+        return null;
+      }
+    }
+    setError(null);
+    return cleaned;
+  }
+
+  function updateHeaderDraft(id: string, patch: Partial<ProviderHeader>) {
+    setHeaderDrafts((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   }
 
   async function handleFetchModels() {
@@ -144,11 +199,17 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
 
     setError(null);
     setModelsError(null);
+    const customHeaders = validatedHeaders();
+    if (!customHeaders) return;
     setFetchingModels(true);
     try {
-      const list = await onListModels(normalizeBaseUrl(baseUrl), apiKey.trim());
+      const list = await onListModels(
+        normalizeBaseUrl(baseUrl),
+        apiKey.trim(),
+        customHeaders.length > 0 ? customHeaders : undefined,
+      );
       setModels(list);
-      setModelId((current) => (list.includes(current) ? current : (list[0] ?? '')));
+      setModelId((current) => (current.trim() ? current : (list[0] ?? '')));
     } catch (err) {
       setModelsError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -202,11 +263,14 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
       );
       return;
     }
+    const customHeaders = validatedHeaders();
+    if (!customHeaders) return;
     onSave({
       presetId,
       baseUrl: normalizeBaseUrl(baseUrl),
       modelId: modelId.trim(),
       apiKey: apiKey.trim(),
+      ...(customHeaders.length > 0 ? { headers: customHeaders } : {}),
       supportsImages,
       ...(contextWindowValue !== undefined
         ? { contextWindow: Math.round(contextWindowValue) }
@@ -319,23 +383,113 @@ export function ModelSettingsPanel({ config, onSave, onListModels }: ModelSettin
           hint={
             models.length > 0
               ? t('modelFetchedCount', [String(models.length)])
-              : t('modelFetchFirst')
+              : t('modelInputHint')
           }
           htmlFor="ph-model-id"
         >
-          <Select value={modelId} onValueChange={setModelId} disabled={modelOptions.length === 0}>
-            <SelectTrigger id="ph-model-id" aria-label={t('modelSelectModelAria')}>
-              <SelectValue placeholder={t('modelNoModels')} />
-            </SelectTrigger>
-            <SelectContent>
-              {modelOptions.map((id) => (
-                <SelectItem key={id} value={id}>
-                  {id}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Combobox
+            id="ph-model-id"
+            value={modelId}
+            onValueChange={setModelId}
+            options={models}
+            ariaLabel={t('modelSelectModelAria')}
+            toggleAriaLabel={t('modelToggleListAria')}
+            placeholder={t('modelInputPlaceholder')}
+            emptyText={t('modelFilterEmpty')}
+          />
         </Field>
+
+        <details className="group rounded-[10px] border border-line bg-app/60">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 text-[12px] font-medium text-ink-soft">
+            <span>{t('modelHeadersSummary')}</span>
+            <span className="flex items-center gap-2">
+              {headerDrafts.length > 0 && (
+                <span className="text-ink-faint">{headerDrafts.length}</span>
+              )}
+              <ChevronDown size={13} className="flex-shrink-0 transition group-open:rotate-180" />
+            </span>
+          </summary>
+          <div className="space-y-3 border-t border-line px-3 py-3">
+            <div className="space-y-1.5 text-[12px] leading-relaxed text-ink-soft">
+              <p>{t('modelHeadersWhy')}</p>
+              <p>{t('modelHeadersSessionHelp')}</p>
+              <p className="text-ink-faint">{t('modelHeadersEmptyHelp')}</p>
+            </div>
+
+            {headerDrafts.map((row, index) => {
+              const rowNumber = String(index + 1);
+              return (
+                <div
+                  key={row.id}
+                  className="space-y-2 rounded-[10px] border border-line bg-surface p-2.5"
+                >
+                  <div>
+                    <Label
+                      htmlFor={`ph-header-name-${row.id}`}
+                      className="mb-1 text-[12px] text-ink-soft"
+                    >
+                      {t('modelHeaderNameLabel')}
+                    </Label>
+                    <Input
+                      id={`ph-header-name-${row.id}`}
+                      aria-label={t('modelHeaderNameAria', [rowNumber])}
+                      value={row.name}
+                      onChange={(event) => updateHeaderDraft(row.id, { name: event.target.value })}
+                      placeholder={t('modelHeaderNamePlaceholder')}
+                      spellCheck={false}
+                      autoComplete="off"
+                    />
+                  </div>
+                  <div>
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <Label
+                        htmlFor={`ph-header-value-${row.id}`}
+                        className="text-[12px] text-ink-soft"
+                      >
+                        {t('modelHeaderValueLabel')}
+                      </Label>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={t('modelHeaderRemoveAria', [rowNumber])}
+                        onClick={() =>
+                          setHeaderDrafts((rows) => rows.filter((item) => item.id !== row.id))
+                        }
+                      >
+                        <Trash2 size={13} />
+                      </Button>
+                    </div>
+                    <Input
+                      id={`ph-header-value-${row.id}`}
+                      aria-label={t('modelHeaderValueAria', [rowNumber])}
+                      value={row.value}
+                      onChange={(event) => updateHeaderDraft(row.id, { value: event.target.value })}
+                      placeholder={t('modelHeaderValuePlaceholder')}
+                      spellCheck={false}
+                      autoComplete="off"
+                    />
+                  </div>
+                </div>
+              );
+            })}
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setHeaderDrafts((rows) => [
+                  ...rows,
+                  { id: crypto.randomUUID(), name: '', value: '' },
+                ])
+              }
+            >
+              <Plus size={13} />
+              {t('modelHeaderAdd')}
+            </Button>
+          </div>
+        </details>
 
         <SettingsRow
           className="px-0 py-0"

@@ -1,4 +1,5 @@
 import type { FlowRun } from '@/lib/flow/types';
+import type { ProviderHeader } from '@/lib/ipc/protocol';
 import type { MemoryRecord } from '@/lib/memory/types';
 import type { StoredArtifact } from '@/lib/sessions/artifacts';
 import type { VfsBlob, VfsEntry } from '@/lib/vfs/types';
@@ -86,12 +87,13 @@ export interface LibraryBackupPayload {
 export interface BackupSettingsPayload {
   ui?: unknown;
   search?: unknown;
-  /** ProviderConfig 去掉 apiKey 后的字段。 */
+  /** ProviderConfig 去掉 apiKey 和自定义请求头后的字段。 */
   provider?: Record<string, unknown>;
 }
 
 export interface BackupCredentialsPayload {
   apiKey?: string;
+  headers?: ProviderHeader[];
 }
 
 export interface BackupMemoryFile {

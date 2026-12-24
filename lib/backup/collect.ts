@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { normalizeCustomHeaders } from '@/lib/config/custom-headers';
 import { SEARCH_SETTINGS_STORAGE_KEY } from '@/lib/config/search';
 import { CONFIG_STORAGE_KEY } from '@/lib/config/storage';
 import { UI_SETTINGS_STORAGE_KEY } from '@/lib/config/ui-settings';
@@ -353,10 +354,12 @@ export async function createBackupArchive(options: BackupOptions): Promise<Creat
 
     let apiKey: string | undefined;
     const rawProvider = stored[CONFIG_STORAGE_KEY];
+    let customHeaders = normalizeCustomHeaders(undefined);
     if (isRecord(rawProvider)) {
-      const { apiKey: key, ...safe } = rawProvider;
+      const { apiKey: key, headers: rawHeaders, ...safe } = rawProvider;
       settings.provider = safe;
       if (typeof key === 'string' && key.trim().length > 0) apiKey = key;
+      customHeaders = normalizeCustomHeaders(rawHeaders);
     }
 
     if (wantSettings) {
@@ -367,8 +370,11 @@ export async function createBackupArchive(options: BackupOptions): Promise<Creat
       files[CONFIG_PAYLOAD_FILE] = jsonBytes(settings);
     }
     if (wantCredentials) {
-      const credentials: BackupCredentialsPayload = apiKey ? { apiKey } : {};
-      credentialCount = apiKey ? 1 : 0;
+      const credentials: BackupCredentialsPayload = {
+        ...(apiKey ? { apiKey } : {}),
+        ...(customHeaders ? { headers: customHeaders } : {}),
+      };
+      credentialCount = Number(Boolean(apiKey)) + Number(Boolean(customHeaders));
       files[CREDENTIALS_PAYLOAD_FILE] = jsonBytes(credentials);
     }
   }

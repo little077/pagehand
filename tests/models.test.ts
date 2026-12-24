@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseOpenAIModelIds } from '@/lib/config/models';
+import { fetchOpenAIModels, parseOpenAIModelIds } from '@/lib/config/models';
 
 describe('parseOpenAIModelIds', () => {
   it('reads the OpenAI data[].id shape', () => {
@@ -26,5 +26,25 @@ describe('parseOpenAIModelIds', () => {
   it('returns an empty list for unknown payloads', () => {
     expect(parseOpenAIModelIds({ error: 'nope' })).toEqual([]);
     expect(parseOpenAIModelIds(null)).toEqual([]);
+  });
+
+  it('获取模型列表时附加自定义请求头且保留 Authorization', async () => {
+    let sent = new Headers();
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (_input, init) => {
+      sent = new Headers(init?.headers);
+      return Response.json({ data: [{ id: 'm1' }] });
+    }) as typeof fetch;
+    try {
+      expect(
+        await fetchOpenAIModels('https://example.com/v1/', 'sk-key', {
+          'x-session': 'conv-1',
+        }),
+      ).toEqual(['m1']);
+      expect(sent.get('x-session')).toBe('conv-1');
+      expect(sent.get('authorization')).toBe('Bearer sk-key');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

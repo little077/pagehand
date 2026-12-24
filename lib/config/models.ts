@@ -23,11 +23,15 @@ export function parseOpenAIModelIds(payload: unknown): string[] {
   return [...new Set(ids.filter(Boolean))];
 }
 
-export async function fetchOpenAIModels(baseUrl: string, apiKey: string): Promise<string[]> {
+export async function fetchOpenAIModels(
+  baseUrl: string,
+  apiKey: string,
+  customHeaders?: Record<string, string>,
+): Promise<string[]> {
   let response: Response;
   try {
     response = await fetch(`${normalizeBaseUrl(baseUrl)}/models`, {
-      headers: { Authorization: `Bearer ${apiKey.trim()}` },
+      headers: { ...customHeaders, Authorization: `Bearer ${apiKey.trim()}` },
       signal: AbortSignal.timeout(MODEL_LIST_TIMEOUT_MS),
     });
   } catch (error) {

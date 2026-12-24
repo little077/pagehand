@@ -36,6 +36,34 @@ function failure(status: number, code = 'failed', headers: Record<string, string
 afterEach(() => vi.restoreAllMocks());
 
 describe('主模型请求重试', () => {
+  it('把模型上的自定义请求头发往服务端且保留 Authorization', async () => {
+    const customModel = toPiModel(
+      {
+        presetId: 'custom',
+        baseUrl: 'https://example.invalid/v1',
+        apiKey: 'test-key',
+        modelId: 'fixture',
+        headers: [
+          { name: 'x-opencode-session', value: '{{sessionId}}' },
+          { name: 'Authorization', value: 'Bearer wrong' },
+        ],
+      },
+      'conversation-1',
+    );
+    let sentHeaders = new Headers();
+    const result = await streamModel(customModel, normalizeContext({ messages: [] }), {
+      apiKey: 'test-key',
+      fetch: async (_input, init) => {
+        sentHeaders = new Headers(init?.headers);
+        return answer();
+      },
+    }).result();
+
+    expect(result.stopReason, result.errorMessage).toBe('stop');
+    expect(sentHeaders.get('x-opencode-session')).toBe('conversation-1');
+    expect(sentHeaders.get('authorization')).toBe('Bearer test-key');
+  });
+
   it.each([408, 409, 429, 500, 502, 503, 504])('%i 后只重试失败请求，成功即停', async (status) => {
     const fetch = vi.fn().mockResolvedValueOnce(failure(status)).mockResolvedValueOnce(answer());
     const result = await request(fetch).result();

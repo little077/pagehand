@@ -190,6 +190,43 @@ describe('备份创建', () => {
     expect(Object.keys(bundle.files).some((key) => key.startsWith('blobs/'))).toBe(true);
   });
 
+  it('自定义请求头不进入 config.json，只随密钥备份并在替换恢复时读回', async () => {
+    await saveConfig({
+      presetId: 'custom',
+      baseUrl: 'https://example.com/v1',
+      modelId: 'm1',
+      apiKey: 'sk-secret',
+      headers: [{ name: 'x-api-token', value: 'header-secret' }],
+    });
+    const { bytes } = await createBackupArchive({
+      ...FULL_OPTIONS,
+      categories: ['settings', 'credentials'],
+    });
+    const bundle = await unpackBackupArchive(bytes);
+    const configText = new TextDecoder().decode(bundle.files['config.json']);
+    const credentialsText = new TextDecoder().decode(bundle.files['credentials.json']);
+    expect(configText).not.toContain('header-secret');
+    expect(configText).not.toContain('x-api-token');
+    expect(JSON.parse(credentialsText)).toEqual({
+      apiKey: 'sk-secret',
+      headers: [{ name: 'x-api-token', value: 'header-secret' }],
+    });
+
+    await saveConfig({
+      presetId: 'custom',
+      baseUrl: 'https://other.example.com/v1',
+      modelId: 'other',
+      apiKey: 'sk-local',
+    });
+    await restoreBackupArchive(bytes, {
+      strategy: 'replace',
+      categories: ['settings', 'credentials'],
+    });
+    expect((await loadConfig())?.headers).toEqual([
+      { name: 'x-api-token', value: 'header-secret' },
+    ]);
+  });
+
   it('不包含 cache，除非显式勾选', async () => {
     await seedAll();
     const withoutCache = await createBackupArchive(FULL_OPTIONS);

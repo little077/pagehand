@@ -31,6 +31,7 @@ import {
   type MemoryView,
   PORT_NAME,
   type ProviderConfig,
+  type ProviderHeader,
   type RunProgress,
   type SkillRef,
   type SkillView,
@@ -300,35 +301,39 @@ export default function App() {
     }
   }, []);
 
-  const requestModels = useCallback((baseUrl: string, apiKey: string) => {
-    return new Promise<string[]>((resolve, reject) => {
-      const port = portRef.current;
-      if (!port) {
-        reject(new Error('与后台的连接已断开，请稍后重试。'));
-        return;
-      }
+  const requestModels = useCallback(
+    (baseUrl: string, apiKey: string, headers?: ProviderHeader[]) => {
+      return new Promise<string[]>((resolve, reject) => {
+        const port = portRef.current;
+        if (!port) {
+          reject(new Error('与后台的连接已断开，请稍后重试。'));
+          return;
+        }
 
-      const requestId = crypto.randomUUID();
-      const timer = window.setTimeout(() => {
-        modelRequestsRef.current.delete(requestId);
-        reject(new Error('获取模型超时，请检查 Base URL 和网络。'));
-      }, MODEL_LIST_TIMEOUT_MS);
-      modelRequestsRef.current.set(requestId, { resolve, reject, timer });
+        const requestId = crypto.randomUUID();
+        const timer = window.setTimeout(() => {
+          modelRequestsRef.current.delete(requestId);
+          reject(new Error('获取模型超时，请检查 Base URL 和网络。'));
+        }, MODEL_LIST_TIMEOUT_MS);
+        modelRequestsRef.current.set(requestId, { resolve, reject, timer });
 
-      try {
-        port.postMessage({
-          type: 'list_models',
-          requestId,
-          baseUrl,
-          apiKey,
-        } satisfies UiToBg);
-      } catch {
-        window.clearTimeout(timer);
-        modelRequestsRef.current.delete(requestId);
-        reject(new Error('与后台的连接已断开，请稍后重试。'));
-      }
-    });
-  }, []);
+        try {
+          port.postMessage({
+            type: 'list_models',
+            requestId,
+            baseUrl,
+            apiKey,
+            ...(headers?.length ? { headers } : {}),
+          } satisfies UiToBg);
+        } catch {
+          window.clearTimeout(timer);
+          modelRequestsRef.current.delete(requestId);
+          reject(new Error('与后台的连接已断开，请稍后重试。'));
+        }
+      });
+    },
+    [],
+  );
 
   const captureScreenshot = useCallback(() => {
     return new Promise<CaptureResult>((resolve) => {

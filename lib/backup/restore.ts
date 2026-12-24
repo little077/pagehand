@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { normalizeCustomHeaders } from '@/lib/config/custom-headers';
 import {
   normalizeSearchSettings,
   SEARCH_SETTINGS_STORAGE_KEY,
@@ -355,7 +356,11 @@ function parseSettingsPayload(raw: unknown): BackupSettingsPayload {
 
 function parseCredentialsPayload(raw: unknown): BackupCredentialsPayload {
   if (!isRecord(raw)) throw new BackupError('corrupt', 'Invalid credentials payload');
-  return typeof raw.apiKey === 'string' && raw.apiKey ? { apiKey: raw.apiKey } : {};
+  const headers = normalizeCustomHeaders(raw.headers);
+  return {
+    ...(typeof raw.apiKey === 'string' && raw.apiKey ? { apiKey: raw.apiKey } : {}),
+    ...(headers ? { headers } : {}),
+  };
 }
 
 async function prepareBackupRestore(
@@ -812,13 +817,22 @@ async function applyCredentials(
   strategy: RestoreStrategy,
 ): Promise<BackupCategoryResult> {
   const apiKey = typeof credentials.apiKey === 'string' ? credentials.apiKey : '';
-  if (!apiKey) return { written: 0, skipped: 0 };
+  const headers = normalizeCustomHeaders(credentials.headers);
+  if (!apiKey && !headers) return { written: 0, skipped: 0 };
   const config = await loadConfig();
   if (!config) return { written: 0, skipped: 1 };
-  if (strategy === 'merge' && config.apiKey.trim().length > 0) {
-    return { written: 0, skipped: 1 };
+  const next = { ...config };
+  let changed = false;
+  if (apiKey && !(strategy === 'merge' && config.apiKey.trim().length > 0)) {
+    next.apiKey = apiKey;
+    changed = true;
   }
-  await saveConfig({ ...config, apiKey });
+  if (headers && !(strategy === 'merge' && config.headers?.length)) {
+    next.headers = headers;
+    changed = true;
+  }
+  if (!changed) return { written: 0, skipped: 1 };
+  await saveConfig(next);
   return { written: 1, skipped: 0 };
 }
 

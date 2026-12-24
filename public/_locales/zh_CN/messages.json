@@ -223,9 +223,9 @@
   "backupCatLibrary": { "message": "技能与档案" },
   "backupCatMemories": { "message": "跨会话记忆" },
   "backupCatSettings": { "message": "设置" },
-  "backupCatCredentials": { "message": "模型密钥（API Key）" },
+  "backupCatCredentials": { "message": "模型密钥与自定义请求头" },
   "backupCatCredentialsHelp": {
-    "message": "密钥会写进备份包，建议同时开启加密。"
+    "message": "API Key 和自定义请求头会写进备份包，建议同时开启加密。"
   },
   "backupEncryptLabel": { "message": "加密备份" },
   "backupEncryptHelp": {
@@ -503,14 +503,52 @@
     "message": "已获取 $COUNT$ 个",
     "placeholders": { "count": { "content": "$1" } }
   },
-  "modelFetchFirst": { "message": "先获取模型列表" },
-  "modelSelectModelAria": { "message": "选择模型" },
-  "modelNoModels": { "message": "暂无模型可选" },
+  "modelInputHint": { "message": "可直接手动输入" },
+  "modelInputPlaceholder": { "message": "输入筛选或手动输入模型 ID" },
+  "modelSelectModelAria": { "message": "选择或输入模型" },
+  "modelToggleListAria": { "message": "展开或收起模型列表" },
+  "modelFilterEmpty": { "message": "没有匹配的模型，按回车使用当前输入" },
   "modelSupportsImages": { "message": "支持图片输入" },
   "modelCapabilityNote": {
     "message": "不确定就保持关闭；切换模型后请重新确认一次能力。"
   },
   "modelAdvancedSummary": { "message": "高级选项 · 上下文与输出" },
+  "modelHeadersSummary": { "message": "自定义请求头（可选）" },
+  "modelHeadersWhy": {
+    "message": "为什么要填：有些模型服务除了 API Key，还要求额外 HTTP 请求头，用来标识会话、路由或网关鉴权。服务商没要求时不用填。"
+  },
+  "modelHeadersSessionHelp": {
+    "message": "值怎么绑定：值里写 {{sessionId}}，发送时会替换成当前 Pagehand 会话 ID——同一会话保持不变，新会话换成新 ID。不写它则原样发送固定值；没有当前会话的后台请求会临时生成一个随机 ID。"
+  },
+  "modelHeadersEmptyHelp": {
+    "message": "名称或值为空的行不会发送。Authorization、Content-Type 和 Host 由系统管理，不能在这里覆盖。自定义请求头只随备份中的「模型密钥与自定义请求头」选项保存和恢复。"
+  },
+  "modelHeaderNameLabel": { "message": "请求头名称" },
+  "modelHeaderValueLabel": { "message": "值" },
+  "modelHeaderNamePlaceholder": { "message": "如 x-opencode-session" },
+  "modelHeaderValuePlaceholder": { "message": "如 {{sessionId}} 或固定字符串" },
+  "modelHeaderNameAria": {
+    "message": "第 $INDEX$ 行请求头名称",
+    "placeholders": { "index": { "content": "$1" } }
+  },
+  "modelHeaderValueAria": {
+    "message": "第 $INDEX$ 行请求头值",
+    "placeholders": { "index": { "content": "$1" } }
+  },
+  "modelHeaderRemoveAria": {
+    "message": "删除第 $INDEX$ 行请求头",
+    "placeholders": { "index": { "content": "$1" } }
+  },
+  "modelHeaderAdd": { "message": "添加请求头" },
+  "modelErrorHeaderName": {
+    "message": "请求头名称“$NAME$”格式不正确：只能使用英文半角字母、数字和常见半角符号，不能含空格、冒号或换行。",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "modelErrorHeaderManaged": {
+    "message": "$NAME$ 由系统管理，不能在自定义请求头中覆盖。API Key 请填在上面的 API Key 输入框。",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "modelErrorHeaderValue": { "message": "请求头值不能包含换行符。" },
   "modelContextWindowLabel": { "message": "上下文窗口" },
   "modelCustomValue": { "message": "按填写值" },
   "modelAutoValue": {

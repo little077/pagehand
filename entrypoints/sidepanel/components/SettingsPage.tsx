@@ -40,7 +40,13 @@ import {
   type StartupView,
   type UiSettings,
 } from '@/lib/config/ui-settings';
-import type { MemoryView, ProviderConfig, SkillView, UiToBg } from '@/lib/ipc/protocol';
+import type {
+  MemoryView,
+  ProviderConfig,
+  ProviderHeader,
+  SkillView,
+  UiToBg,
+} from '@/lib/ipc/protocol';
 import type { MemoryLogEntry } from '@/lib/memory/types';
 import type { ProfileMeta, ProfileRecord } from '@/lib/profile/types';
 import { cn } from '@/lib/utils';
@@ -112,7 +118,7 @@ interface SettingsPageProps extends SkillPanelProps, MemoryPanelProps, ProfilePa
   uiSettings: UiSettings | null;
   onClose: () => void;
   onSaveConfig: (config: ProviderConfig) => void;
-  onListModels: (baseUrl: string, apiKey: string) => Promise<string[]>;
+  onListModels: (baseUrl: string, apiKey: string, headers?: ProviderHeader[]) => Promise<string[]>;
   onRevokeGrant: (key: GrantKey) => void;
   onSaveUiSettings: (settings: UiSettings) => void;
   onClearLocalData: () => void;

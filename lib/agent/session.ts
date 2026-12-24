@@ -1499,7 +1499,7 @@ export class AgentSession {
           currentSkillSection(),
           this.memoryEnabled ? currentMemorySection() : '',
         ),
-        model: toPiModel(config),
+        model: toPiModel(config, this.sessionId ?? undefined),
         tools,
         thinkingLevel: 'off',
       },
@@ -1599,7 +1599,7 @@ export class AgentSession {
           this.repeatGuard?.forgetImages();
         }
       },
-      getModel: () => (this.config ? toPiModel(this.config) : null),
+      getModel: () => (this.config ? toPiModel(this.config, this.sessionId ?? undefined) : null),
       getApiKey: () => this.config?.apiKey,
       getWindow: () =>
         resolveContextWindow({
