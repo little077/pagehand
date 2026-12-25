@@ -32,6 +32,7 @@ import type {
   ContextDividerItem,
   DebugTrace,
   DebugTraceRun,
+  ElementAttachment,
   FileAttachment,
   ImageAttachment,
   InteractionItem,
@@ -100,6 +101,7 @@ import {
   type StopReason,
   shouldStopForIterationLimit,
 } from './run-stop';
+import { describeSelectedElements, MAX_SELECTED_ELEMENTS } from './selected-elements';
 import { clearToolTargets, releaseToolTarget } from './tool-targets';
 import {
   hasSideEffect,
@@ -441,9 +443,18 @@ export class AgentSession {
     images: ImageAttachment[] = [],
     files: FileAttachment[] = [],
     skills: SkillRef[] = [],
+    elements: ElementAttachment[] = [],
   ): Promise<void> {
     const text = input.trim();
-    if (!text && skills.length === 0 && images.length === 0 && files.length === 0) return;
+    const selectedElements = elements.slice(0, MAX_SELECTED_ELEMENTS);
+    if (
+      !text &&
+      skills.length === 0 &&
+      images.length === 0 &&
+      files.length === 0 &&
+      selectedElements.length === 0
+    )
+      return;
 
     // 卡片还挂着就发新消息 = 用户选择跳过回答：卡片作废，那一轮先收尾。
     if (this.bridge.pendingCount > 0) await this.stopRunningTurn('dismissed');
@@ -471,7 +482,9 @@ export class AgentSession {
         ? `使用技能：${skills.map((skill) => skill.title).join('、')}`
         : images.length > 0
           ? `${images.length} 张截图`
-          : `${files.length} 个文件`);
+          : selectedElements.length > 0
+            ? `选中 ${selectedElements.length} 个元素`
+            : `${files.length} 个文件`);
     if (!this.sessionId) {
       const sessionId = crypto.randomUUID();
       this.sessionId = sessionId;
@@ -503,6 +516,7 @@ export class AgentSession {
       ).length,
       ...(skills.length > 0 ? { skills } : {}),
       ...(images.length > 0 ? { attachments: images } : {}),
+      ...(selectedElements.length > 0 ? { elements: selectedElements } : {}),
       ...(storedFiles.length > 0 ? { files: storedFiles } : {}),
     });
     this.emit({
@@ -511,6 +525,7 @@ export class AgentSession {
       text,
       ...(skills.length > 0 ? { skills } : {}),
       ...(images.length > 0 ? { attachments: images } : {}),
+      ...(selectedElements.length > 0 ? { elements: selectedElements } : {}),
       ...(storedFiles.length > 0 ? { files: storedFiles } : {}),
     });
     // trace 和运行标题都带上技能，评测时能一眼看出这一轮用了哪条技能。
@@ -550,6 +565,8 @@ export class AgentSession {
     if (images.length > 0) {
       promptParts.push(`[用户附上了 ${images.length} 张截图，请结合图片回答。]`);
     }
+    const elementsBlock = describeSelectedElements(selectedElements);
+    if (elementsBlock) promptParts.push(elementsBlock);
     if (storedFiles.length > 0) promptParts.push(this.describeUserFiles(storedFiles));
     const taskHint = renderTasksForPrompt(this.tasks);
     if (taskHint) promptParts.push(taskHint);

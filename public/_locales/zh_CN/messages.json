@@ -757,5 +757,20 @@
   "skillDeleteWarn": { "message": "删除后不再出现在以后的会话里" },
   "skillFootnote": {
     "message": "技能存在这台电脑的浏览器里，和会话文件分开保存；最多 50 个。停用只是让它不自动命中，在输入框里用 / 仍然可以手动引用。"
+  },
+
+  "composerPickElement": { "message": "选元素" },
+  "composerPickingElement": { "message": "选元素中…" },
+  "composerPickElementTitle": { "message": "在页面上点击选择元素" },
+  "composerPickElementHint": { "message": "在页面上点击要选中的元素，↑↓ 调整范围，Esc 取消" },
+  "composerPickingPlaceholder": { "message": "正在等你在页面上选中元素…" },
+  "composerElementDuplicate": { "message": "这个元素已经在输入框里了。" },
+  "composerElementLimit": {
+    "message": "每条消息最多 $COUNT$ 个选中元素。",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "composerRemoveElementAria": {
+    "message": "移除元素 $LABEL$",
+    "placeholders": { "label": { "content": "$1" } }
   }
 }

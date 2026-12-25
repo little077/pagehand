@@ -1,4 +1,4 @@
-import { FileText, Loader2, Sparkles } from 'lucide-react';
+import { FileText, Loader2, MousePointer2, Sparkles } from 'lucide-react';
 import { type RefObject, useMemo } from 'react';
 import type { ChatItem, RunProgress } from '@/lib/ipc/protocol';
 import { renderSkillRef } from '@/lib/skills/prompt';
@@ -37,6 +37,7 @@ function UserBubble({
   const images = item.attachments ?? [];
   const files = item.files ?? [];
   const skills = item.skills ?? [];
+  const elements = item.elements ?? [];
   const plainText = [skills.map(renderSkillRef).join(''), item.text].filter(Boolean).join('');
   return (
     <div className="ph-rise flex flex-col items-end gap-2.5">
@@ -50,6 +51,20 @@ function UserBubble({
             >
               <Sparkles size={10} className="flex-none" strokeWidth={1.9} />
               <span className="truncate">{skill.title}</span>
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {elements.length > 0 ? (
+        <div className="flex max-w-[86%] flex-wrap justify-end gap-1.5">
+          {elements.map((element) => (
+            <span
+              key={element.id}
+              title={`${element.selector}${element.pageUrl ? ` · ${element.pageUrl}` : ''}`}
+              className="inline-flex max-w-full items-center gap-1 rounded-[7px] border border-brand/30 bg-brand/[0.07] px-1.5 py-[1px] text-[13px] font-medium text-brand-strong"
+            >
+              <MousePointer2 size={10} className="flex-none" strokeWidth={1.9} />
+              <span className="truncate">{element.label}</span>
             </span>
           ))}
         </div>

@@ -12,6 +12,7 @@ import {
   Loader2,
   Mic,
   MicOff,
+  MousePointer2,
   Settings2,
   Sparkles,
   Square,
@@ -19,9 +20,19 @@ import {
 } from 'lucide-react';
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Button } from '@/components/ui/button';
 import { TopTip } from '@/components/ui/top-tip';
+import { addSelectedElement, MAX_SELECTED_ELEMENTS } from '@/lib/agent/selected-elements';
 import type { ContextSnapshot } from '@/lib/context/types';
-import type { CaptureResult, FileAttachment, ImageAttachment, SkillRef } from '@/lib/ipc/protocol';
+import type {
+  CaptureResult,
+  ElementAttachment,
+  ElementPickControl,
+  ElementPickResult,
+  FileAttachment,
+  ImageAttachment,
+  SkillRef,
+} from '@/lib/ipc/protocol';
 import { attachmentIdFor } from '@/lib/sessions/attachments';
 import { needsSeparator } from '@/lib/speech/transcript';
 import { cn } from '@/lib/utils';
@@ -56,6 +67,7 @@ import {
   readFileBase64,
   selectPdfFiles,
 } from '../lib/file-drafts';
+import { t, useI18n } from '../lib/i18n';
 import { type SpeechFailure, useSpeechRecognition } from '../useSpeechRecognition';
 import { ContextMeter } from './ContextMeter';
 
@@ -85,8 +97,12 @@ interface ComposerProps {
     attachments: ImageAttachment[],
     files: FileAttachment[],
     skills: SkillRef[],
+    elements: ElementAttachment[],
   ) => void;
   onCapture: () => Promise<CaptureResult>;
+  onPickElement: () => Promise<ElementPickResult>;
+  /** 选元素时把侧边栏收到的 Esc / ↑↓ 转给页面提示层（点完按钮焦点还留在侧边栏）。 */
+  onControlPick: (action: ElementPickControl) => void;
   onStop: () => void;
   onOpenSettings: () => void;
   context: ContextSnapshot | null;
@@ -190,19 +206,27 @@ export function Composer({
   skills,
   onSend,
   onCapture,
+  onPickElement,
+  onControlPick,
   onStop,
   onOpenSettings,
   context,
   onCompact,
   ref,
 }: ComposerProps) {
+  useI18n();
   const [empty, setEmpty] = useState(true);
   const [stats, setStats] = useState<ImageDocStats>(EMPTY_STATS);
   const [capturing, setCapturing] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [elements, setElements] = useState<ElementAttachment[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);
   const [docs, setDocs] = useState<DraftFileMeta[]>([]);
   const [slash, setSlash] = useState<SlashState | null>(null);
   const docsRef = useRef(new Map<string, File>());
+  const elementsRef = useRef(elements);
+  const controlPickRef = useRef(onControlPick);
+  controlPickRef.current = onControlPick;
   const submittingRef = useRef(false);
   const skillsRef = useRef(skills);
   const busyRef = useRef(busy);
@@ -210,6 +234,7 @@ export function Composer({
   const slashOptionsRef = useRef<SkillOption[]>([]);
   skillsRef.current = skills;
   busyRef.current = busy;
+  elementsRef.current = elements;
   slashRef.current = slash;
   // editor 只创建一次，最新状态经 ref 提供给键盘/粘贴/拖拽回调与占位符函数。
   const submitRef = useRef<() => void>(() => {});
@@ -242,20 +267,43 @@ export function Composer({
   });
   const speechActive = speech.active;
 
-  // 生成中或截图时编辑器被锁、且不该并发听写，主动结束录音，按钮同步禁用。
+  // 生成中、截图或选元素时编辑器被锁、且不该并发听写，主动结束录音，按钮同步禁用。
   useEffect(() => {
-    if (busy || capturing) speech.stop();
-  }, [busy, capturing, speech.stop]);
+    if (busy || capturing || picking) speech.stop();
+  }, [busy, capturing, picking, speech.stop]);
+
+  // 点完「选元素」焦点还在侧边栏，按键不会发到页面：在这里接住 Esc 与 ↑↓，经后台转给提示层。
+  useEffect(() => {
+    if (!picking) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        controlPickRef.current('cancel');
+        return;
+      }
+      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      controlPickRef.current(event.key === 'ArrowUp' ? 'parent' : 'child');
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [picking]);
 
   placeholderRef.current = stopping
     ? '正在停止，等当前操作收尾…'
     : busy
       ? '正在生成，可点击右侧停止…'
-      : capturing
-        ? '正在等你在页面上完成截图…'
-        : configured
-          ? '直接说要做什么；输入 / 引用技能…'
-          : '先在设置里填入模型 API Key…';
+      : picking
+        ? t('composerPickingPlaceholder')
+        : capturing
+          ? '正在等你在页面上完成截图…'
+          : configured
+            ? '直接说要做什么；输入 / 引用技能…'
+            : '先在设置里填入模型 API Key…';
 
   function releaseDraft(draftId: string) {
     const draft = draftsRef.current.get(draftId);
@@ -575,7 +623,8 @@ export function Composer({
 
   async function submit() {
     const current = editorRef.current;
-    if (!current || current.isDestroyed || busy || capturing || submittingRef.current) return;
+    if (!current || current.isDestroyed || busy || capturing || picking || submittingRef.current)
+      return;
     submittingRef.current = true;
     try {
       const currentStats = collectImageStats(current.state.doc);
@@ -605,7 +654,14 @@ export function Composer({
         .trim();
       const skills = collectSkillRefs(current.state.doc);
       const images = collectImageAttachments(current.state.doc);
-      if (!text && skills.length === 0 && images.length === 0 && docs.length === 0) return;
+      if (
+        !text &&
+        skills.length === 0 &&
+        images.length === 0 &&
+        docs.length === 0 &&
+        elements.length === 0
+      )
+        return;
 
       let files: FileAttachment[] = [];
       if (docs.length > 0) {
@@ -628,10 +684,11 @@ export function Composer({
         }
       }
 
-      onSend(text, images, files, skills);
+      onSend(text, images, files, skills, elements);
       current.commands.clearContent(true);
       setEmpty(true);
       setStats(EMPTY_STATS);
+      setElements([]);
       setAttachError(null);
       releaseAllDrafts();
       clearPdfFiles();
@@ -640,23 +697,58 @@ export function Composer({
     }
   }
 
-  // 生成中或截图时锁编辑，草稿保留，结束后恢复。
+  // 生成中、截图或选元素时锁编辑，草稿保留，结束后恢复。
   useEffect(() => {
-    editor?.setEditable(!busy && !capturing);
-  }, [busy, capturing, editor]);
+    editor?.setEditable(!busy && !capturing && !picking);
+  }, [busy, capturing, picking, editor]);
 
   const canSend =
-    (!empty || stats.count > 0 || docs.length > 0) &&
+    (!empty || stats.count > 0 || docs.length > 0 || elements.length > 0) &&
     !busy &&
     !capturing &&
+    !picking &&
     stats.preparing === 0 &&
     stats.error === 0 &&
     (stats.count === 0 || supportsImages);
   const imagesBlocked = stats.count > 0 && !supportsImages;
 
+  const startPickElement = async () => {
+    if (busy || capturing || picking) return;
+    setAttachError(null);
+    setPicking(true);
+    try {
+      const result = await onPickElement();
+      if (!result.ok) {
+        if (!result.cancelled) setAttachError(result.error);
+        return;
+      }
+      const added = addSelectedElement(elementsRef.current, result.element);
+      if (!added.ok) {
+        setAttachError(
+          added.reason === 'duplicate'
+            ? t('composerElementDuplicate')
+            : t('composerElementLimit', [String(MAX_SELECTED_ELEMENTS)]),
+        );
+        return;
+      }
+      elementsRef.current = added.elements;
+      setElements(added.elements);
+    } catch (error) {
+      setAttachError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setPicking(false);
+    }
+  };
+
+  const removeElement = (id: string) => {
+    const next = elementsRef.current.filter((element) => element.id !== id);
+    elementsRef.current = next;
+    setElements(next);
+  };
+
   const startCapture = async () => {
     const current = editorRef.current;
-    if (!supportsImages || busy || capturing || !current || current.isDestroyed) return;
+    if (!supportsImages || busy || capturing || picking || !current || current.isDestroyed) return;
     const currentStats = collectImageStats(current.state.doc);
     if (currentStats.count >= MAX_ATTACHMENTS) {
       setAttachError(`每条消息最多 ${MAX_ATTACHMENTS} 张图片。`);
@@ -715,7 +807,7 @@ export function Composer({
     >
       <div
         className={cn(
-          'flex h-[176px] flex-col rounded-[18px] border bg-surface shadow-[0_18px_42px_rgb(var(--ph-shadow-rgb)_/_16%),0_1px_0_var(--ph-highlight)_inset] transition-[border-color,box-shadow] duration-150',
+          'flex min-h-[176px] flex-col rounded-[18px] border bg-surface shadow-[0_18px_42px_rgb(var(--ph-shadow-rgb)_/_16%),0_1px_0_var(--ph-highlight)_inset] transition-[border-color,box-shadow] duration-150',
           capturing
             ? 'border-success/45 shadow-[0_18px_42px_rgb(var(--ph-shadow-rgb)_/_14%),0_0_0_3px_rgb(var(--ph-success-rgb)_/_10%)]'
             : 'border-line/80 hover:border-line-strong focus-within:border-brand-strong/75 focus-within:shadow-[0_22px_48px_rgb(var(--ph-shadow-rgb)_/_17%),0_0_0_2px_rgb(var(--ph-brand-rgb)_/_10%),0_1px_0_var(--ph-highlight)_inset]',
@@ -725,7 +817,7 @@ export function Composer({
           <button
             type="button"
             onClick={() => void startCapture()}
-            disabled={!supportsImages || busy || capturing}
+            disabled={!supportsImages || busy || capturing || picking}
             title={supportsImages ? '拖动选择截图区域' : '当前模型不支持图片输入'}
             className={cn(
               'flex h-[22px] flex-none items-center gap-1 rounded-[7px] px-1.5 text-[12px] font-semibold text-ink-soft transition hover:bg-ink/[0.045] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40',
@@ -736,10 +828,32 @@ export function Composer({
             {capturing ? '截屏中…' : '截屏'}
           </button>
 
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => void startPickElement()}
+            disabled={busy || capturing || picking}
+            title={t('composerPickElementTitle')}
+            className={cn(
+              'h-[22px] flex-none gap-1 rounded-[7px] px-1.5 text-[12px] font-semibold text-ink-soft',
+              picking && 'bg-success/10 text-success',
+            )}
+          >
+            <MousePointer2 size={11} className={picking ? undefined : 'text-brand'} />
+            {picking ? t('composerPickingElement') : t('composerPickElement')}
+          </Button>
+
           {capturing && (
             <span className="inline-flex min-w-0 items-center gap-1.5 text-[12px] text-success">
               <span className="size-1.5 flex-shrink-0 animate-pulse rounded-full bg-success" />
               <span className="truncate">在页面上拖动选择区域，Esc 取消</span>
+            </span>
+          )}
+
+          {picking && (
+            <span className="inline-flex min-w-0 items-center gap-1.5 text-[12px] text-success">
+              <span className="size-1.5 flex-shrink-0 animate-pulse rounded-full bg-success" />
+              <span className="truncate">{t('composerPickElementHint')}</span>
             </span>
           )}
 
@@ -754,7 +868,31 @@ export function Composer({
           </span>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col px-3.5 pt-2">
+        <div className="flex max-h-[min(46vh,380px)] min-h-0 flex-1 flex-col overflow-y-auto px-3.5 pt-2">
+          {elements.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pb-1.5">
+              {elements.map((element) => (
+                <span
+                  key={element.id}
+                  title={`${element.label} · ${element.selector}`}
+                  className="inline-flex max-w-[170px] items-center gap-1 rounded-[7px] border border-brand/30 bg-brand/[0.06] px-1.5 py-1 text-[12px] text-brand-strong"
+                >
+                  <MousePointer2 size={11} className="flex-none" />
+                  <span className="min-w-0 truncate">{element.label}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => removeElement(element.id)}
+                    aria-label={t('composerRemoveElementAria', [element.label])}
+                    className="size-4 rounded-md text-brand-strong/70 hover:bg-brand/10 hover:text-brand-strong"
+                  >
+                    <X size={11} />
+                  </Button>
+                </span>
+              ))}
+            </div>
+          )}
           {docs.length > 0 && (
             <div className="flex flex-wrap gap-1.5 pb-1.5">
               {docs.map((doc) => (
@@ -804,7 +942,7 @@ export function Composer({
           <ImagePreviewProvider>
             <EditorContent
               editor={editor}
-              className="composer-editor flex min-h-0 flex-1 flex-col"
+              className="composer-editor flex min-h-[54px] flex-1 flex-col"
             />
           </ImagePreviewProvider>
 

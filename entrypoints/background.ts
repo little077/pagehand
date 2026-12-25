@@ -2,6 +2,7 @@ import { type Browser, browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 import { captureForComposer } from '@/lib/agent/capture';
 import { loadGrants, parseGrantKeys, removeGrant } from '@/lib/agent/grants';
+import { controlPickElement, pickElementForComposer } from '@/lib/agent/pick-element';
 import { AgentSession } from '@/lib/agent/session';
 import { handleBackupRequest, isBackupRequest } from '@/lib/backup/service';
 import { resolveCustomHeaders } from '@/lib/config/custom-headers';
@@ -285,7 +286,31 @@ export default defineBackground(() => {
           message.images ?? [],
           message.files ?? [],
           message.skills ?? [],
+          message.elements ?? [],
         );
+        return;
+      }
+      case 'pick_element': {
+        let result: Awaited<ReturnType<typeof pickElementForComposer>>;
+        try {
+          result = await pickElementForComposer();
+        } catch (error) {
+          result = {
+            ok: false,
+            error: `选元素失败：${error instanceof Error ? error.message : String(error)}`,
+          };
+        }
+        if (port) {
+          port.postMessage({
+            type: 'element_picked',
+            requestId: message.requestId,
+            result,
+          } satisfies BgToUi);
+        }
+        return;
+      }
+      case 'control_pick_element': {
+        await controlPickElement(message.action);
         return;
       }
       case 'capture_screenshot': {

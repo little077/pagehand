@@ -25,6 +25,9 @@ import {
   type CaptureResult,
   type ChatItem,
   type DebugTrace,
+  type ElementAttachment,
+  type ElementPickControl,
+  type ElementPickResult,
   type FileAttachment,
   type ImageAttachment,
   type InteractionItem,
@@ -88,10 +91,16 @@ interface PendingCaptureRequest {
   timer: number;
 }
 
+interface PendingPickRequest {
+  resolve: (result: ElementPickResult) => void;
+  timer: number;
+}
+
 const RECONNECT_BASE_DELAY_MS = 1_000;
 const RECONNECT_MAX_DELAY_MS = 15_000;
 const MODEL_LIST_TIMEOUT_MS = 20_000;
 const CAPTURE_TIMEOUT_MS = 70_000;
+const PICK_TIMEOUT_MS = 70_000;
 
 /** 重拉技能列表；放在模块级，好让 `applyMessage` 调它而不重建回调。 */
 function requestSkills(port: Browser.runtime.Port | null): void {
@@ -181,6 +190,7 @@ export default function App() {
   );
   const modelRequestsRef = useRef(new Map<string, PendingModelRequest>());
   const captureRequestsRef = useRef(new Map<string, PendingCaptureRequest>());
+  const pickRequestsRef = useRef(new Map<string, PendingPickRequest>());
   const startupAppliedRef = useRef(false);
   const viewportRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -301,6 +311,14 @@ export default function App() {
     }
   }, []);
 
+  const failPickRequests = useCallback((reason: string) => {
+    for (const [requestId, pending] of pickRequestsRef.current) {
+      window.clearTimeout(pending.timer);
+      pending.resolve({ ok: false, error: reason });
+      pickRequestsRef.current.delete(requestId);
+    }
+  }, []);
+
   const requestModels = useCallback(
     (baseUrl: string, apiKey: string, headers?: ProviderHeader[]) => {
       return new Promise<string[]>((resolve, reject) => {
@@ -358,6 +376,33 @@ export default function App() {
     });
   }, []);
 
+  const pickElement = useCallback(() => {
+    return new Promise<ElementPickResult>((resolve) => {
+      const port = portRef.current;
+      if (!port) {
+        resolve({ ok: false, error: '与后台的连接已断开，请稍后重试。' });
+        return;
+      }
+      const requestId = crypto.randomUUID();
+      const timer = window.setTimeout(() => {
+        pickRequestsRef.current.delete(requestId);
+        resolve({ ok: false, error: '选元素超时，请重试。' });
+      }, PICK_TIMEOUT_MS);
+      pickRequestsRef.current.set(requestId, { resolve, timer });
+      try {
+        port.postMessage({ type: 'pick_element', requestId } satisfies UiToBg);
+      } catch {
+        window.clearTimeout(timer);
+        pickRequestsRef.current.delete(requestId);
+        resolve({ ok: false, error: '与后台的连接已断开，请稍后重试。' });
+      }
+    });
+  }, []);
+
+  const controlPickElement = useCallback((action: ElementPickControl) => {
+    portRef.current?.postMessage({ type: 'control_pick_element', action } satisfies UiToBg);
+  }, []);
+
   const applyMessage = useCallback(
     (message: BgToUi) => {
       switch (message.type) {
@@ -406,6 +451,7 @@ export default function App() {
               text: message.text,
               ...(message.skills ? { skills: message.skills } : {}),
               ...(message.attachments ? { attachments: message.attachments } : {}),
+              ...(message.elements ? { elements: message.elements } : {}),
               ...(message.files ? { files: message.files } : {}),
             },
           ]);
@@ -415,6 +461,14 @@ export default function App() {
           if (!pending) return;
           window.clearTimeout(pending.timer);
           captureRequestsRef.current.delete(message.requestId);
+          pending.resolve(message.result);
+          return;
+        }
+        case 'element_picked': {
+          const pending = pickRequestsRef.current.get(message.requestId);
+          if (!pending) return;
+          window.clearTimeout(pending.timer);
+          pickRequestsRef.current.delete(message.requestId);
           pending.resolve(message.result);
           return;
         }
@@ -806,6 +860,7 @@ export default function App() {
       setBusy(false);
       failModelRequests('与后台的连接已断开，请重试。');
       failCaptureRequests('与后台的连接已断开，请重试。');
+      failPickRequests('与后台的连接已断开，请重试。');
       scheduleReconnect();
     };
 
@@ -819,6 +874,7 @@ export default function App() {
       cancelReconnect();
       failModelRequests('与后台的连接已断开，请重试。');
       failCaptureRequests('与后台的连接已断开，请重试。');
+      failPickRequests('与后台的连接已断开，请重试。');
       port.disconnect();
     };
   }, [
@@ -827,6 +883,7 @@ export default function App() {
     connectAttempt,
     failCaptureRequests,
     failModelRequests,
+    failPickRequests,
     scheduleReconnect,
   ]);
 
@@ -879,6 +936,7 @@ export default function App() {
     attachments: ImageAttachment[],
     files: FileAttachment[],
     skills: SkillRef[],
+    elements: ElementAttachment[] = [],
   ) {
     if (!config) {
       openSettings();
@@ -894,6 +952,7 @@ export default function App() {
       text,
       ...(skills.length > 0 ? { skills } : {}),
       ...(attachments.length > 0 ? { images: attachments } : {}),
+      ...(elements.length > 0 ? { elements } : {}),
       ...(files.length > 0 ? { files } : {}),
     } satisfies UiToBg);
     forceFollow();
@@ -1337,6 +1396,8 @@ export default function App() {
           skills={skills}
           onSend={send}
           onCapture={captureScreenshot}
+          onPickElement={pickElement}
+          onControlPick={controlPickElement}
           onStop={stop}
           onOpenSettings={openSettings}
           context={context}

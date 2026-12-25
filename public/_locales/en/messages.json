@@ -825,5 +825,24 @@
   "skillDeleteWarn": { "message": "It will no longer appear in future sessions" },
   "skillFootnote": {
     "message": "Skills are stored in this browser on this computer, separately from session files; up to 50. Disabling only stops automatic matching; you can still reference them with / in the input."
+  },
+
+  "composerPickElement": { "message": "Select element" },
+  "composerPickingElement": { "message": "Selecting…" },
+  "composerPickElementTitle": { "message": "Click an element on the page to select it" },
+  "composerPickElementHint": {
+    "message": "Click the element to select on the page, ↑↓ to widen/narrow, Esc to cancel"
+  },
+  "composerPickingPlaceholder": {
+    "message": "Waiting for you to pick an element on the page…"
+  },
+  "composerElementDuplicate": { "message": "That element is already attached." },
+  "composerElementLimit": {
+    "message": "At most $COUNT$ selected elements per message.",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "composerRemoveElementAria": {
+    "message": "Remove element $LABEL$",
+    "placeholders": { "label": { "content": "$1" } }
   }
 }

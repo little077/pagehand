@@ -72,6 +72,41 @@ export type CaptureResult =
     };
 
 /**
+ * 用户在页面上点选的元素。只是选中那一刻的 DOM 快照（纯文本，不进附件表）；
+ * selector 可直接传给 inspect / screenshot / interact 等工具继续使用。
+ */
+export interface ElementAttachment {
+  id: string;
+  /** 在所属文档内唯一的 CSS 选择器。 */
+  selector: string;
+  /** 小写标签名。 */
+  tag: string;
+  /** 输入框和消息气泡里显示的一行标签（aria-label / 文字摘录 / 标签名）。 */
+  label: string;
+  /** 可见文字摘录，最多 240 字。 */
+  text?: string;
+  /** 元素属性，最多 16 条，每条值最多 200 字。 */
+  attributes?: Record<string, string>;
+  rect?: { x: number; y: number; w: number; h: number };
+  inViewport?: boolean;
+  pageUrl?: string;
+  pageTitle?: string;
+  pickedAt?: number;
+}
+
+export type ElementPickResult =
+  | { ok: true; element: ElementAttachment }
+  | {
+      ok: false;
+      cancelled?: boolean;
+      error: string;
+      reason?: 'escape' | 'cancel' | 'timeout';
+    };
+
+/** 选元素进行中，从侧边栏转发给页面提示层的键盘动作。 */
+export type ElementPickControl = 'cancel' | 'parent' | 'child';
+
+/**
  * 用户随消息附上的文件（目前只收 PDF）。
  * data 是 base64，只走内存和 Port；后台落进会话文件后就不再传字节。
  */
@@ -117,6 +152,8 @@ export type ChatItem =
       /** 本轮附加的技能引用，按插入顺序；不算进 text。 */
       skills?: SkillRef[];
       attachments?: ImageAttachment[];
+      /** 用户随消息点选的页面元素，按点选顺序。 */
+      elements?: ElementAttachment[];
       /** 用户随消息附上的文件，只留会话路径，不存字节。 */
       files?: UserFileRef[];
       /** 这一轮怎么结束的、花了多少；运行中为空。 */
@@ -433,8 +470,11 @@ export type UiToBg =
       skills?: SkillRef[];
       images?: ImageAttachment[];
       files?: FileAttachment[];
+      elements?: ElementAttachment[];
     }
   | { type: 'capture_screenshot'; requestId: string }
+  | { type: 'pick_element'; requestId: string }
+  | { type: 'control_pick_element'; action: ElementPickControl }
   | { type: 'abort' }
   | { type: 'compact_context' }
   | { type: 'new_thread' }
@@ -544,12 +584,18 @@ export type BgToUi =
       text: string;
       skills?: SkillRef[];
       attachments?: ImageAttachment[];
+      elements?: ElementAttachment[];
       files?: UserFileRef[];
     }
   | {
       type: 'screenshot_captured';
       requestId: string;
       result: CaptureResult;
+    }
+  | {
+      type: 'element_picked';
+      requestId: string;
+      result: ElementPickResult;
     }
   | { type: 'assistant_start'; id: string }
   | { type: 'assistant_delta'; id: string; text: string }
