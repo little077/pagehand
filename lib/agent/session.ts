@@ -88,12 +88,15 @@ import { ContextRunner } from './context-runner';
 import { InteractionBridge, type InteractionRequest, type InteractionStatus } from './interactions';
 import { RuntimeKeepAlive } from './keepalive';
 import { LLM_IDLE_TIMEOUT_MS, type LlmWatchVerdict, watchLlmCall } from './llm-watchdog';
+import { LoopDetector } from './loop-detector';
 import { toPiModel } from './model';
 import { streamModel } from './model-stream';
 import { evaluateToolGate, TOOL_GATES } from './permission-gate';
 import { toolActivity, toolOutcome } from './progress';
+import { ProgressMonitor } from './progress-monitor';
 import { buildSystemPrompt } from './prompt';
 import { publicReasoningSummary } from './reasoning-summary';
+import { planRecovery } from './recovery-planner';
 import { RepeatGuard } from './repeat-guard';
 import { assessRun } from './run-outcome';
 import {
@@ -222,7 +225,9 @@ export class AgentSession {
   /** 工具 schema 的体积，建 Agent 时算一次；请求里每次都要带，属于固定成本。 */
   private toolEstimate: ToolTokenEstimate | null = null;
   private contextSnapshot: ContextSnapshot | null = null;
-  /** 同一轮里重复调用同一工具时的提示与结果省略；每轮清零。 */
+  /** 每轮单独记录结果、循环和重复调用。 */
+  private progressMonitor = new ProgressMonitor();
+  private loops = new LoopDetector();
   private repeatGuard: RepeatGuard | null = null;
   /** 单次模型调用的看门狗状态；只在一次调用期间存在。 */
   private llmWatch: {
@@ -1173,6 +1178,8 @@ export class AgentSession {
 
   private startRun(): void {
     this.sideEffectCalls = 0;
+    this.progressMonitor = new ProgressMonitor();
+    this.loops = new LoopDetector();
     this.repeatGuard = new RepeatGuard({ isReadOnly: isReadOnlyTool });
     this.runStartedAt = Date.now();
     this.lastTextElapsedMs = undefined;
@@ -1562,18 +1569,53 @@ export class AgentSession {
   }
 
   /**
-   * 重复调用护栏：同一个工具 + 同样的参数再次出现时，把“这次不会有新内容”直接告诉模型。
-   * 只读工具逐字相同的结果会省略正文，省下的正是这一轮要重发的 token。
+   * 只根据原始结果判断进展。补充给模型的建议和省略提示不能反过来算作新信息。
    */
+  private trackProgress(
+    tool: string,
+    signature: string,
+    details: unknown,
+    failed: boolean,
+  ): string | undefined {
+    if (this.runStopReason || this.runAborted || this.abortRequested || this.iterationWrapUpActive)
+      return;
+    const step = this.progressMonitor.observe({
+      tool,
+      signature,
+      details,
+      failed,
+      readOnly: isReadOnlyTool(tool),
+    });
+    const decision = this.loops.observe(step, this.runUsage.calls, tool);
+    if (decision === 'advise') {
+      const write = this.activeRun?.write;
+      const plan = planRecovery(
+        tool,
+        details,
+        !!write && write.state !== 'returned',
+        this.loops.stalledTools,
+      );
+      this.pushTrace('run', '检测到循环，已建议换方法', `${tool} · ${plan.strategy}`);
+      return `【恢复建议】近期操作没有新证据。${plan.hint}`;
+    }
+    if (decision === 'recovered') this.pushTrace('run', '已获得新信息', tool);
+    if (decision === 'stop') {
+      this.runStopReason = 'stuck';
+      this.pushTrace('run', '连续没有新进展，已停止', `${tool} · 建议后仍无新证据`);
+      return '【已停止】建议换方法后仍未获得新信息，本轮已结束。';
+    }
+  }
+
   private applyRepeatGuard(
     tool: string,
     args: unknown,
     result: { content?: (TextContent | ImageContent)[]; details?: unknown },
+    failed: boolean,
   ): (TextContent | ImageContent)[] | null {
     const guard = this.repeatGuard;
     if (!guard || !result.content || result.content.length === 0) return null;
     const outcome = guard.apply({ tool, args, blocks: result.content });
-    if (outcome.stuck) {
+    if (outcome.stuck && !this.runAborted && !this.abortRequested && !this.runStopReason) {
       // 交给 beforeToolCall 拦截剩余操作，再由 finishTurn 收轮，保留配对的工具结果。
       this.runStopReason ??= 'stuck';
       this.pushTrace(
@@ -1582,6 +1624,11 @@ export class AgentSession {
         `${tool} · 连续 ${outcome.consecutive} 次相同结果`,
       );
       return outcome.blocks;
+    }
+    const feedback = this.trackProgress(tool, outcome.signature, result.details, failed);
+    if (feedback) {
+      const blocks = outcome.action === 'dedupe' ? outcome.blocks : result.content;
+      return [...blocks, { type: 'text', text: feedback }];
     }
     if (outcome.action === 'none') return null;
     // read_page 自己已经用「与上次读取完全一致」说明过同一次重复，别再说第二遍。
@@ -1692,7 +1739,7 @@ export class AgentSession {
       finishTurn: () => (this.runStopReason || this.runAborted ? { action: 'end' } : undefined),
       beforeToolCall: async ({ toolCall, args }, signal) => {
         if (this.runStopReason === 'stuck') {
-          return { block: true, terminate: true, reason: '连续读取没有新进展，后续操作均未执行。' };
+          return { block: true, terminate: true, reason: '连续操作没有新进展，后续操作均未执行。' };
         }
         if (this.runStopReason === 'permission_denied') {
           return { block: true, terminate: true, reason: '用户已拒绝授权，本轮后续操作均未执行。' };
@@ -1714,9 +1761,14 @@ export class AgentSession {
           };
         }
         if (this.repeatGuard?.blocked(toolCall.name, args)) {
+          // pi 不会为执行前被拦截的调用触发 afterToolCall。
+          const feedback = this.trackProgress(toolCall.name, '', { changed: false }, false);
           return {
             block: true,
-            reason: '同一交互已两次未确认效果，本次未执行。请改查已选状态、换目标或请求用户协助。',
+            terminate: !!this.runStopReason,
+            reason:
+              feedback ??
+              '同一交互已两次未确认效果，本次未执行。请改查已选状态、换目标或请求用户协助。',
           };
         }
         if (this.abortRequested || this.runStopReason === 'error')
@@ -1769,7 +1821,12 @@ export class AgentSession {
           context.result.details,
           context.isError,
         );
-        const repeated = this.applyRepeatGuard(context.toolCall.name, context.args, context.result);
+        const repeated = this.applyRepeatGuard(
+          context.toolCall.name,
+          context.args,
+          context.result,
+          context.isError,
+        );
         if (!repeated) return undefined;
         return {
           content: repeated,

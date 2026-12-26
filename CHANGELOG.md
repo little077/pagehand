@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- 识别交替读取旧结果和反复失败的操作。先提示换方法，仍无进展时停止。离线评测覆盖正常翻页、快照续读和只读核对。
+- Detect repeated results across tools and recurring failures. Suggest a recovery step before stopping a stalled run. Offline evaluations cover pagination, snapshot continuation and read-only review.
+
 - 中断会话可从检查点继续。高风险页面操作、脚本和浏览器写入先保存意图，同轮拦截重复调用，未确认结果先只读核对。
 - Resume interrupted runs from saved progress. Guarded writes require a durable checkpoint, reject matching retries within a run, and enter read-only review when uncertain.
 

@@ -1,4 +1,5 @@
 import type { ImageContent, TextContent } from '@earendil-works/pi-ai';
+import { hashString } from '@/lib/tools/result-fingerprint';
 
 /**
  * 重复调用护栏。
@@ -42,6 +43,8 @@ export interface RepeatInput {
 }
 
 export interface RepeatOutcome {
+  /** 供进展监测复用原始结果，避免重复扫描图片。 */
+  signature: string;
   blocks: ToolBlock[];
   action: 'none' | 'dedupe' | 'notice';
   /** 只读工具连续返回逐字相同的结果，判定本轮没有进展。 */
@@ -92,16 +95,6 @@ function textOf(blocks: readonly ToolBlock[]): string {
     .filter((block): block is TextContent => block.type === 'text')
     .map((block) => block.text)
     .join('\n');
-}
-
-/** FNV-1a：仅用于识别重复的图片和长参数。 */
-function hashString(value: string): string {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(16);
 }
 
 /** 截图正文是固定元数据，必须把图片本身算进去，否则每次截图都被当成同一结果。 */
@@ -219,6 +212,7 @@ export class RepeatGuard {
     const key = argumentKey(input.tool, input.args);
     if (key === null) {
       return {
+        signature: signatureOf(input.blocks),
         blocks: input.blocks,
         action: 'none',
         stuck: false,
@@ -309,7 +303,7 @@ export class RepeatGuard {
       signature,
     });
     this.evict();
-    return { blocks, action, stuck, repeat, consecutive, firstStep, chars: text.length };
+    return { signature, blocks, action, stuck, repeat, consecutive, firstStep, chars: text.length };
   }
 
   /** 换会话 / 新一轮任务时清零；否则上一轮的「第 N 步」会误导这一轮。 */
