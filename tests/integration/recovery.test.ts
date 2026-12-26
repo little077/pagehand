@@ -323,3 +323,141 @@ it('未绑定检查点存储时不放行高风险提交', async () => {
   const bridge = new InteractionBridge({ open: () => '', settle: () => {} });
   expect(await bridge.beforeSubmit('a', 'target')).toContain('已阻止');
 });
+
+describe('循环中的恢复策略', () => {
+  it('同一普通点击两次无效，后续被拦截的点击也计入循环', async () => {
+    inject.mockImplementation(async ({ args: [{ phase }] }) => {
+      const [outcome] = page(phase);
+      assert.isDefined(outcome);
+      return [
+        {
+          frameId: 0,
+          result: {
+            ...outcome.result,
+            target: { ...outcome.result.target, label: '查看更多' },
+            changed: false,
+            details: {},
+            message: '未变化',
+          },
+        },
+      ];
+    });
+    const { session, messages } = setup('allow');
+    for (let i = 0; i < 4; i++) stream.mockReturnValueOnce(reply('', click(String(i))));
+    await session.send('查看更多信息');
+    expect(inject.mock.calls.filter(([request]) => request.args[0].phase === 'act')).toHaveLength(
+      2,
+    );
+    expect(stream).toHaveBeenCalledTimes(4);
+    expect(messages.find((m) => m.type === 'run_end')?.info.reason).toBe('stuck');
+  });
+
+  it('恢复到未确认的提交后，只建议核对，拒绝重复点击', async () => {
+    const first = setup('allow');
+    stream.mockReturnValueOnce(reply('', click('once')));
+    await first.session.send('提交订单');
+    const { session } = await restart(commits.find((c) => c.activeRun?.write?.state === 'pending'));
+    const cp = session.snapshot().recovery;
+    assert.isOk(cp);
+    for (let i = 0; i < 3; i++) {
+      stream.mockReturnValueOnce(
+        reply('', { type: 'toolCall', id: `check${i}`, name: 'list_files', arguments: {} }),
+      );
+    }
+    stream.mockReturnValueOnce(reply('', click('retry')));
+    await session.recover(cp.id, 'resume');
+    expect(JSON.stringify(stream.mock.calls[3]?.[1].messages)).toContain(
+      '【恢复建议】近期操作没有新证据。上次操作可能已生效',
+    );
+    expect(submits).toBe(1);
+    expect(session.snapshot().recovery?.write).toBeDefined();
+  });
+
+  it('相同列表产生不同快照，按提示续读后取得最后一条，不必再访问页面', async () => {
+    document.body.innerHTML = '<p>A</p><p>B</p><p>C</p>';
+    inject.mockImplementation(async ({ args }) => [
+      { frameId: 0, result: await collectInPage(args[0]) },
+    ]);
+    const { session, messages } = setup();
+    for (let i = 0; i < 3; i++) {
+      stream.mockReturnValueOnce(
+        reply('', {
+          type: 'toolCall',
+          id: `first${i}`,
+          name: 'collect',
+          arguments: { selector: 'p', limit: 2 },
+        }),
+      );
+    }
+    stream.mockImplementationOnce(() => {
+      const item = session.items.find((i) => i.kind === 'tool' && i.toolCallId === 'first2');
+      assert(item?.kind === 'tool');
+      const { snapshotId } = item.details as { snapshotId: string };
+      document.body.replaceChildren();
+      return reply('', {
+        type: 'toolCall',
+        id: 'last',
+        name: 'collect',
+        arguments: { snapshot_id: snapshotId, offset: 2, limit: 2 },
+      });
+    });
+    await session.send('读取三条记录');
+    expect(JSON.stringify(stream.mock.calls[3]?.[1].messages)).toMatch(
+      /【恢复建议】[^】]*offset=2/,
+    );
+    expect(session.items.find((i) => i.kind === 'tool' && i.toolCallId === 'last')).toMatchObject({
+      status: 'ok',
+      details: { sample: [{ text: 'C' }] },
+    });
+    expect(inject).toHaveBeenCalledTimes(3);
+    expect(messages.some((m) => m.type === 'trace' && m.entry.title === '已获得新信息')).toBe(true);
+    expect(messages.find((m) => m.type === 'run_end')?.info.reason).toBe('completed');
+  });
+
+  it('同一工具连续采集七页，只有第四行变化也不误停', async () => {
+    let page = 0;
+    inject.mockImplementation(async ({ args }) => {
+      document.body.innerHTML = `<p>A</p><p>B</p><p>C</p><p>${++page}</p>`;
+      return [{ frameId: 0, result: await collectInPage(args[0]) }];
+    });
+    const { session, messages } = setup();
+    for (let i = 0; i < 7; i++) {
+      stream.mockReturnValueOnce(
+        reply('', {
+          type: 'toolCall',
+          id: `page${i}`,
+          name: 'collect',
+          arguments: { selector: 'p' },
+        }),
+      );
+    }
+    await session.send('读七页');
+    expect(page).toBe(7);
+    expect(JSON.stringify(stream.mock.calls[7]?.[1].messages)).not.toContain('【恢复建议】');
+    expect(messages.find((m) => m.type === 'run_end')?.info.reason).toBe('completed');
+  });
+
+  it('反复更换无效选择器，仅发一次重新定位建议，第四次失败停止', async () => {
+    document.body.innerHTML = '<p>A</p>';
+    inject.mockImplementation(async ({ args }) => [
+      { frameId: 0, result: await collectInPage(args[0]) },
+    ]);
+    const { session, messages } = setup();
+    for (let i = 0; i < 4; i++) {
+      stream.mockReturnValueOnce(
+        reply('', {
+          type: 'toolCall',
+          id: `miss${i}`,
+          name: 'collect',
+          arguments: { selector: `.missing${i}` },
+        }),
+      );
+    }
+    await session.send('查找条目');
+    expect(
+      JSON.stringify(stream.mock.calls[3]?.[1].messages).match(/【恢复建议】[^】]*?inspect/g),
+    ).toHaveLength(1);
+    expect(inject).toHaveBeenCalledTimes(4);
+    expect(messages.find((m) => m.type === 'run_end')?.info.reason).toBe('stuck');
+  });
+});

@@ -1,5 +1,6 @@
 import type { CollectErrorCode, CollectItem, CollectScrollSummary } from '@/lib/page/collect';
 import type { CollectBatch } from './collect-snapshot';
+import { hashString } from './result-fingerprint';
 
 export type CollectToolErrorCode =
   | CollectErrorCode
@@ -27,6 +28,7 @@ export type CollectDetails =
       truncated: boolean;
       scan_truncated: boolean;
       durationMs: number;
+      rowsHash: string;
       sample: CollectItem[];
       scroll?: CollectScrollSummary;
     }
@@ -148,6 +150,7 @@ export function toCollectDetails(result: CollectBatch): CollectDetails {
     truncated: result.truncated,
     scan_truncated: result.scan_truncated,
     durationMs: result.duration_ms,
+    rowsHash: hashString(JSON.stringify(result.items)),
     sample: result.items.slice(0, 3),
     ...(result.scroll ? { scroll: result.scroll } : {}),
   };

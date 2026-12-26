@@ -1,5 +1,6 @@
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core';
 import { artifactStore } from '@/lib/context/artifact-store';
+import { hashString } from './result-fingerprint';
 import { currentContextRatio, currentReadScope } from './runtime';
 
 const DEFAULT_THRESHOLD = 6_000;
@@ -108,25 +109,18 @@ async function offload(
       },
       ...result.content.filter((block) => block.type !== 'text'),
     ];
-    const details =
-      result.details && typeof result.details === 'object' && !Array.isArray(result.details)
-        ? {
-            ...(result.details as Record<string, unknown>),
-            artifact: {
-              id: artifact.id,
-              uri: artifactStore.uri(sessionId, tool, artifact.id),
-              chars: artifact.chars,
-              tokens: artifact.tokens,
-            },
-          }
-        : {
-            artifact: {
-              id: artifact.id,
-              uri: artifactStore.uri(sessionId, tool, artifact.id),
-              chars: artifact.chars,
-              tokens: artifact.tokens,
-            },
-          };
+    const details = {
+      ...(result.details && typeof result.details === 'object' && !Array.isArray(result.details)
+        ? result.details
+        : {}),
+      artifact: {
+        id: artifact.id,
+        uri: artifactStore.uri(sessionId, tool, artifact.id),
+        fingerprint: hashString(text),
+        chars: artifact.chars,
+        tokens: artifact.tokens,
+      },
+    };
     return {
       ...result,
       content,
