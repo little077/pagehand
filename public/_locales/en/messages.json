@@ -1,4 +1,12 @@
 {
+  "runExecuted": { "message": "Executed" },
+  "runOpenTasks": { "message": "Remaining checklist items: $1." },
+  "runUnverified": {
+    "message": "Page actions without automatic verification: $1. Check the result."
+  },
+  "runCsvMissing": { "message": "Could not verify the CSV in this run. Check the output." },
+  "runCsvMismatch": { "message": "The CSV has $1 distinct rows. Expected $2. Check the file." },
+  "runCsvMatched": { "message": "CSV row count checked ($1). Review the data separately." },
   "appName": { "message": "Pagehand" },
   "appDesc": {
     "message": "AI agent in your browser sidebar: reads pages you're signed in to, clicks, fills forms and exports files. BYOK, open source."
