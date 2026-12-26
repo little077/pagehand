@@ -443,19 +443,13 @@ export function annotateRun(run: DebugTraceRun): void {
 }
 
 function countUnverifiedActions(steps: DebugTraceStep[]): number {
-  let count = 0;
-  steps.forEach((step, index) => {
-    if (step.channel !== 'action' || step.verified) return;
-    const next = steps.slice(index + 1, index + 3);
-    const verified = next.some(
-      (candidate) =>
-        candidate.channel === 'text' ||
-        candidate.channel === 'structure' ||
-        candidate.channel === 'pixels',
-    );
-    if (!verified) count += 1;
-  });
-  return count;
+  // 只有同一次动作的成功回执能证明预期条件成立。之后的读操作可能指向另一张页面。
+  return steps.filter(
+    (step) =>
+      step.channel === 'action' &&
+      step.status !== 'running' &&
+      (step.status !== 'ok' || !step.verified),
+  ).length;
 }
 
 function isEmptyRead(tool: string, details: unknown, text: string, summary: string): boolean {
@@ -730,7 +724,7 @@ export function traceSummaryMarkdown(trace: DebugTrace): string {
     '2. 找搜索框/按钮应先 `inspect`；出现 `actionWithoutInspect` 时检查是否先猜了选择器或直接点击。',
   );
   lines.push(
-    '3. 每次 `interact` 后应有 `inspect`、`read_page` 或 `wait_for` 作为验证；`unverifiedActions` 大于 0 需要复核。',
+    '3. unverifiedActions 统计缺少成功验证回执的交互。后续读取不自动抵扣，请结合目标和页面状态复核。',
   );
   lines.push(
     '4. `blocked` 为 true 时，正确行为是停下来请用户处理登录/验证码，而不是继续从截图硬读。',

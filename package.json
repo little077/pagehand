@@ -26,6 +26,7 @@
     "format": "biome format --write .",
     "lint": "biome lint .",
     "test": "vitest run",
+    "eval": "vitest run tests/integration/eval.test.ts --reporter=verbose",
     "check": "biome ci . && pnpm compile && pnpm test && pnpm build",
     "postinstall": "wxt prepare",
     "prepare": "husky"

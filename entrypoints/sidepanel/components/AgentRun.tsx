@@ -5,6 +5,7 @@ import { toolActivity } from '@/lib/agent/progress';
 import { formatTokenCount } from '@/lib/agent/run-stop';
 import { cn } from '@/lib/utils';
 import { parseVfsUri } from '@/lib/vfs/paths';
+import { useI18n } from '../lib/i18n';
 import { openVfsPage } from '../lib/open-vfs';
 import type { ToolItem } from '../lib/runs';
 import {
@@ -237,6 +238,7 @@ export function AgentRun({
 
   const bodyId = `run-body-${group.id}`;
   const endStep = group.firstStep + group.tools.length - 1;
+  const t = useI18n();
   const range =
     group.tools.length === 1 ? `第 ${endStep} 步` : `第 ${group.firstStep}–${endStep} 步`;
   const activeTool = group.tools.findLast((tool) => tool.status === 'running') ?? run.currentTool;
@@ -248,7 +250,7 @@ export function AgentRun({
         : failed
           ? `${range} · 有操作未成功`
           : `${range} · 已停止`
-      : `${range} · 已完成`;
+      : `${range} · ${t('runExecuted')}`;
   const Icon = running ? Loader2 : stopped ? Ban : error ? AlertTriangle : CheckCircle2;
 
   return (

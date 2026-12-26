@@ -1,7 +1,9 @@
 import { FileText, Loader2, MousePointer2, Sparkles } from 'lucide-react';
 import { type RefObject, useMemo } from 'react';
+import type { RunOutcome } from '@/lib/agent/run-outcome';
 import type { ChatItem, RunProgress } from '@/lib/ipc/protocol';
 import { renderSkillRef } from '@/lib/skills/prompt';
+import { useI18n } from '../lib/i18n';
 import { openVfsPage } from '../lib/open-vfs';
 import { describeRun, groupConversation, runParts, type UserItem } from '../lib/runs';
 import { AgentRun } from './AgentRun';
@@ -119,6 +121,25 @@ function UserBubble({
   );
 }
 
+function OutcomeNotice({ outcome }: { outcome: RunOutcome }) {
+  const t = useI18n();
+  const { openTasks, unverifiedActions, csv } = outcome;
+  return (
+    <div className="space-y-1 text-[13px] leading-relaxed text-warning">
+      {openTasks && <p>{t('runOpenTasks', String(openTasks))}</p>}
+      {unverifiedActions && <p>{t('runUnverified', String(unverifiedActions))}</p>}
+      {csv &&
+        (csv.rows === null ? (
+          <p>{t('runCsvMissing')}</p>
+        ) : csv.rows !== csv.expected ? (
+          <p>{t('runCsvMismatch', [String(csv.rows), String(csv.expected)])}</p>
+        ) : (
+          <p className="text-ink-soft">{t('runCsvMatched', String(csv.rows))}</p>
+        ))}
+    </div>
+  );
+}
+
 export function MessageList({
   items,
   busy,
@@ -200,6 +221,7 @@ export function MessageList({
                 </div>
               );
             })}
+            {run.outcome && <OutcomeNotice outcome={run.outcome} />}
             {waiting && (
               <div className="flex items-center gap-1.5 px-0.5 py-1 text-[13px] font-semibold tracking-[0.01em] text-ink-soft">
                 <Loader2 size={13} className="flex-shrink-0 animate-spin text-brand" />
