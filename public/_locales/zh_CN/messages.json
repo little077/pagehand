@@ -1,4 +1,15 @@
 {
+  "recoverGuarded": {
+    "message": "上次操作可能已生效。为防重复提交，当前会话只允许查看。请到原页面核对结果。"
+  },
+  "recoverConfirm": { "message": "确认已核对原页面？解除后可以发起新操作，不会自动重试。" },
+  "recoverInterrupted": { "message": "上次任务中断，已记录 $1 次模型回复。可从保存的进度继续。" },
+  "recoverReview": { "message": "只读核对" },
+  "recoverReviewed": { "message": "我已核对" },
+  "recoverCancel": { "message": "取消" },
+  "recoverRelease": { "message": "确认解除保护" },
+  "recoverContinue": { "message": "继续任务" },
+  "recoverDismiss": { "message": "不再继续" },
   "runExecuted": { "message": "已执行" },
   "runOpenTasks": { "message": "清单还有 $1 项未完成。" },
   "runUnverified": { "message": "有 $1 次页面操作缺少自动验证，请核对结果。" },

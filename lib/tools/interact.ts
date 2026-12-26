@@ -512,7 +512,14 @@ async function confirmHighRisk(
       },
       signal,
     );
-    if (answer.status === 'answered') return null;
+    if (answer.status === 'answered') {
+      if (signal?.aborted) return '操作已取消。';
+      // 授权不等于已发出。等本地检查点提交后，performAction 还会复核标签页和目标。
+      return await bridge.beforeSubmit(
+        toolCallId,
+        JSON.stringify([origin, action, labelText || target.ref]),
+      );
+    }
     if (answer.status === 'denied') return '用户拒绝了这次高风险操作，没有执行。';
     if (answer.status === 'dismissed') return '用户没有回应高风险确认，这次按未执行处理。';
     return '高风险确认已取消，没有执行。';
@@ -757,6 +764,9 @@ async function performAction(
           '目标不明确或需要高风险确认，不能使用原生输入。请通过常规操作核对。',
           'blocked_policy',
         );
+      }
+      if (decision.required && !probe.target) {
+        return errorResult('无法核对高风险操作目标，已阻止执行。', 'blocked_policy');
       }
       if (decision.required && probe.target) {
         const blocked = await confirmHighRisk(
