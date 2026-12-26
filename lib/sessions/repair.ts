@@ -23,7 +23,8 @@ interface LooseMessage {
   toolCallId?: unknown;
 }
 
-const INTERRUPTED_RESULT_TEXT = '这一轮在会话中断时结束，这个请求没有执行完。';
+const INTERRUPTED_RESULT_TEXT =
+  '会话中断，未收到完整结果。外部操作可能已经生效，请先只读核对，禁止直接重试。';
 
 /**
  * 恢复历史时把「跑到一半」的状态收尾：卡片作废、执行中的步骤标成中断，

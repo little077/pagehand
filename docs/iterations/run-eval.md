@@ -2,7 +2,7 @@
 
 ## 复现和判分
 
-在仓库根目录运行 `pnpm eval`，或用 `pnpm exec vitest run tests/integration/eval.test.ts --reporter=json` 获取机器可读的逐例结果。该文件也由 `pnpm check` 的 Vitest 步骤收集。失败用例让进程以非零状态退出。
+在仓库根目录运行 `pnpm eval`，或用 `pnpm exec vitest run tests/integration/eval.test.ts tests/integration/recovery.test.ts --reporter=json` 获取机器可读的逐例结果。这两份测试也由 `pnpm check` 的 Vitest 步骤收集。失败用例让进程以非零状态退出。
 
 模型流由固定回复驱动，使用真实 AgentSession、pi 循环、工具和会话存储代码，配合 fake-browser 和内存 IndexedDB。诊断用例直接向 trace 输入步骤。每次试验使用新会话。评测不读取个人网页，不消费模型额度。通过率说明这些程序行为符合预期，不能推算真实模型的任务成功率。
 
@@ -16,6 +16,8 @@
 | 点击后的无关观察 | 只有同一个交互自身成功并携带 verified 才能核销 |
 
 扩展场景时，先在 tests/integration/eval.test.ts 声明初始数据、固定回复和期望终态。用 scripted-agent.ts 的 reply 生成模型事件，setup 配置授权。断言可观察的存储、请求次数与用户事件。避免用被测函数生成期望值。对真实网站的故障先去除用户数据，改成最小合成样例。
+
+[第二阶段故障注入](./recovery.md)覆盖持久化、恢复、重复提交和只读核对。
 
 ## 运行边界
 

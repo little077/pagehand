@@ -1,3 +1,4 @@
+import type { RunCheckpoint } from '@/lib/agent/run-recovery';
 import type { ContextCheckpoint } from '@/lib/context/types';
 import type { ChatItem, DebugTrace, TaskItem, TraceEntry } from '@/lib/ipc/protocol';
 
@@ -41,6 +42,7 @@ export interface SessionRecord {
   checkpoints?: ContextCheckpoint[];
   /** 会话级任务清单；旧记录没有这个字段时按空清单处理。 */
   tasks?: TaskItem[];
+  activeRun?: RunCheckpoint;
 }
 
 export interface SessionSummary {

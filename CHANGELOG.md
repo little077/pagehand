@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- 中断会话可从检查点继续。高风险页面操作、脚本和浏览器写入先保存意图，同轮拦截重复调用，未确认结果先只读核对。
+- Resume interrupted runs from saved progress. Guarded writes require a durable checkpoint, reject matching retries within a run, and enter read-only review when uncertain.
+
 - 修复准备附件和长消息时停止失效或多轮并行启动的问题。侧栏区分工具执行与结果核验，新增离线 Agent 评测（`pnpm eval`）。
 - Fixed cancellation and overlapping runs during input preparation. The side panel now distinguishes execution from result checks. Added offline agent evaluations via `pnpm eval`.
 

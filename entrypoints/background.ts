@@ -332,6 +332,9 @@ export default defineBackground(() => {
         }
         return;
       }
+      case 'recover_run':
+        await session.recover(message.id, message.action);
+        return;
       case 'abort': {
         session.abort();
         return;

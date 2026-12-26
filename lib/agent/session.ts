@@ -97,6 +97,15 @@ import { publicReasoningSummary } from './reasoning-summary';
 import { RepeatGuard } from './repeat-guard';
 import { assessRun } from './run-outcome';
 import {
+  canReview,
+  checkpointOf,
+  continuation,
+  type ExternalWrite,
+  isBrowserWrite,
+  type RunCheckpoint,
+  writeKeys,
+} from './run-recovery';
+import {
   iterationWrapUpStart,
   type RunStopInfo,
   type StopReason,
@@ -183,7 +192,12 @@ export class AgentSession {
   /** 正在跑的那一轮，用于发新消息时先把它收尾。 */
   private running: Promise<void> | null = null;
   /** 本次 Service Worker 生命周期里是否已经读过磁盘，重连时不能再读一次盖掉内存。 */
-  private restored = false;
+  private restorePromise: Promise<void> | null = null;
+  private activeRun: RunCheckpoint | null = null;
+  private recovery: RunCheckpoint | null = null;
+  private readonly issuedWrites = new Set<string>();
+  private pendingWriteId: string | null = null;
+  private releasing = false;
   private readonly keepAlive = new RuntimeKeepAlive();
   private readonly emit: (message: BgToUi) => void;
   private readonly bridge: InteractionBridge;
@@ -243,6 +257,7 @@ export class AgentSession {
     setReadScope(null);
     this.debugTrace = debugModeEnabled() ? createDebugTrace() : null;
     this.bridge = new InteractionBridge({
+      beforeSubmit: (id, target) => this.reserveWrite(id, 'interact', [target]),
       open: (request) => this.openInteraction(request),
       settle: (id, status, values) => this.settleInteraction(id, status, values),
     });
@@ -262,6 +277,7 @@ export class AgentSession {
       title: this.title,
       context: this.contextSnapshot,
       tasks: this.tasks,
+      recovery: this.recovery,
       flow: this.flow,
     };
   }
@@ -295,8 +311,10 @@ export class AgentSession {
   /** Service Worker 重启后接着上次的会话看；记录已被删除时只清掉指针。 */
   async restore(): Promise<void> {
     // 侧边栏重连时后台可能还在跑：内存比磁盘新，读回来会把这一轮 abort 掉。
-    if (this.restored) return;
-    this.restored = true;
+    this.restorePromise ??= this.loadCurrent();
+    return this.restorePromise;
+  }
+  private async loadCurrent(): Promise<void> {
     const id = await loadCurrentSessionId();
     if (!id) return;
     const record = await readSession(id);
@@ -353,7 +371,9 @@ export class AgentSession {
 
     const id = crypto.randomUUID();
     const now = Date.now();
+    const checkpoint = checkpointOf(source.activeRun, plan.items);
     const record: SessionRecord = {
+      ...(checkpoint?.write ? { activeRun: { ...checkpoint, id: crypto.randomUUID() } } : {}),
       id,
       createdAt: now,
       updatedAt: now,
@@ -395,6 +415,8 @@ export class AgentSession {
     clearToolTargets();
     this.agent = null;
     this.sessionId = null;
+    this.activeRun = null;
+    this.recovery = null;
     setReadScope(null);
     this.sessionCreatedAt = 0;
     this.title = createSessionTitle();
@@ -418,12 +440,16 @@ export class AgentSession {
   }
 
   async renameSession(id: string, value: string): Promise<void> {
-    const record = await readSession(id);
-    if (!record) return;
-    record.title = renameTitle(record.title, value);
-    // 改名不刷新 updatedAt：否则只是改个名字就把会话顶到列表最前。
-    await writeSession(record);
-    if (id === this.sessionId) this.title = record.title;
+    // 改名也排进持久化队列，防止旧记录覆盖刚写入的提交意图。
+    if (id === this.sessionId) this.title = renameTitle(this.title, value);
+    const rename = this.writeChain.then(async () => {
+      const record = await readSession(id);
+      if (!record) return;
+      record.title = renameTitle(record.title, value);
+      await writeSession(record);
+    });
+    this.writeChain = rename.catch(() => {});
+    await rename;
     await this.emitSessions();
   }
 
@@ -439,13 +465,74 @@ export class AgentSession {
     await this.emitSessions();
   }
 
+  /** 只接受当前侧栏检查点。恢复和解除保护都必须由用户发起。 */
+  async recover(id: string, action: 'resume' | 'release'): Promise<void> {
+    const checkpoint = this.recovery;
+    if (!checkpoint || id !== checkpoint.id || this.busy || this.releasing) return;
+    if (action === 'resume') {
+      await this.send(continuation(checkpoint, this.items), [], [], [], [], checkpoint);
+      return;
+    }
+    if (action !== 'release') return;
+    this.releasing = true;
+    try {
+      if (!(await this.schedulePersist(true))) {
+        this.emit({ type: 'error', message: '未能保存核对结果，仍保留恢复提示。' });
+        return;
+      }
+      if (this.recovery === checkpoint) {
+        this.recovery = null;
+        this.emit({ type: 'recovery', recovery: null });
+      }
+    } finally {
+      this.releasing = false;
+    }
+  }
+
+  /** 授权之后、产生外部影响之前。保存失败时禁止带病执行。 */
+  private async reserveWrite(
+    id: string,
+    tool: ExternalWrite,
+    keys: string[],
+  ): Promise<string | null> {
+    const run = this.activeRun;
+    if (!run || this.abortRequested || this.runStopReason) return '本轮已停止。';
+    if (
+      new Set(keys).size !== keys.length ||
+      keys.some((key) => this.issuedWrites.has(key)) ||
+      this.pendingWriteId ||
+      run.write?.state === 'unknown'
+    ) {
+      const reason = '已拦截可能重复的外部操作。请先核对原操作的结果。';
+      this.runStopReason = 'error';
+      this.emit({ type: 'error', message: reason });
+      return reason;
+    }
+    const previous = run.write;
+    run.write = { tool, state: 'pending' };
+    this.pendingWriteId = id;
+    if (!(await this.schedulePersist())) {
+      this.pendingWriteId = null;
+      run.write = previous;
+      this.runStopReason = 'error';
+      const reason = '无法保存操作检查点，已阻止执行。请检查本地存储。';
+      this.emit({ type: 'error', message: reason });
+      return reason;
+    }
+    for (const key of keys) this.issuedWrites.add(key);
+    if (this.abortRequested || run !== this.activeRun) return '操作已取消。';
+    return null;
+  }
+
   async send(
     input: string,
     images: ImageAttachment[] = [],
     files: FileAttachment[] = [],
     skills: SkillRef[] = [],
     elements: ElementAttachment[] = [],
+    resume?: RunCheckpoint,
   ): Promise<void> {
+    if (this.releasing) return;
     const text = input.trim();
     const selectedElements = elements.slice(0, MAX_SELECTED_ELEMENTS);
     if (
@@ -480,7 +567,7 @@ export class AgentSession {
     // 在附件或长文本的第一次异步写入之前占住本轮。新建会话也要等准备阶段退出。
     this.abortRequested = false;
     this.setBusy(true);
-    const turn = this.prepareTurn(text, images, files, skills, selectedElements);
+    const turn = this.prepareTurn(text, images, files, skills, selectedElements, resume);
     this.running = turn;
     try {
       await turn;
@@ -498,6 +585,7 @@ export class AgentSession {
     files: FileAttachment[],
     skills: SkillRef[],
     selectedElements: ElementAttachment[],
+    resume?: RunCheckpoint,
   ): Promise<void> {
     const titleSeed =
       text ||
@@ -531,6 +619,19 @@ export class AgentSession {
 
     this.startRun();
     const userId = `u-${++this.seq}`;
+    this.issuedWrites.clear();
+    this.pendingWriteId = null;
+    this.runUsage.calls = resume?.calls ?? 0;
+    this.activeRun = {
+      id: crypto.randomUUID(),
+      userId: resume?.userId ?? userId,
+      calls: this.runUsage.calls,
+      ...(this.recovery?.write
+        ? { write: { ...this.recovery.write, state: 'unknown' as const } }
+        : {}),
+    };
+    this.recovery = null;
+    this.emit({ type: 'recovery', recovery: null });
     const history = this.agent?.state.messages ?? this.restoredMessages ?? [];
     this.items.push({
       kind: 'user',
@@ -597,6 +698,8 @@ export class AgentSession {
     if (taskHint) promptParts.push(taskHint);
     const flowHint = this.flow ? renderFlowForPrompt(this.flow) : '';
     if (flowHint) promptParts.push(flowHint);
+    if (this.activeRun.write)
+      promptParts.push('上一次外部操作待核对。当前会话只能只读核对，不能重试或改写。');
     const promptText = promptParts.filter(Boolean).join('\n\n');
     if (userArtifact) {
       this.pushTrace('run', '用户消息过长，已外置原文', `${text.length} 字`);
@@ -759,6 +862,11 @@ export class AgentSession {
       const agent = await this.agentForTurn();
       // 初始化期间还没有可取消的 prompt，用户停止后不再启动它。
       if (this.abortRequested) return;
+      if (this.iterationLimitEnabled && this.runUsage.calls >= this.maxIterations) {
+        this.runStopReason = 'iteration_limit';
+        return;
+      }
+      if (this.runUsage.calls > 0) this.advanceIterationWrapUp();
       this.contextRunner?.startRun();
       await agent.prompt(
         text,
@@ -790,7 +898,12 @@ export class AgentSession {
         !this.runStopReason &&
         !this.runFailed &&
         !this.runAborted
-          ? await assessRun(this.sessionId, this.items, this.runUserId, this.tasks)
+          ? await assessRun(
+              this.sessionId,
+              this.items,
+              this.activeRun?.userId ?? this.runUserId,
+              this.tasks,
+            )
           : undefined;
       const info = this.finishRun(outcome);
       this.finishDebugRun(
@@ -801,10 +914,17 @@ export class AgentSession {
             : 'done',
         info,
       );
+      const write = this.activeRun?.write;
+      this.recovery =
+        write && (write.state !== 'returned' || info?.reason !== 'completed')
+          ? this.activeRun
+          : null;
+      this.activeRun = null;
+      this.emit({ type: 'recovery', recovery: this.recovery });
       this.schedulePersist();
       this.setBusy(false);
       await this.writeChain;
-      if (info) this.kickAutoExtract(info, digest);
+      if (info && !this.recovery) this.kickAutoExtract(info, digest);
     }
   }
 
@@ -1299,6 +1419,8 @@ export class AgentSession {
     this.sessionCreatedAt = record.createdAt;
     this.title = record.title;
     this.items = repaired.items;
+    this.activeRun = null;
+    this.recovery = checkpointOf(record.activeRun, this.items);
     this.restoredMessages = repaired.messages;
     this.checkpoints = repaired.checkpoints;
     this.tasks = normalizeTasks(record.tasks);
@@ -1329,7 +1451,7 @@ export class AgentSession {
       });
     }
 
-    if (repaired.interrupted > 0) {
+    if (repaired.interrupted > 0 && !this.recovery) {
       this.emit({
         type: 'error',
         message: `上次有 ${repaired.interrupted} 步在中断时没跑完，已按取消收尾。`,
@@ -1347,6 +1469,7 @@ export class AgentSession {
       debugTrace: this.debugTrace,
       context: this.contextRunner?.snapshot() ?? null,
       tasks: this.tasks,
+      recovery: this.recovery,
       flow: this.flow,
     });
   }
@@ -1483,6 +1606,7 @@ export class AgentSession {
   }
 
   private toRecord(): SessionRecord {
+    const checkpoint = this.activeRun ?? this.recovery;
     const transcript = this.agent
       ? this.agent.state.messages.filter((message) => message.role !== 'system')
       : this.restoredMessages;
@@ -1507,23 +1631,30 @@ export class AgentSession {
       debugTrace: this.debugTrace ? structuredClone(this.debugTrace) : null,
       checkpoints: structuredClone(this.checkpoints),
       tasks: structuredClone(this.tasks),
+      ...(checkpoint ? { activeRun: structuredClone(checkpoint) } : {}),
     };
   }
 
-  private schedulePersist(): void {
-    if (!this.sessionId) return;
+  private schedulePersist(release = false): Promise<boolean> {
+    if (!this.sessionId) return Promise.resolve(false);
     const record = this.toRecord();
-    this.writeChain = this.writeChain
-      .then(async () => {
-        await writeSession(record);
-        if (this.pendingCurrentId === record.id && this.sessionId === record.id) {
-          await saveCurrentSessionId(record.id);
-          if (this.pendingCurrentId === record.id) this.pendingCurrentId = null;
-        }
-      })
-      .catch((error: unknown) => {
-        console.error('[pagehand] failed to persist session', error);
-      });
+    if (release) delete record.activeRun;
+    const write = this.writeChain.then(async () => {
+      await writeSession(record);
+      if (this.pendingCurrentId === record.id && this.sessionId === record.id) {
+        await saveCurrentSessionId(record.id);
+        if (this.pendingCurrentId === record.id) this.pendingCurrentId = null;
+      }
+    });
+    this.writeChain = write.catch((error: unknown) => {
+      if (this.sessionId === record.id)
+        this.emit({ type: 'error', message: '未能保存最新进度。中断后可能只能恢复到更早的步骤。' });
+      console.error('[pagehand] failed to persist session', error);
+    });
+    return write.then(
+      () => true,
+      () => false,
+    );
   }
 
   private ensureAgent(): Agent {
@@ -1588,7 +1719,21 @@ export class AgentSession {
             reason: '同一交互已两次未确认效果，本次未执行。请改查已选状态、换目标或请求用户协助。',
           };
         }
-        return evaluateToolGate(
+        if (this.abortRequested || this.runStopReason === 'error')
+          return { block: true, terminate: true, reason: '本轮已停止。' };
+        if (
+          this.activeRun?.write &&
+          this.activeRun.write.state !== 'returned' &&
+          !canReview(toolCall.name, args)
+        ) {
+          this.runStopReason = 'error';
+          return {
+            block: true,
+            terminate: true,
+            reason: '上次操作可能已生效，本轮只允许核对，禁止重复提交。',
+          };
+        }
+        const gate = await evaluateToolGate(
           {
             toolName: toolCall.name,
             toolCallId: toolCall.id,
@@ -1598,6 +1743,18 @@ export class AgentSession {
           },
           this.bridge,
         );
+        if (gate?.block || signal?.aborted) return gate;
+        const external =
+          toolCall.name === 'execute_js'
+            ? 'execute_js'
+            : isBrowserWrite(toolCall.name, args)
+              ? 'chrome_api'
+              : null;
+        if (external) {
+          const reason = await this.reserveWrite(toolCall.id, external, writeKeys(external, args));
+          if (reason) return { block: true, terminate: true, reason };
+        }
+        return gate;
       },
       afterToolCall: async (context) => {
         if (hasSideEffect(context.toolCall.name, context.args, context.result.details)) {
@@ -1690,7 +1847,7 @@ export class AgentSession {
     return agent;
   }
 
-  private handleEvent(event: AgentEvent): void {
+  private handleEvent(event: AgentEvent): void | Promise<void> {
     switch (event.type) {
       case 'message_start': {
         if (event.message.role !== 'assistant') return;
@@ -1726,6 +1883,26 @@ export class AgentSession {
         return;
       }
       case 'message_end': {
+        if (event.message.role === 'user' || event.message.role === 'toolResult') {
+          if (
+            event.message.role === 'toolResult' &&
+            this.pendingWriteId === event.message.toolCallId &&
+            this.activeRun?.write
+          ) {
+            const unverified =
+              this.activeRun.write.tool === 'interact' &&
+              (event.message.details as { verified?: boolean } | undefined)?.verified !== true;
+            this.activeRun.write.state =
+              event.message.isError ||
+              (event.message.details as { partial?: boolean } | undefined)?.partial === true ||
+              unverified
+                ? 'unknown'
+                : 'returned';
+            this.pendingWriteId = null;
+          }
+          // pi 此时才把本条结果加入 transcript。下一步开始前确保可恢复。
+          return this.schedulePersist().then(() => {});
+        }
         if (event.message.role !== 'assistant') return;
         const id = this.streamingId;
         this.streamingId = null;
@@ -1757,6 +1934,7 @@ export class AgentSession {
         this.emit({ type: 'assistant_end', id, text, error, reasoningSummary });
         this.endLlmWatch(message);
         this.runUsage.calls += 1;
+        if (this.activeRun) this.activeRun.calls = this.runUsage.calls;
         this.lastFinishReason = message.stopReason ?? null;
         const usage = message.usage;
         this.runUsage.tokens +=
@@ -1886,7 +2064,6 @@ export class AgentSession {
           }
         }
         this.pushTrace('tool', `${event.toolName} ${event.isError ? '失败' : '完成'}`, summary);
-        this.schedulePersist();
         this.contextRunner?.refresh();
         return;
       }

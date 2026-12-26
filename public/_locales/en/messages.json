@@ -1,4 +1,19 @@
 {
+  "recoverGuarded": {
+    "message": "The previous action may have taken effect. This chat is read-only to prevent a duplicate. Check the original page."
+  },
+  "recoverConfirm": {
+    "message": "Have you checked the original page? Unlocking allows new actions without retrying anything."
+  },
+  "recoverInterrupted": {
+    "message": "The task was interrupted after $1 model responses. You can resume from saved progress."
+  },
+  "recoverReview": { "message": "Check status" },
+  "recoverReviewed": { "message": "I checked" },
+  "recoverCancel": { "message": "Cancel" },
+  "recoverRelease": { "message": "Unlock actions" },
+  "recoverContinue": { "message": "Resume task" },
+  "recoverDismiss": { "message": "Dismiss" },
   "runExecuted": { "message": "Executed" },
   "runOpenTasks": { "message": "Remaining checklist items: $1." },
   "runUnverified": {

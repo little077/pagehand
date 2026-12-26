@@ -74,6 +74,7 @@ export interface InteractionAnswer {
 }
 
 export interface InteractionHost {
+  beforeSubmit?(toolCallId: string, target: string): Promise<string | null>;
   /** 卡片入历史，返回它的 UI id。 */
   open(request: InteractionRequest): string;
   /** 卡片有结局后回写；不会重复触发。 */
@@ -84,6 +85,11 @@ export class InteractionBridge {
   private readonly pending = new Map<string, { finish(answer: InteractionAnswer): void }>();
 
   constructor(private readonly host: InteractionHost) {}
+
+  async beforeSubmit(toolCallId: string, target: string): Promise<string | null> {
+    if (!this.host.beforeSubmit) return '无法记录操作检查点，已阻止执行。';
+    return this.host.beforeSubmit(toolCallId, target);
+  }
 
   get pendingCount(): number {
     return this.pending.size;

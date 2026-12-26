@@ -53,6 +53,7 @@ interface ChromeApiDetails {
   /** 给步骤卡的一句话回执。 */
   summary?: string;
   count?: number;
+  partial?: boolean;
   truncated?: boolean;
   error?: string;
   code?: ChromeApiErrorCode;
@@ -272,6 +273,7 @@ export const chromeApiTool: AgentTool<typeof parameters, ChromeApiDetails> = {
       return okResult(text, {
         ...details,
         count: okCount,
+        ...(failed > 0 ? { partial: true } : {}),
         summary: `批量完成 ${okCount}/${outcomes.length}`,
       });
     }

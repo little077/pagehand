@@ -1,5 +1,6 @@
 import type { GrantKey } from '@/lib/agent/grants';
 import type { AskQuestion, InteractionStatus } from '@/lib/agent/interactions';
+import type { RunCheckpoint } from '@/lib/agent/run-recovery';
 import type { RunStopInfo, StopReason } from '@/lib/agent/run-stop';
 import type {
   BackupCategory,
@@ -408,6 +409,7 @@ export interface SessionSnapshot {
   context?: ContextSnapshot | null;
   /** 会话级任务清单；侧边栏重连时用它恢复进度条。 */
   tasks?: TaskItem[];
+  recovery?: RunCheckpoint | null;
   /** 当前会话最近一条强制流程（优先进行中）；没有就是 null。 */
   flow?: FlowRun | null;
 }
@@ -475,6 +477,7 @@ export type UiToBg =
   | { type: 'capture_screenshot'; requestId: string }
   | { type: 'pick_element'; requestId: string }
   | { type: 'control_pick_element'; action: ElementPickControl }
+  | { type: 'recover_run'; id: string; action: 'resume' | 'release' }
   | { type: 'abort' }
   | { type: 'compact_context' }
   | { type: 'new_thread' }
@@ -622,6 +625,7 @@ export type BgToUi =
   | { type: 'trace'; entry: TraceEntry }
   | { type: 'debug_trace'; trace: DebugTrace }
   | { type: 'context'; snapshot: ContextSnapshot | null }
+  | { type: 'recovery'; recovery: RunCheckpoint | null }
   | { type: 'tasks'; tasks: TaskItem[] }
   /** 当前会话的流程快照更新（开始 / 提交 / 确认 / 终止 / reopen）。 */
   | { type: 'flow'; flow: FlowRun | null }
@@ -654,6 +658,7 @@ export type BgToUi =
       debugTrace: DebugTrace | null;
       context: ContextSnapshot | null;
       tasks?: TaskItem[];
+      recovery?: RunCheckpoint | null;
       flow?: FlowRun | null;
     }
   /** 首条任务才创建会话 ID；创建后立即同步，否则 UI 会用 null 去查文件。 */

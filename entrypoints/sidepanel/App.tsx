@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { type Browser, browser } from 'wxt/browser';
 import type { GrantKey } from '@/lib/agent/grants';
+import type { RunCheckpoint } from '@/lib/agent/run-recovery';
 import { applyAppearanceToDocument } from '@/lib/config/appearance';
 import { DEFAULT_UI_SETTINGS, type UiSettings } from '@/lib/config/ui-settings';
 import type { ContextSnapshot } from '@/lib/context/types';
@@ -62,6 +63,7 @@ import type { InteractionCardProps } from './components/InteractionCard';
 import type { MemoryDraftInput } from './components/MemorySettingsPanel';
 import { MessageList } from './components/MessageList';
 import { PendingDeck } from './components/PendingDeck';
+import { RecoveryBar } from './components/RecoveryBar';
 import { ScrollToLatestButton } from './components/ScrollToLatestButton';
 import { SessionsSheet } from './components/SessionsSheet';
 import { SettingsPage } from './components/SettingsPage';
@@ -117,6 +119,7 @@ export default function App() {
   const [items, setItems] = useState<ChatItem[]>([]);
   const [trace, setTrace] = useState<TraceEntry[]>([]);
   const [debugTrace, setDebugTrace] = useState<DebugTrace | null>(null);
+  const [recovery, setRecovery] = useState<RunCheckpoint | null>(null);
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
   useEffect(() => {
@@ -427,6 +430,7 @@ export default function App() {
           setRunProgress(message.progress ?? null);
           setContext(message.context ?? null);
           setSessionId(message.sessionId);
+          setRecovery(message.recovery ?? null);
           setTasks(message.tasks ?? []);
           setFlow(message.flow ?? null);
           setConnection('ready');
@@ -572,6 +576,9 @@ export default function App() {
         case 'context':
           setContext(message.snapshot);
           return;
+        case 'recovery':
+          setRecovery(message.recovery);
+          return;
         case 'tasks':
           setTasks(message.tasks);
           return;
@@ -634,6 +641,7 @@ export default function App() {
           setBusy(false);
           setContext(message.context ?? null);
           setSessionId(message.sessionId);
+          setRecovery(message.recovery ?? null);
           setTasks(message.tasks ?? []);
           setFlow(message.flow ?? null);
           setPreview(null);
@@ -902,8 +910,8 @@ export default function App() {
       openSessions();
       return;
     }
-    if (uiSettings.startupView === 'new' && !busy && items.length > 0) newThread();
-  }, [connection, uiSettings, busy, items.length]);
+    if (uiSettings.startupView === 'new' && !recovery && !busy && items.length > 0) newThread();
+  }, [connection, uiSettings, busy, items.length, recovery]);
 
   // 输入框的 `/` 引用要随时有列表，所以连接建立后先拉一次；后续由设置页的刷新兜住。
   // biome-ignore lint/correctness/useExhaustiveDependencies: refreshSkills 是组件内函数声明，只在连接建立时拉一次
@@ -1386,6 +1394,19 @@ export default function App() {
           />
         ) : null}
         {flow && <FlowBar flow={flow} onOpen={openFlowSheet} />}
+        {recovery && !busy && connection === 'ready' && (
+          <RecoveryBar
+            key={recovery.id}
+            checkpoint={recovery}
+            onChoose={(action) =>
+              portRef.current?.postMessage({
+                type: 'recover_run',
+                id: recovery.id,
+                action,
+              } satisfies UiToBg)
+            }
+          />
+        )}
         <TaskBoard tasks={tasks} running={busy && pendingInteractions.length === 0} />
         <Composer
           ref={composerApi}
