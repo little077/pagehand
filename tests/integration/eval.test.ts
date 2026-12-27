@@ -131,7 +131,7 @@ describe('交付验收（固定模型回复，独立检查会话文件和事件�
   });
   it('文件读回失败时只显示未核实，不自动重写', async () => {
     const { session, messages } = setup();
-    vi.spyOn(vfs, 'readTextFile').mockRejectedValueOnce(new Error('io'));
+    const read = vi.spyOn(vfs, 'readTextFile').mockRejectedValue(new Error('io'));
     stream.mockReturnValueOnce(
       reply('', {
         type: 'toolCall',
@@ -142,6 +142,7 @@ describe('交付验收（固定模型回复，独立检查会话文件和事件�
     );
     await session.send(prompt);
     expect(messages.find((m) => m.type === 'run_end')?.info.outcome?.csv?.rows).toBeNull();
+    expect(read).toHaveBeenCalledTimes(2);
     expect(session.busy).toBe(false);
     expect(stream).toHaveBeenCalledTimes(2);
   });

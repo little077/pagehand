@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- 根据用户指定的编号步骤建立清单。跟踪跨批次的采集进度，回读 CSV、TSV 和 JSON 记录文件，提示数量差额、重复记录和格式错误。
+- Build checklists from explicit numbered instructions. Track distinct candidates across batches and verify saved CSV, TSV and JSON records for count, duplicates and structural errors.
+
 - 识别交替读取旧结果和反复失败的操作。先提示换方法，仍无进展时停止。离线评测覆盖正常翻页、快照续读和只读核对。
 - Detect repeated results across tools and recurring failures. Suggest a recovery step before stopping a stalled run. Offline evaluations cover pagination, snapshot continuation and read-only review.
 

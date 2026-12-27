@@ -80,7 +80,13 @@ import { renderSkillRef } from '@/lib/skills/prompt';
 import { ALLOWED_TOOL_NAMES, availableTools, isReadOnlyTool } from '@/lib/tools';
 import { bindInteractionBridge } from '@/lib/tools/bridge';
 import { setImageSupport, setReadScope } from '@/lib/tools/runtime';
-import { getTasks, normalizeTasks, renderTasksForPrompt, setTasks } from '@/lib/tools/task-board';
+import {
+  getTasks,
+  hasOpenTasks,
+  normalizeTasks,
+  renderTasksForPrompt,
+  setTasks,
+} from '@/lib/tools/task-board';
 import { extractToolImages } from '@/lib/tools/tool-images';
 import { joinPath, sanitizeFilename } from '@/lib/vfs/paths';
 import { copySessionFiles, putBinaryFile, putTextFile, removeSessionFiles } from '@/lib/vfs/store';
@@ -115,6 +121,8 @@ import {
   shouldStopForIterationLimit,
 } from './run-stop';
 import { describeSelectedElements, MAX_SELECTED_ELEMENTS } from './selected-elements';
+import { checklistIssue, planChecklist } from './task-plan';
+import { TaskProgress } from './task-progress';
 import { clearToolTargets, releaseToolTarget } from './tool-targets';
 import {
   hasSideEffect,
@@ -184,6 +192,7 @@ export class AgentSession {
   private title: SessionTitle = createSessionTitle();
   /** 会话级任务清单；跟着会话落盘，压缩也不会动它。 */
   private tasks: TaskItem[] = [];
+  private taskProgress: TaskProgress | null = null;
   /** 当前会话最近一条强制流程（优先进行中）；流程记录本体在 IndexedDB 的 flows 仓库。 */
   private flow: FlowRun | null = null;
   /** 从 IndexedDB 恢复、但还没回填给 Agent 的上下文。 */
@@ -630,6 +639,7 @@ export class AgentSession {
     this.activeRun = {
       id: crypto.randomUUID(),
       userId: resume?.userId ?? userId,
+      ...(resume?.planned ? { planned: true } : {}),
       calls: this.runUsage.calls,
       ...(this.recovery?.write
         ? { write: { ...this.recovery.write, state: 'unknown' as const } }
@@ -699,8 +709,20 @@ export class AgentSession {
     const elementsBlock = describeSelectedElements(selectedElements);
     if (elementsBlock) promptParts.push(elementsBlock);
     if (storedFiles.length > 0) promptParts.push(this.describeUserFiles(storedFiles));
+    if (!resume && !this.activeRun.write && !this.flow && !hasOpenTasks(this.tasks)) {
+      const planned = planChecklist(text);
+      if (planned.length) {
+        this.activeRun.planned = true;
+        setTasks(planned);
+        this.syncTasksIfChanged('todo');
+      }
+    }
+    this.taskProgress = await TaskProgress.start(this.sessionId, this.items, this.activeRun.userId);
+    if (this.taskProgress) promptParts.push(this.taskProgress.prompt(!!this.activeRun.write));
     const taskHint = renderTasksForPrompt(this.tasks);
     if (taskHint) promptParts.push(taskHint);
+    if (this.activeRun.planned && !this.activeRun.write)
+      promptParts.push('用户指定了顺序。用 todo 保留清单原文和顺序，仅按实际进展更新状态。');
     const flowHint = this.flow ? renderFlowForPrompt(this.flow) : '';
     if (flowHint) promptParts.push(flowHint);
     if (this.activeRun.write)
@@ -903,13 +925,15 @@ export class AgentSession {
         !this.runStopReason &&
         !this.runFailed &&
         !this.runAborted
-          ? await assessRun(
-              this.sessionId,
+          ? assessRun(
               this.items,
               this.activeRun?.userId ?? this.runUserId,
               this.tasks,
+              this.activeRun?.planned === true,
+              await this.taskProgress?.verify(),
             )
           : undefined;
+      this.taskProgress = null;
       const info = this.finishRun(outcome);
       this.finishDebugRun(
         info?.reason === 'error'
@@ -1156,6 +1180,7 @@ export class AgentSession {
     if (unchanged && (this.lastTextElapsedMs ?? 0) - (previous?.lastTextElapsedMs ?? 0) < 2_000)
       return;
     this.progress = {
+      ...(this.taskProgress ? { delivery: this.taskProgress.snapshot() } : {}),
       userId: this.runUserId,
       startedAt: this.runStartedAt,
       pausedAt: this.runPausedAt,
@@ -1785,6 +1810,25 @@ export class AgentSession {
             reason: '上次操作可能已生效，本轮只允许核对，禁止重复提交。',
           };
         }
+        if (toolCall.name === 'todo' && this.activeRun?.planned) {
+          const next = normalizeTasks((args as { items?: unknown }).items);
+          let issue = checklistIssue(this.tasks, next);
+          if (
+            !hasOpenTasks(next) &&
+            this.taskProgress &&
+            this.taskProgress.snapshot().check?.status !== 'matched'
+          ) {
+            issue ??= '目标文件尚未通过核验。请保留未完成的交付项，说明缺口。';
+          }
+          if (issue) {
+            const feedback = this.trackProgress('todo', '', { code: 'invalid_plan' }, true);
+            return {
+              block: true,
+              terminate: !!this.runStopReason,
+              reason: issue + (feedback ?? ''),
+            };
+          }
+        }
         const gate = await evaluateToolGate(
           {
             toolName: toolCall.name,
@@ -1821,12 +1865,20 @@ export class AgentSession {
           context.result.details,
           context.isError,
         );
-        const repeated = this.applyRepeatGuard(
+        let repeated = this.applyRepeatGuard(
           context.toolCall.name,
           context.args,
           context.result,
           context.isError,
         );
+        if (this.taskProgress && !context.isError && !this.runStopReason && !this.abortRequested) {
+          const update = await this.taskProgress.update(
+            context.toolCall.name,
+            context.result.details,
+          );
+          if (update)
+            repeated = [...(repeated ?? context.result.content), { type: 'text', text: update }];
+        }
         if (!repeated) return undefined;
         return {
           content: repeated,

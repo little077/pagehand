@@ -8,6 +8,7 @@ export interface RunCheckpoint {
   id: string;
   userId: string;
   calls: number;
+  planned?: boolean;
   write?: { tool: ExternalWrite; state: 'pending' | 'returned' | 'unknown' };
 }
 

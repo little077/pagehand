@@ -461,3 +461,34 @@ describe('循环中的恢复策略', () => {
     expect(messages.find((m) => m.type === 'run_end')?.info.reason).toBe('stuck');
   });
 });
+
+it('跨批候选去重并从检查点重建进度，候选达标不能代替交付文件', async () => {
+  const pages = ['<p>A</p><p>B</p>', '<p>B</p><p>C</p>'];
+  inject.mockImplementation(async ({ args }) => {
+    document.body.innerHTML = pages.shift() ?? '';
+    return [{ frameId: 0, result: await collectInPage(args[0]) }];
+  });
+  const first = setup();
+  const collect = (id: string) =>
+    reply('', { type: 'toolCall', id, name: 'collect', arguments: { selector: 'p' } });
+  stream.mockReturnValueOnce(collect('one'));
+  await first.session.send('采集 3 条，保存 CSV');
+  const at = commits.find(
+    (c) => c.activeRun && c.messages.some((m) => (m as { role?: string }).role === 'toolResult'),
+  );
+  const { session, messages } = await restart(at);
+  const cp = session.snapshot().recovery;
+  assert.isOk(cp);
+  stream.mockReturnValueOnce(collect('two'));
+  await session.recover(cp.id, 'resume');
+  expect(JSON.stringify(stream.mock.calls[0]?.[1].messages.at(-1))).toContain('跨批去重候选 2 条');
+  expect(messages.some((m) => m.type === 'run_progress' && m.delivery?.candidates === 3)).toBe(
+    true,
+  );
+  expect(messages.find((m) => m.type === 'run_end')?.info.outcome?.delivery).toMatchObject({
+    expected: 3,
+    candidates: 3,
+    check: { status: 'missing', rows: null },
+  });
+  expect(inject).toHaveBeenCalledTimes(2);
+});

@@ -121,6 +121,49 @@ function UserBubble({
   );
 }
 
+function DeliveryStatus({ delivery }: { delivery: NonNullable<RunProgress['delivery']> }) {
+  const t = useI18n();
+  const { format, expected, candidates, check } = delivery;
+  const label = format.toUpperCase();
+  const rows = check?.rows;
+  const difference = rows == null ? 0 : expected - rows;
+  return (
+    <div className="space-y-1 text-[13px] leading-relaxed text-ink-soft" role="status">
+      <p className="font-medium">
+        {candidates
+          ? t('deliveryGoal', [label, String(expected), String(candidates)])
+          : t('deliveryTarget', [label, String(expected)])}
+      </p>
+      {check &&
+        (rows == null ? (
+          <p className="text-warning">
+            {t(
+              check.status === 'invalid'
+                ? 'deliveryInvalid'
+                : check.status === 'ambiguous'
+                  ? 'deliveryAmbiguous'
+                  : check.status === 'missing'
+                    ? 'deliveryMissing'
+                    : 'deliveryUnreadable',
+            )}
+          </p>
+        ) : check.status === 'matched' ? (
+          <p>{t('deliveryMatched', String(rows))}</p>
+        ) : (
+          <p className="text-warning">
+            {t('deliveryRows', String(rows))}{' '}
+            {difference !== 0 &&
+              t(
+                difference > 0 ? 'deliveryShort' : 'deliveryExtra',
+                String(Math.abs(difference)),
+              )}{' '}
+            {!!check.duplicates && t('deliveryDuplicates', String(check.duplicates))}
+          </p>
+        ))}
+    </div>
+  );
+}
+
 function OutcomeNotice({ outcome }: { outcome: RunOutcome }) {
   const t = useI18n();
   const { openTasks, unverifiedActions, csv } = outcome;
@@ -128,7 +171,9 @@ function OutcomeNotice({ outcome }: { outcome: RunOutcome }) {
     <div className="space-y-1 text-[13px] leading-relaxed text-warning">
       {openTasks && <p>{t('runOpenTasks', String(openTasks))}</p>}
       {unverifiedActions && <p>{t('runUnverified', String(unverifiedActions))}</p>}
-      {csv &&
+      {outcome.delivery && <DeliveryStatus delivery={outcome.delivery} />}
+      {!outcome.delivery &&
+        csv &&
         (csv.rows === null ? (
           <p>{t('runCsvMissing')}</p>
         ) : csv.rows !== csv.expected ? (
@@ -221,6 +266,9 @@ export function MessageList({
                 </div>
               );
             })}
+            {run.status === 'running' && liveProgress?.delivery && (
+              <DeliveryStatus delivery={liveProgress.delivery} />
+            )}
             {run.outcome && <OutcomeNotice outcome={run.outcome} />}
             {waiting && (
               <div className="flex items-center gap-1.5 px-0.5 py-1 text-[13px] font-semibold tracking-[0.01em] text-ink-soft">

@@ -29,6 +29,7 @@ export type CollectDetails =
       scan_truncated: boolean;
       durationMs: number;
       rowsHash: string;
+      rowKeys: string[];
       sample: CollectItem[];
       scroll?: CollectScrollSummary;
     }
@@ -151,6 +152,15 @@ export function toCollectDetails(result: CollectBatch): CollectDetails {
     scan_truncated: result.scan_truncated,
     durationMs: result.duration_ms,
     rowsHash: hashString(JSON.stringify(result.items)),
+    rowKeys: result.items.map((item) =>
+      hashString(
+        JSON.stringify(
+          Object.keys(item)
+            .sort()
+            .map((key) => [key, item[key]?.trim() ?? '']),
+        ),
+      ),
+    ),
     sample: result.items.slice(0, 3),
     ...(result.scroll ? { scroll: result.scroll } : {}),
   };

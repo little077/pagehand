@@ -166,11 +166,12 @@ function fromDelimited(text: string, delimiter: string, name: string): ExportTab
 }
 
 /** RFC 4180：引号包裹、`""` 转义、字段内换行；引号只在单元格开头才算定界符。 */
-function parseDelimited(text: string, delimiter: string): string[][] {
+export function parseDelimited(text: string, delimiter: string, strict = false): string[][] {
   const records: string[][] = [];
   let record: string[] = [];
   let cell = '';
   let quoted = false;
+  let closed = false;
 
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index] as string;
@@ -182,6 +183,7 @@ function parseDelimited(text: string, delimiter: string): string[][] {
           index += 1;
         } else {
           quoted = false;
+          closed = true;
         }
         continue;
       }
@@ -189,26 +191,34 @@ function parseDelimited(text: string, delimiter: string): string[][] {
       continue;
     }
 
+    if (strict && closed && char !== delimiter && char !== '\r' && char !== '\n') return [];
+    if (strict && char === '"' && cell !== '') return [];
     if (char === '"' && cell === '') {
       quoted = true;
       continue;
     }
     if (char === delimiter) {
+      closed = false;
       record.push(cell);
       cell = '';
       continue;
     }
     if (char === '\n') {
+      closed = false;
       record.push(cell);
       records.push(record);
       record = [];
       cell = '';
       continue;
     }
-    if (char === '\r') continue;
+    if (char === '\r') {
+      if (strict && text[index + 1] !== '\n') return [];
+      continue;
+    }
     cell += char;
   }
 
+  if (strict && quoted) return [];
   if (cell !== '' || record.length > 0) {
     record.push(cell);
     records.push(record);
