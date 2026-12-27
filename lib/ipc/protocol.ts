@@ -2,6 +2,7 @@ import type { GrantKey } from '@/lib/agent/grants';
 import type { AskQuestion, InteractionStatus } from '@/lib/agent/interactions';
 import type { RunCheckpoint } from '@/lib/agent/run-recovery';
 import type { RunStopInfo, StopReason } from '@/lib/agent/run-stop';
+import type { DeliveryProgress } from '@/lib/agent/task-progress';
 import type {
   BackupCategory,
   BackupManifest,
@@ -334,6 +335,7 @@ export interface DebugTraceLlmEvent {
 }
 
 export interface RunProgress {
+  delivery?: DeliveryProgress;
   userId: string;
   startedAt: number;
   pausedMs: number;

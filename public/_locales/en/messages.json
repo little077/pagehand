@@ -19,6 +19,19 @@
   "runUnverified": {
     "message": "Page actions without automatic verification: $1. Check the result."
   },
+  "deliveryTarget": { "message": "$1 target $2" },
+  "deliveryGoal": { "message": "$1 target $2 · $3 candidates from collect" },
+  "deliveryInvalid": { "message": "Invalid file structure. Row count unavailable." },
+  "deliveryAmbiguous": { "message": "Multiple files match. The final version is unclear." },
+  "deliveryMissing": { "message": "No matching file was saved for this task." },
+  "deliveryUnreadable": { "message": "Unable to read the saved file." },
+  "deliveryMatched": {
+    "message": "File structure and count match ($1 distinct records). Review the content separately."
+  },
+  "deliveryRows": { "message": "The file has $1 distinct records." },
+  "deliveryShort": { "message": "$1 more needed." },
+  "deliveryExtra": { "message": "$1 above target." },
+  "deliveryDuplicates": { "message": "Also found $1 duplicates." },
   "runCsvMissing": { "message": "Could not verify the CSV in this run. Check the output." },
   "runCsvMismatch": { "message": "The CSV has $1 distinct rows. Expected $2. Check the file." },
   "runCsvMatched": { "message": "CSV row count checked ($1). Review the data separately." },
