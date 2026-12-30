@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="store-assets/promo/marquee.png" alt="Pagehand（页工）——浏览器侧边栏里的 AI 智能体" width="100%" />
+  <img src="docs/assets/pagehand-hero.png" alt="Pagehand（页工）开源 Chrome 插件，一句话让 AI 在已登录的网页上查资料、比价格、填表单" width="100%" />
 </p>
 
 <h1 align="center">Pagehand（页工）</h1>
