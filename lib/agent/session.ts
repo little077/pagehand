@@ -95,6 +95,7 @@ import { toolActivity, toolOutcome } from './progress';
 import { buildSystemPrompt } from './prompt';
 import { publicReasoningSummary } from './reasoning-summary';
 import { RepeatGuard } from './repeat-guard';
+import { assessRun } from './run-outcome';
 import {
   iterationWrapUpStart,
   type RunStopInfo,
@@ -476,6 +477,28 @@ export class AgentSession {
       return;
     }
 
+    // 在附件或长文本的第一次异步写入之前占住本轮。新建会话也要等准备阶段退出。
+    this.abortRequested = false;
+    this.setBusy(true);
+    const turn = this.prepareTurn(text, images, files, skills, selectedElements);
+    this.running = turn;
+    try {
+      await turn;
+    } finally {
+      if (this.running === turn) {
+        this.running = null;
+        if (this.busy) this.setBusy(false);
+      }
+    }
+  }
+
+  private async prepareTurn(
+    text: string,
+    images: ImageAttachment[],
+    files: FileAttachment[],
+    skills: SkillRef[],
+    selectedElements: ElementAttachment[],
+  ): Promise<void> {
     const titleSeed =
       text ||
       (skills.length > 0
@@ -500,11 +523,13 @@ export class AgentSession {
 
     // 附件在“这一轮”开始前就落进会话文件：模型只拿路径，不拿字节。
     const storedFiles = files.length > 0 ? await this.storeUserFiles(files) : [];
+    if (this.abortRequested) return;
     if (files.length > 0 && storedFiles.length === 0) {
       this.emit({ type: 'error', message: '附件保存失败，请重新拖入文件再试一次。' });
       return;
     }
 
+    this.startRun();
     const userId = `u-${++this.seq}`;
     const history = this.agent?.state.messages ?? this.restoredMessages ?? [];
     this.items.push({
@@ -579,14 +604,9 @@ export class AgentSession {
 
     this.runUserId = userId;
     this.turnNudged = false;
-    this.abortRequested = false;
-    this.startRun();
-    this.setBusy(true);
     this.reportProgress('正在准备任务');
 
-    const turn = this.runTurn(promptText, images);
-    this.running = turn;
-    await turn;
+    await this.runTurn(promptText, images);
   }
 
   /**
@@ -599,6 +619,7 @@ export class AgentSession {
 
     const stored: UserFileRef[] = [];
     for (const file of files) {
+      if (this.abortRequested) break;
       const safeName = sanitizeFilename(file.name) || 'upload';
       const path = joinPath('files/uploads', safeName);
       try {
@@ -609,6 +630,7 @@ export class AgentSession {
           mime: file.mimeType || 'application/pdf',
           source: 'upload',
         });
+        if (this.abortRequested) break;
         const pages = await this.pdfPageCount(info.path, file.data);
         stored.push({
           name: file.name || safeName,
@@ -733,6 +755,7 @@ export class AgentSession {
 
   private async runTurn(text: string, images: ImageAttachment[] = []): Promise<void> {
     try {
+      if (this.abortRequested) return;
       const agent = await this.agentForTurn();
       // 初始化期间还没有可取消的 prompt，用户停止后不再启动它。
       if (this.abortRequested) return;
@@ -761,7 +784,15 @@ export class AgentSession {
         this.agent.state.messages = repairToolResults(this.agent.state.messages) as AgentMessage[];
       }
       const digest = this.buildAutoExtractDigest();
-      const info = this.finishRun();
+      const outcome =
+        this.sessionId &&
+        this.runUserId &&
+        !this.runStopReason &&
+        !this.runFailed &&
+        !this.runAborted
+          ? await assessRun(this.sessionId, this.items, this.runUserId, this.tasks)
+          : undefined;
+      const info = this.finishRun(outcome);
       this.finishDebugRun(
         info?.reason === 'error'
           ? 'error'
@@ -770,10 +801,9 @@ export class AgentSession {
             : 'done',
         info,
       );
-      this.setBusy(false);
       this.schedulePersist();
+      this.setBusy(false);
       await this.writeChain;
-      if (this.running) this.running = null;
       if (info) this.kickAutoExtract(info, digest);
     }
   }
@@ -1120,13 +1150,14 @@ export class AgentSession {
   }
 
   /** 一轮结束时收口：写回耗时与用量，通知侧边栏，并清空本轮状态。 */
-  private finishRun(): RunStopInfo | null {
+  private finishRun(outcome: RunStopInfo['outcome']): RunStopInfo | null {
     if (!this.runUserId) return null;
     const elapsedMs = this.elapsedRunMs(Date.now());
     const reason: StopReason =
       this.runStopReason ?? (this.runAborted ? 'aborted' : this.runFailed ? 'error' : 'completed');
     const info: RunStopInfo = {
       reason,
+      ...(reason === 'completed' && outcome ? { outcome } : {}),
       calls: this.runUsage.calls,
       tokens: this.runUsage.tokens,
       cacheRead: this.runUsage.cacheRead,

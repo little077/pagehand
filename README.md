@@ -184,6 +184,10 @@ docs/iterations/         每次迭代的设计、取舍与验收
 
 原则：**Agent 只跑在后台**，UI 只收发消息，不直接请求模型；工具的能力边界写在后台的权限门禁里。设计规则、工具检查表与目录约定见 [AGENTS.md](./AGENTS.md)。
 
+## 任务结束时如何核对结果
+
+工具组的「已执行」表示这组调用已经结束。侧栏在回答后单列本轮更新过的清单中仍未勾选的项目、缺少自动验证回执的页面操作，以及可识别的 CSV 数量差异。对于「采集前 20 条记录，保存成 CSV」这类指令，后台会从会话文件读取本轮写入或编辑的一份 CSV，按表头后的非空整行去重计数。数量相符仍需抽查字段、来源和顺序。无法确认文件时会提示核对，不自动重试写入。
+
 ## 开发命令
 
 | 命令 | 作用 |
@@ -193,7 +197,8 @@ docs/iterations/         每次迭代的设计、取舍与验收
 | `pnpm compile` | TypeScript 类型检查 |
 | `pnpm lint` | Biome 静态检查 |
 | `pnpm format` | Biome 自动格式化 |
-| `pnpm test` | Vitest 单元测试 |
+| `pnpm test` | Vitest 单元和集成测试 |
+| `pnpm eval` | [离线 Agent 评测](./docs/iterations/run-eval.md)，无需 API Key，也随 pnpm check 运行 |
 | `pnpm build` | 生产构建到 `.output/chrome-mv3` |
 | `pnpm zip` | 打包成商店与发布用的 zip |
 | `pnpm check` | Biome + 类型检查 + 测试 + 构建（CI 同款） |

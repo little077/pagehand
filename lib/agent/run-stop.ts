@@ -1,3 +1,4 @@
+import type { RunOutcome } from './run-outcome';
 /**
  * 一轮任务怎么结束的，以及结束时的用量。
  *
@@ -49,6 +50,7 @@ export function shouldStopForIterationLimit(input: {
 
 export interface RunStopInfo {
   reason: StopReason;
+  outcome?: RunOutcome;
   calls: number;
   tokens: number;
   cacheRead: number;

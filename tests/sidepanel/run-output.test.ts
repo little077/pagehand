@@ -38,6 +38,30 @@ function render(
 }
 
 describe('聊天正文、工具组和进度', () => {
+  it('模型宣称完成时，显示独立核对的数量差异和未核验动作', () => {
+    render(
+      [
+        {
+          kind: 'user',
+          id: 'u',
+          text: '保存前 3 条',
+          run: {
+            reason: 'completed',
+            calls: 2,
+            tokens: 0,
+            cacheRead: 0,
+            elapsedMs: 2,
+            outcome: { openTasks: 1, unverifiedActions: 1, csv: { expected: 3, rows: 2 } },
+          },
+        },
+        assistant('已完成'),
+      ],
+      false,
+    );
+    expect(container.textContent).toContain('去重后有 2 行，预期 3 行');
+    expect(container.textContent).toContain('清单还有 1 项未完成');
+    expect(container.textContent).toContain('1 次页面操作缺少自动验证');
+  });
   it('正文从流式到工具开始不换节点，连续工具独立折叠，详情编号跨组递增', () => {
     const plan = assistant('我先检查招聘条件。', 'streaming');
     const items = [user('查岗位'), plan];
@@ -133,7 +157,7 @@ describe('聊天正文、工具组和进度', () => {
     expect(container.textContent?.match(/32 秒/g)).toHaveLength(1);
   });
 
-  it('运行中的工具组显示进度条，工具结束后进度条消失、显示已完成，正文接在下方', () => {
+  it('运行中的工具组显示进度条，工具结束后进度条消失、显示已执行，正文接在下方', () => {
     const u = user('查一下');
     const base = Date.now();
     const progress: RunProgress = {
@@ -162,10 +186,10 @@ describe('聊天正文、工具组和进度', () => {
     items.push(assistant('好了', 'streaming'));
     render(items, true, { progress, contextRatio: 0.42 });
     expect(container.querySelector('[role="progressbar"]')).toBeNull();
-    expect(container.textContent).toContain('第 1 步 · 已完成');
+    expect(container.textContent).toContain('第 1 步 · 已执行');
     expect(container.querySelector('.ph-markdown')?.textContent).toContain('好了');
     const text = container.textContent ?? '';
-    expect(text.indexOf('第 1 步 · 已完成')).toBeLessThan(text.indexOf('好了'));
+    expect(text.indexOf('第 1 步 · 已执行')).toBeLessThan(text.indexOf('好了'));
   });
 
   it('等待模型输出时显示思考中，不显示进度条', () => {

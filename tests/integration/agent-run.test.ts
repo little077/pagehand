@@ -1,85 +1,28 @@
 import 'fake-indexeddb/auto';
-import {
-  type AssistantMessage,
-  createAssistantMessageEventStream,
-  type ToolCall,
-} from '@earendil-works/pi-ai';
+
+import { createAssistantMessageEventStream, type ToolCall } from '@earendil-works/pi-ai';
 import { streamSimple } from '@earendil-works/pi-ai/api/openai-completions';
 import { transformMessages } from '@earendil-works/pi-ai/api/transform-messages';
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { ContextRunner } from '@/lib/agent/context-runner';
-import { AgentSession } from '@/lib/agent/session';
+import type { AgentSession } from '@/lib/agent/session';
 import { TURN_NUDGE_PROMPT } from '@/lib/agent/turn-guard';
 import * as debugMode from '@/lib/debug/mode';
 import { traceSummaryMarkdown } from '@/lib/debug/trace';
 import { DELIVERY_FLOW } from '@/lib/flow/defs';
 import { createFlowRun, submitFlowStage } from '@/lib/flow/engine';
 import { readFlowRun, saveFlowRun } from '@/lib/flow/store';
-import type { BgToUi } from '@/lib/ipc/protocol';
 import { planFork, trimMessages } from '@/lib/sessions/fork';
 import { readSession } from '@/lib/sessions/store';
 import { getTasks, resetTasks } from '@/lib/tools/task-board';
+import { assistantMessage, reply, setup } from './scripted-agent';
 
 const stream = vi.hoisted(() => vi.fn());
 vi.mock('@earendil-works/pi-ai/api/openai-completions.lazy', () => ({
   openAICompletionsApi: () => ({ streamSimple: stream }),
 }));
-
-function assistantMessage(text: string, ...calls: ToolCall[]): AssistantMessage {
-  const message: AssistantMessage = {
-    role: 'assistant',
-    api: 'openai-completions',
-    provider: 'test',
-    model: 'test',
-    timestamp: Date.now(),
-    stopReason: calls.length ? 'toolUse' : 'stop',
-    usage: {
-      input: 1,
-      output: 1,
-      cacheRead: 0,
-      cacheWrite: 0,
-      totalTokens: 2,
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-    },
-    content: [{ type: 'text', text }, ...calls],
-  };
-  return message;
-}
-
-function reply(text: string, ...calls: ToolCall[]) {
-  const message = assistantMessage(text, ...calls);
-  const events = createAssistantMessageEventStream();
-  events.push({ type: 'start', partial: message });
-  events.push({ type: 'done', reason: calls.length ? 'toolUse' : 'stop', message });
-  events.end();
-  return events;
-}
-
-function setup(onPermission: 'deny' | 'stop' | 'allow' = 'deny') {
-  const messages: BgToUi[] = [];
-  const session = new AgentSession((message) => {
-    messages.push(message);
-    if (message.type === 'interaction_open') {
-      queueMicrotask(() => {
-        if (onPermission === 'stop') session.abort();
-        else
-          session.respondInteraction({
-            toolCallId: message.item.toolCallId,
-            status: onPermission === 'allow' ? 'answered' : 'denied',
-          });
-      });
-    }
-  });
-  session.applyConfig({
-    presetId: 'custom',
-    baseUrl: 'https://example.com',
-    apiKey: 'test',
-    modelId: 'test',
-  });
-  return { session, messages };
-}
 
 beforeEach(() => {
   vi.restoreAllMocks();

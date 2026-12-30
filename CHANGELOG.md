@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- 修复准备附件和长消息时停止失效或多轮并行启动的问题。侧栏区分工具执行与结果核验，新增离线 Agent 评测（`pnpm eval`）。
+- Fixed cancellation and overlapping runs during input preparation. The side panel now distinguishes execution from result checks. Added offline agent evaluations via `pnpm eval`.
+
 ### 新增 / Added
 
 - 模型选择支持输入筛选和手动输入：获取模型后可输入关键字实时过滤，也可直接填写列表外的模型 ID 并按回车确认；再次点击或输入会自动全选，获取模型不再覆盖已有模型。

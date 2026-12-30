@@ -24,6 +24,7 @@ export interface RunView {
   elapsedMs: number;
   /** 由运行时写入的终止原因；旧会话没有这个字段。 */
   stopReason: StopReason | null;
+  outcome?: RunStopInfo['outcome'];
   tokens: number | null;
 }
 
@@ -159,6 +160,7 @@ function buildRun(
     endedAt: status === 'running' ? null : endedAt,
     elapsedMs,
     stopReason: options.stop?.reason ?? null,
+    outcome: options.stop?.outcome,
     tokens: options.stop?.tokens ?? null,
   };
 }
@@ -177,7 +179,7 @@ export function groupConversation(
     const stop = user?.run;
     const pending = user && isLast && options.busy;
     const stopped = stop && stop.reason !== 'completed';
-    if (!flow.length && !pending && !stopped) return;
+    if (!flow.length && !pending && !stopped && !stop?.outcome) return;
     const userId = user?.id ?? null;
     blocks.push({
       kind: 'run',
