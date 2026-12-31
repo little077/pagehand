@@ -121,7 +121,19 @@ Pagehand 是一个开源的 Chrome 侧边栏扩展。你在浏览器里已经登
 
 ## 快速开始
 
-**从 Releases 安装**：到 [Releases](https://github.com/little077/pagehand/releases) 下载最新的 `pagehand-<版本>-chrome.zip`，解压后在 `chrome://extensions` 开启「开发者模式」，点「加载已解压的扩展程序」选择解压目录。
+**推荐安装**：在 [Chrome 网上应用店](https://chromewebstore.google.com/detail/pagehand/aejlcdlddokppngbhcanldldceankhci) 安装 Pagehand。
+
+### 首次使用
+
+1. 打开任意网页，点击工具栏里的 Pagehand 图标，侧边栏会打开
+2. 点右上角设置，选择服务商预设（DeepSeek / Kimi / 智谱 / 通义 / OpenAI / 自定义），填入 Base URL、模型 ID 和 API Key
+3. 在首页点一张场景卡，或直接输入任务
+
+没有 API Key 时，扩展不会向任何模型发送请求。
+
+### 其他安装方式
+
+**从 Releases 手动安装**：到 [Releases](https://github.com/little077/pagehand/releases) 下载所需版本的 `pagehand-<版本>-chrome.zip`（可能落后于商店版本），解压后在 `chrome://extensions` 开启「开发者模式」，点「加载已解压的扩展程序」选择解压目录。
 
 **从源码运行：**
 
@@ -134,11 +146,7 @@ pnpm dev
 
 1. 打开 `chrome://extensions`，开启「开发者模式」
 2. 点「加载已解压的扩展程序」，选择 `.output/chrome-mv3-dev`（生产构建用 `pnpm build`，目录是 `.output/chrome-mv3`）
-3. 打开任意网页，点击工具栏里的 Pagehand 图标，侧边栏会打开
-4. 点右上角设置，选择服务商预设（DeepSeek / Kimi / 智谱 / 通义 / OpenAI / 自定义），填入 Base URL、模型 ID 和 API Key
-5. 在首页点一张场景卡，或直接输入任务
-
-没有 API Key 时，扩展不会向任何模型发送请求。
+3. 安装完成后，按上面的「首次使用」步骤配置模型并开始任务
 
 ## 隐私与权限
 
